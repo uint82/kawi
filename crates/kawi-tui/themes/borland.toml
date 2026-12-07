@@ -117,20 +117,20 @@ keyword = { fg = "white", bold = true }
 "keyword.storage" = { fg = "white", bold = true }
 "keyword.type" = { fg = "white", bold = true }
 label = { fg = "yellow" }
-"markup.heading" = { fg = "yellow" }
-"markup.heading.1" = { fg = "yellow" }
-"markup.heading.2" = { fg = "yellow" }
-"markup.heading.3" = { fg = "yellow" }
-"markup.heading.4" = { fg = "yellow" }
-"markup.heading.5" = { fg = "yellow" }
-"markup.heading.6" = { fg = "yellow" }
+"markup.heading" = { fg = "green" }
+"markup.heading.1" = { fg = "green" }
+"markup.heading.2" = { fg = "green" }
+"markup.heading.3" = { fg = "green" }
+"markup.heading.4" = { fg = "green" }
+"markup.heading.5" = { fg = "green" }
+"markup.heading.6" = { fg = "green" }
 "markup.italic" = { fg = "yellow", italic = true }
 "markup.link.label" = { fg = "yellow" }
 "markup.link.url" = { fg = "cyan" }
 "markup.list" = { fg = "cyan" }
 "markup.list.checked" = { fg = "cyan" }
 "markup.list.unchecked" = { fg = "cyan" }
-"markup.quote" = { fg = "silver" }
+"markup.quote" = { fg = "silver", italic = true }
 "markup.raw" = { fg = "cyan" }
 "markup.raw.block" = { fg = "cyan" }
 "markup.strikethrough" = { fg = "silver" }
