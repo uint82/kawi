@@ -103,14 +103,14 @@ fn borland_uses_the_turbo_pascal_palette() {
     assert_eq!(theme.bracket_match.background, rgb(0, 84, 168));
     for (name, expected) in [
         ("keyword", (255, 255, 255)),
-        ("string", (255, 255, 87)),
-        ("function", (255, 255, 255)),
+        ("string", (87, 255, 255)),
+        ("function", (255, 255, 87)),
         ("comment", (168, 168, 168)),
-        ("type", (87, 255, 255)),
+        ("type", (255, 255, 87)),
         ("number", (87, 255, 255)),
-        ("constant", (87, 255, 255)),
+        ("constant", (255, 255, 87)),
         ("variable", (255, 255, 87)),
-        ("operator", (168, 168, 168)),
+        ("operator", (255, 255, 87)),
         ("attribute", (87, 255, 87)),
         ("tag", (87, 255, 255)),
     ] {

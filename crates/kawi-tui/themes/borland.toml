@@ -63,67 +63,67 @@ _annotation = { fg = "green" }
 _attr = { fg = "green" }
 _command = { fg = "white" }
 _directive = { fg = "green" }
-_func = { fg = "white" }
-_function = { fg = "white" }
+_func = { fg = "yellow" }
+_function = { fg = "yellow" }
 _identifier = { fg = "yellow" }
 _isinstance = { fg = "green" }
-_method = { fg = "white" }
-_new = { fg = "white" }
+_method = { fg = "yellow" }
+_new = { fg = "yellow" }
 _printf = { fg = "green" }
 _re = { fg = "yellow" }
 _regex = { fg = "yellow" }
 _tag = { fg = "cyan" }
-_type = { fg = "cyan" }
+_type = { fg = "green" }
 _v = { fg = "yellow" }
 attribute = { fg = "green" }
 "attribute.builtin" = { fg = "green" }
 boolean = { fg = "magenta" }
-character = { fg = "yellow" }
-"character.special" = { fg = "yellow" }
-comment = { fg = "silver" }
+character = { fg = "cyan" }
+"character.special" = { fg = "cyan" }
+comment = { fg = "silver", italic = true }
 "comment.documentation" = { fg = "silver", bold = true }
-constant = { fg = "cyan" }
-"constant.builtin" = { fg = "cyan" }
+constant = { fg = "magenta" }
+"constant.builtin" = { fg = "white" }
 "constant.macro" = { fg = "green" }
-"constant.numeric" = { fg = "cyan" }
-constructor = { fg = "cyan" }
-"constructor.builtin" = { fg = "cyan" }
+"constant.numeric" = { fg = "magenta" }
+constructor = { fg = "green" }
+"constructor.builtin" = { fg = "white" }
 decorator = { fg = "green" }
 embedded = { fg = "yellow" }
 error = { fg = "red", bold = true }
-escape = { fg = "cyan" }
-function = { fg = "white" }
-"function.builtin" = { fg = "green" }
-"function.call" = { fg = "white" }
+escape = { fg = "magenta" }
+function = { fg = "yellow" }
+"function.builtin" = { fg = "yellow" }
+"function.call" = { fg = "yellow" }
 "function.macro" = { fg = "green" }
-"function.method" = { fg = "white" }
-"function.method.call" = { fg = "white" }
+"function.method" = { fg = "yellow" }
+"function.method.call" = { fg = "yellow" }
 invalid = { fg = "white", bg = "dark_red", bold = true }
-keyword = { fg = "white" }
-"keyword.conditional" = { fg = "white" }
-"keyword.conditional.ternary" = { fg = "white" }
-"keyword.control" = { fg = "white" }
-"keyword.coroutine" = { fg = "white" }
-"keyword.debug" = { fg = "white" }
-"keyword.directive" = { fg = "green" }
-"keyword.directive.define" = { fg = "green" }
-"keyword.exception" = { fg = "white" }
-"keyword.function" = { fg = "white" }
-"keyword.import" = { fg = "green" }
-"keyword.modifier" = { fg = "white" }
-"keyword.operator" = { fg = "white" }
-"keyword.repeat" = { fg = "white" }
-"keyword.return" = { fg = "white" }
-"keyword.storage" = { fg = "white" }
-"keyword.type" = { fg = "cyan" }
+keyword = { fg = "white", bold = true }
+"keyword.conditional" = { fg = "white", bold = true }
+"keyword.conditional.ternary" = { fg = "white", bold = true }
+"keyword.control" = { fg = "white", bold = true }
+"keyword.coroutine" = { fg = "white", bold = true }
+"keyword.debug" = { fg = "white", bold = true }
+"keyword.directive" = { fg = "green", bold = true }
+"keyword.directive.define" = { fg = "green", bold = true }
+"keyword.exception" = { fg = "white", bold = true }
+"keyword.function" = { fg = "white", bold = true }
+"keyword.import" = { fg = "green", bold = true }
+"keyword.modifier" = { fg = "white", bold = true }
+"keyword.operator" = { fg = "white", bold = true }
+"keyword.repeat" = { fg = "white", bold = true }
+"keyword.return" = { fg = "white", bold = true }
+"keyword.storage" = { fg = "white", bold = true }
+"keyword.type" = { fg = "white", bold = true }
 label = { fg = "yellow" }
-"markup.heading" = { fg = "cyan" }
-"markup.heading.1" = { fg = "cyan" }
-"markup.heading.2" = { fg = "cyan" }
-"markup.heading.3" = { fg = "cyan" }
-"markup.heading.4" = { fg = "cyan" }
-"markup.heading.5" = { fg = "cyan" }
-"markup.heading.6" = { fg = "cyan" }
+"markup.heading" = { fg = "yellow" }
+"markup.heading.1" = { fg = "yellow" }
+"markup.heading.2" = { fg = "yellow" }
+"markup.heading.3" = { fg = "yellow" }
+"markup.heading.4" = { fg = "yellow" }
+"markup.heading.5" = { fg = "yellow" }
+"markup.heading.6" = { fg = "yellow" }
 "markup.italic" = { fg = "yellow", italic = true }
 "markup.link.label" = { fg = "yellow" }
 "markup.link.url" = { fg = "cyan" }
@@ -131,28 +131,28 @@ label = { fg = "yellow" }
 "markup.list.checked" = { fg = "cyan" }
 "markup.list.unchecked" = { fg = "cyan" }
 "markup.quote" = { fg = "silver" }
-"markup.raw" = { fg = "yellow" }
-"markup.raw.block" = { fg = "yellow" }
+"markup.raw" = { fg = "cyan" }
+"markup.raw.block" = { fg = "cyan" }
 "markup.strikethrough" = { fg = "silver" }
 "markup.strong" = { fg = "white", bold = true }
 "markup.underline" = { fg = "cyan", underline = true }
 module = { fg = "yellow" }
 "module.builtin" = { fg = "yellow" }
 namespace = { fg = "yellow" }
-number = { fg = "cyan" }
-"number.float" = { fg = "cyan" }
-operator = { fg = "silver" }
-property = { fg = "cyan" }
-"property.builtin" = { fg = "cyan" }
+number = { fg = "magenta" }
+"number.float" = { fg = "magenta" }
+operator = { fg = "white" }
+property = { fg = "yellow" }
+"property.builtin" = { fg = "yellow" }
 punctuation = { fg = "silver" }
 "punctuation.bracket" = { fg = "silver" }
 "punctuation.delimiter" = { fg = "silver" }
 "punctuation.special" = { fg = "cyan" }
 special = { fg = "cyan" }
-string = { fg = "yellow" }
-"string.documentation" = { fg = "yellow" }
-"string.escape" = { fg = "cyan" }
-"string.regexp" = { fg = "yellow" }
+string = { fg = "cyan" }
+"string.documentation" = { fg = "silver" }
+"string.escape" = { fg = "magenta" }
+"string.regexp" = { fg = "cyan" }
 "string.special" = { fg = "cyan" }
 "string.special.key" = { fg = "cyan" }
 "string.special.path" = { fg = "cyan" }
@@ -162,14 +162,14 @@ tag = { fg = "cyan" }
 "tag.attribute" = { fg = "green" }
 "tag.delimiter" = { fg = "silver" }
 "tag.error" = { fg = "red" }
-type = { fg = "cyan" }
-"type.builtin" = { fg = "cyan" }
-"type.definition" = { fg = "cyan" }
-"type.parameter" = { fg = "cyan" }
+type = { fg = "green" }
+"type.builtin" = { fg = "white" }
+"type.definition" = { fg = "green" }
+"type.parameter" = { fg = "green" }
 variable = { fg = "yellow" }
-"variable.builtin" = { fg = "cyan" }
-"variable.member" = { fg = "cyan" }
-"variable.parameter" = { fg = "yellow" }
+"variable.builtin" = { fg = "white" }
+"variable.member" = { fg = "yellow" }
+"variable.parameter" = { fg = "white" }
 "variable.parameter.builtin" = { fg = "cyan" }
 
 [completion]
