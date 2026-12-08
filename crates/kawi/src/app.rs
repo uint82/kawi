@@ -366,7 +366,7 @@ impl App {
             git_status_path: None,
             git_error: None,
             git_signs: false,
-            signcolumn: SignColumnMode::Never,
+            signcolumn: SignColumnMode::default(),
             git_status: git_status::GitStatusState::default(),
             git_commit: git_commit::GitCommitState::default(),
             git_branch: git_branch::GitBranchState::default(),
