@@ -249,3 +249,29 @@ fn auto_shows_debug_breakpoints() {
     assert_eq!(signs[0], Some(Sign::Debug(DebugSign::Unverified)));
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn diagnostic_signs_match_the_default_nerd_font_glyphs() {
+    let glyphs = [
+        (UiDiagnosticSeverity::Error, "\u{f057}"),
+        (UiDiagnosticSeverity::Warning, "\u{f071}"),
+        (UiDiagnosticSeverity::Information, "\u{f05a}"),
+        (UiDiagnosticSeverity::Hint, "\u{f0336}"),
+    ];
+
+    for (severity, glyph) in glyphs {
+        assert_eq!(severity.sign(), glyph);
+    }
+}
+
+#[test]
+fn diagnostic_signs_fit_in_one_cell() {
+    for severity in [
+        UiDiagnosticSeverity::Error,
+        UiDiagnosticSeverity::Warning,
+        UiDiagnosticSeverity::Information,
+        UiDiagnosticSeverity::Hint,
+    ] {
+        assert_eq!(kawi_tui::text::display_width(severity.sign()), 1);
+    }
+}
