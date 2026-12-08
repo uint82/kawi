@@ -1,5 +1,6 @@
 use super::worker::{PreviewFile, PreviewService};
 use kawi_syntax::{LanguageId, SyntaxKey, SyntaxRequest, SyntaxResult, SyntaxService, SyntaxSpan};
+use kawi_tui::icons::{self, Icon};
 use ropey::Rope;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -29,6 +30,7 @@ struct PreviewTarget {
 }
 
 struct PreviewEntry {
+    icon: Icon,
     title: String,
     lines: Vec<String>,
     first_line: usize,
@@ -143,6 +145,7 @@ impl PreviewState {
             return;
         };
         self.entry = Some(PreviewEntry {
+            icon: icons::for_path(&result.path.to_string_lossy()),
             title: self.title_for(&result.path),
             lines: result.lines,
             first_line: result.first_line,
@@ -214,6 +217,10 @@ impl PreviewState {
             .unwrap_or(path)
             .display()
             .to_string()
+    }
+
+    pub(crate) fn icon(&self) -> Option<Icon> {
+        self.entry.as_ref().map(|entry| entry.icon)
     }
 
     pub(crate) fn title(&self) -> Option<&str> {

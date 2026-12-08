@@ -1,4 +1,5 @@
 use kawi_git::{EntryKind, Status, StatusEntry};
+use kawi_tui::icons::{self, Icon};
 
 const CONFLICTS: &str = "Conflicts";
 const STAGED: &str = "Staged";
@@ -67,6 +68,16 @@ impl GitStatusView {
             .map(|row| match row {
                 Row::Header(label, count) => format!("-- {label} ({count}) --"),
                 Row::Entry(item) => item_line(item),
+            })
+            .collect()
+    }
+
+    pub(super) fn icons(&self) -> Vec<Option<Icon>> {
+        self.rows
+            .iter()
+            .map(|row| match row {
+                Row::Header(_, _) => None,
+                Row::Entry(item) => Some(icons::for_path(&item.entry.path.to_string_lossy())),
             })
             .collect()
     }

@@ -13,6 +13,7 @@ pub(crate) struct ListData<'a> {
     pub(super) rect: Rect,
     pub(super) items: &'a [CompletionLine],
     pub(super) kind_width: usize,
+    pub(super) icons: bool,
     pub(super) selected: Option<usize>,
 }
 
@@ -71,6 +72,7 @@ impl OverlayData<'_> {
                 rect: list.rect,
                 items: list.items,
                 kind_width: list.kind_width,
+                icons: list.icons,
                 selected: list.selected,
             }),
             panel: self.panel.as_ref().map(|panel| OverlayPanel {

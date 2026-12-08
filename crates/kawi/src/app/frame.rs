@@ -60,6 +60,7 @@ impl App {
             .iter()
             .map(|pane| StatusInfo {
                 filename: &pane.filename,
+                icon: self.icons.then(|| icons::for_path(&pane.filename)),
                 dirty: pane.dirty,
                 readonly: pane.readonly,
                 row: pane.row,
@@ -175,10 +176,16 @@ impl App {
         let plugin_picker_menu =
             plugin_picker.map(|state| picker_menu(state, &plugin_picker_items, false, None));
         let git_lines = self.git_status.view_lines();
+        let git_icons = self.git_status.view_icons();
         let git_picker_lines: Vec<kawi_tui::frame::PickerLine<'_>> = git_lines
             .iter()
-            .map(|line| kawi_tui::frame::PickerLine {
-                icon: None,
+            .enumerate()
+            .map(|(index, line)| kawi_tui::frame::PickerLine {
+                icon: if icons {
+                    git_icons.get(index).copied().flatten()
+                } else {
+                    None
+                },
                 primary: line,
                 detail: None,
                 deprecated: false,
@@ -243,12 +250,20 @@ impl App {
         let replace_rows: Vec<String> = replace_state
             .map(|session| session.rows().to_vec())
             .unwrap_or_default();
+        let replace_icons: Vec<Option<Icon>> = if self.icons {
+            replace_state
+                .map(|session| session.icons().to_vec())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let replace = replace_state.map(|session| kawi_tui::frame::ReplaceMenu {
             stage: replace_stage(session.stage()),
             query: session.query(),
             replacement: session.replacement(),
             cursor: session.cursor(),
             items: &replace_rows,
+            icons: &replace_icons,
             selected: session.selected(),
             loading: session.loading(),
             status: session.status(),

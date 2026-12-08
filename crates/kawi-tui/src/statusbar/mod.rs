@@ -1,6 +1,7 @@
 use anyhow::Result;
 
 use crate::frame::DecorationStyle;
+use crate::icons::Icon;
 use crate::surface::Surface;
 use crate::theme::Theme;
 
@@ -45,6 +46,7 @@ pub struct PluginSegment {
 
 pub struct StatusInfo<'a> {
     pub filename: &'a str,
+    pub icon: Option<Icon>,
     pub dirty: bool,
     pub readonly: bool,
     pub row: usize,

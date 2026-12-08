@@ -4,8 +4,13 @@ use super::PreviewState;
 
 const PREVIEW_LOADING: &str = "Loading preview...";
 
-pub(crate) fn preview_menu(preview: &PreviewState, tabstop: usize) -> Option<PickerPreview<'_>> {
+pub(crate) fn preview_menu(
+    preview: &PreviewState,
+    tabstop: usize,
+    icons: bool,
+) -> Option<PickerPreview<'_>> {
     Some(PickerPreview {
+        icon: if icons { preview.icon() } else { None },
         title: preview
             .title()
             .or_else(|| preview.is_loading().then_some(PREVIEW_LOADING))?,

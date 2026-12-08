@@ -218,3 +218,17 @@ fn plugin_segments_follow_the_configured_element_order() {
     let texts = line_texts(&status, 80, &config);
     assert_eq!(texts, vec!["a.txt", "index", "-- NORMAL --", "1:1"]);
 }
+
+#[test]
+fn the_file_segment_carries_the_filename_icon() {
+    let config = StatusBarConfig::default();
+    let mut status = info("main.rs");
+    status.icon = Some(crate::icons::for_file("main.rs"));
+    let segments = build_segments(&status, true, &config);
+    let file = segments
+        .iter()
+        .find(|segment| segment.id == SegmentId::File)
+        .expect("file segment");
+    assert_eq!(file.icon, status.icon);
+    assert_eq!(file.text, "main.rs");
+}

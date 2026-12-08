@@ -91,6 +91,11 @@ fn push_section(
         };
         segments.push(Segment {
             id: *id,
+            icon: if *id == SegmentId::File {
+                info.icon
+            } else {
+                None
+            },
             text,
             style: spec.style,
             priority: spec.priority,
@@ -117,6 +122,7 @@ fn push_plugin_segments(
         }
         segments.push(Segment {
             id: SegmentId::Plugins,
+            icon: None,
             text: plugin.text.clone(),
             style: SegmentStyle::Plugin(plugin.style),
             priority: PLUGIN_PRIORITY,

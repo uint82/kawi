@@ -3,6 +3,7 @@ use super::super::segment::{Section, Segment, SegmentId, SegmentStyle};
 use super::super::text;
 use super::super::{build_segments, StatusBarConfig};
 use super::{ids, info, texts};
+use crate::icons::ICON_CELLS;
 
 const POOL: &[&str] = &[
     "a",
@@ -35,8 +36,11 @@ fn random_segments(rng: &mut Rng) -> Vec<Segment> {
             let text = POOL[rng.next() % POOL.len()].repeat(1 + rng.next() % 3);
             let id = SegmentId::ALL[rng.next() % SegmentId::ALL.len()];
             let section = [Section::Left, Section::Center, Section::Right][rng.next() % 3];
+            let icon = (id == SegmentId::File && rng.next().is_multiple_of(2))
+                .then(|| crate::icons::for_file("main.rs"));
             Segment {
                 id,
+                icon,
                 text,
                 style: SegmentStyle::Default,
                 priority: (rng.next() % 250) as u8,
@@ -59,7 +63,9 @@ fn assert_inside(line: &super::super::StatusLine, width: usize) {
             "span escapes the bar"
         );
         assert_eq!(
-            text::display_width(&span.text).saturating_add(span.padding.saturating_mul(2)),
+            text::display_width(&span.text)
+                .saturating_add(if span.icon.is_some() { ICON_CELLS } else { 0 })
+                .saturating_add(span.padding.saturating_mul(2)),
             span.width
         );
         assert!(!span.text.chars().any(char::is_control));
@@ -225,6 +231,7 @@ fn clips_without_splitting_wide_characters() {
 fn segment(id: SegmentId, text: &str, priority: u8, section: Section) -> Segment {
     Segment {
         id,
+        icon: None,
         text: text.to_string(),
         style: SegmentStyle::Default,
         priority,
@@ -302,4 +309,42 @@ fn padding_is_removed_before_badge_text_is_shortened() {
         .expect("mode");
     assert_eq!(mode.padding, 0);
     assert_eq!(mode.text, "-");
+}
+
+#[test]
+fn file_icon_is_drawn_before_the_file_name() {
+    let config = StatusBarConfig::default();
+    let theme = crate::theme::Theme::default();
+    let mut status = info("main.rs");
+    let icon = crate::icons::for_file("main.rs");
+    status.icon = Some(icon);
+    let mut out = crate::surface::Surface::new(80, 1, theme.base.foreground, theme.base.background);
+    super::super::draw_status(
+        &mut out,
+        &status,
+        super::super::StatusArea {
+            x: 0,
+            y: 0,
+            width: 80,
+            active: true,
+        },
+        &theme,
+        &config,
+    )
+    .unwrap();
+    let line = layout(
+        &build_segments(&status, true, &config),
+        80,
+        &config.separator,
+    );
+    let file = line
+        .spans
+        .iter()
+        .find(|span| span.id == Some(SegmentId::File))
+        .expect("file span");
+    assert_eq!(out.cell(file.x, 0).expect("icon cell").text(), icon.glyph);
+    assert_eq!(
+        out.cell(file.x + ICON_CELLS, 0).expect("name cell").text(),
+        "m"
+    );
 }

@@ -48,6 +48,7 @@ fn completion_rows_right_align_the_kind() {
         &completion_line("print", Some(CompletionKind::Function)),
         20,
         8,
+        None,
         false,
     )
     .expect("draw row");
@@ -72,6 +73,7 @@ fn selected_completion_rows_use_the_selection_colors() {
         &completion_line("print", Some(CompletionKind::Function)),
         20,
         8,
+        None,
         true,
     )
     .expect("draw row");
@@ -92,6 +94,7 @@ fn completion_rows_without_a_kind_leave_the_column_blank() {
         &completion_line("value", None),
         16,
         8,
+        None,
         false,
     )
     .expect("draw row");
@@ -104,7 +107,7 @@ fn deprecated_completion_rows_are_crossed_out() {
     let mut line = completion_line("value", Some(CompletionKind::Function));
     line.deprecated = true;
     let mut out = Surface::new(16, 1, theme.base.foreground, theme.base.background);
-    completion_row::draw_row(&mut out, &theme, &line, 16, 8, false).expect("draw row");
+    completion_row::draw_row(&mut out, &theme, &line, 16, 8, None, false).expect("draw row");
     assert!(out.cell(0, 0).expect("cell").style().is_crossed_out());
     assert!(!out.cell(6, 0).expect("cell").style().is_crossed_out());
     assert!(!out.cell(8, 0).expect("cell").style().is_crossed_out());
@@ -117,7 +120,7 @@ fn matched_label_characters_use_the_match_color() {
     line.detail = None;
     line.highlights = vec![0..1, 3..5];
     let mut out = Surface::new(8, 1, theme.base.foreground, theme.base.background);
-    completion_row::draw_row(&mut out, &theme, &line, 8, 0, false).expect("draw row");
+    completion_row::draw_row(&mut out, &theme, &line, 8, 0, None, false).expect("draw row");
     let color = |column| out.cell(column, 0).expect("cell").style().foreground();
     assert_eq!(color(0), theme.completion.matched());
     assert_eq!(color(1), theme.base.foreground);
@@ -133,7 +136,7 @@ fn highlight_ranges_survive_multibyte_characters() {
     line.detail = None;
     line.highlights = vec![0..2, 3..5];
     let mut out = Surface::new(4, 1, theme.base.foreground, theme.base.background);
-    completion_row::draw_row(&mut out, &theme, &line, 4, 0, false).expect("draw row");
+    completion_row::draw_row(&mut out, &theme, &line, 4, 0, None, false).expect("draw row");
     assert_eq!(row_text(&out, 4), "écol");
     assert_eq!(
         out.cell(0, 0).expect("cell").style().foreground(),
@@ -156,7 +159,7 @@ fn highlight_ranges_survive_wide_characters() {
     line.detail = None;
     line.highlights = vec![0..3, 6..7];
     let mut out = Surface::new(5, 1, theme.base.foreground, theme.base.background);
-    completion_row::draw_row(&mut out, &theme, &line, 5, 0, false).expect("draw row");
+    completion_row::draw_row(&mut out, &theme, &line, 5, 0, None, false).expect("draw row");
     assert_eq!(row_text(&out, 5), "日本x");
     assert_eq!(
         out.cell(0, 0).expect("cell").style().foreground(),
@@ -179,7 +182,7 @@ fn highlights_past_the_truncated_label_are_ignored() {
     line.detail = None;
     line.highlights = std::iter::once(3..5).collect();
     let mut out = Surface::new(2, 1, theme.base.foreground, theme.base.background);
-    completion_row::draw_row(&mut out, &theme, &line, 2, 0, false).expect("draw row");
+    completion_row::draw_row(&mut out, &theme, &line, 2, 0, None, false).expect("draw row");
     assert_eq!(row_text(&out, 2), "va");
     for column in 0..2 {
         assert_eq!(
@@ -187,4 +190,29 @@ fn highlights_past_the_truncated_label_are_ignored() {
             theme.base.foreground
         );
     }
+}
+
+#[test]
+fn completion_rows_draw_the_kind_icon() {
+    let theme = Theme::default();
+    let icon = crate::icons::for_completion(CompletionKind::Function);
+    let mut out = Surface::new(20, 1, theme.base.foreground, theme.base.background);
+    completion_row::draw_row(
+        &mut out,
+        &theme,
+        &completion_line("print", Some(CompletionKind::Function)),
+        20,
+        8,
+        Some(icon),
+        false,
+    )
+    .expect("draw row");
+    assert_eq!(
+        row_text(&out, 20),
+        format!("print  fn {} function", icon.glyph)
+    );
+    assert_eq!(
+        out.cell(10, 0).expect("icon cell").style().foreground(),
+        theme.completion.color(CompletionKind::Function)
+    );
 }

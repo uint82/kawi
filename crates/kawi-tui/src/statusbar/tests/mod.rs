@@ -7,6 +7,7 @@ mod text;
 fn info<'a>(filename: &'a str) -> StatusInfo<'a> {
     StatusInfo {
         filename,
+        icon: None,
         dirty: false,
         readonly: false,
         row: 0,

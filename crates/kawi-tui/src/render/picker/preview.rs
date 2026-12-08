@@ -6,6 +6,7 @@ use super::super::special_key::{draw_special_keys, SpecialKeyArea, SpecialKeyDra
 use super::write_padding;
 use crate::display;
 use crate::frame::{Frame, PickerPreview, Rect};
+use crate::icons::ICON_CELLS;
 use crate::paint;
 use crate::surface::{StylePatch, Surface};
 use crate::text::{display_width, sanitize_text, truncate_to_display_width};
@@ -52,11 +53,21 @@ fn draw_title(
     rect: Rect,
 ) -> Result<()> {
     out.move_to(rect.x, rect.y);
+    let icon = preview.icon.filter(|_| rect.width >= ICON_CELLS);
+    let icon_width = if icon.is_some() { ICON_CELLS } else { 0 };
+    if let Some(icon) = icon {
+        out.set_foreground(frame.theme.icon_color(icon));
+        write!(out, "{} ", icon.glyph).context("write preview icon")?;
+    }
     out.set_foreground(frame.theme.line_number);
     let title = sanitize_text(preview.title);
-    let title = truncate_to_display_width(&title, rect.width);
+    let title = truncate_to_display_width(&title, rect.width.saturating_sub(icon_width));
     write!(out, "{title}").context("write preview title")?;
-    write_padding(out, display_width(title), rect.width)
+    write_padding(
+        out,
+        icon_width.saturating_add(display_width(title)),
+        rect.width,
+    )
 }
 
 struct PreviewView<'a, 'b> {
@@ -206,6 +217,7 @@ mod tests {
         focus_line: Option<usize>,
     ) -> PickerPreview<'_> {
         PickerPreview {
+            icon: None,
             title: "file.rs",
             lines,
             first_line,
@@ -237,9 +249,7 @@ mod tests {
         assert_eq!(preview_first_line(&preview, 20), 10);
     }
 
-    #[test]
-    fn colors_nonprintable_placeholders() {
-        let theme = Theme::default();
+    fn draw(out: &mut Surface, theme: &Theme, preview: &PickerPreview<'_>, rect: Rect) {
         let viewport = Viewport::new(2, 20);
         let statusline = StatusBarConfig::default();
         let frame = Frame {
@@ -265,18 +275,37 @@ mod tests {
             search_status: None,
             showcmd: None,
             cursor_style: CursorStyle::Block,
-            theme: &theme,
+            theme,
             statusline: &statusline,
         };
+        draw_preview(out, &frame, Some(preview), Some(rect)).expect("draw preview");
+    }
+
+    #[test]
+    fn colors_nonprintable_placeholders() {
+        let theme = Theme::default();
         let lines = vec!["a\u{feff}b".to_string()];
         let preview = preview(&lines, 0, None);
         let rect = Rect::new(0, 0, 16, 2);
         let mut out = Surface::new(16, 2, theme.base.foreground, theme.base.background);
-        draw_preview(&mut out, &frame, Some(&preview), Some(rect)).expect("draw preview");
+        draw(&mut out, &theme, &preview, rect);
         let start = preview_gutter_width(&preview, 0).saturating_add(1);
         for x in start..start + 6 {
             let style = out.cell(x, 1).expect("placeholder cell").style();
             assert_eq!(style.foreground(), theme.special_key);
         }
+    }
+
+    #[test]
+    fn title_icon_precedes_the_title() {
+        let theme = Theme::default();
+        let mut preview = preview(&[], 0, None);
+        let icon = crate::icons::for_file("file.rs");
+        preview.icon = Some(icon);
+        let rect = Rect::new(0, 0, 16, 1);
+        let mut out = Surface::new(16, 1, theme.base.foreground, theme.base.background);
+        draw(&mut out, &theme, &preview, rect);
+        assert_eq!(out.cell(0, 0).expect("icon").text(), icon.glyph);
+        assert_eq!(out.cell(2, 0).expect("title").text(), "f");
     }
 }

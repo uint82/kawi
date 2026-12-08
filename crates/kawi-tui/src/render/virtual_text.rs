@@ -8,8 +8,6 @@ use crate::surface::Surface;
 use crate::text::{display_width, truncate_to_display_width};
 use crate::theme::Theme;
 
-use super::furniture::write_padded;
-
 const VIRTUAL_TEXT_GAP: usize = 1;
 const VIRTUAL_TEXT_MIN_COLUMNS: usize = 10;
 
@@ -31,16 +29,24 @@ pub(super) fn draw_left_virtual_text(
     if pane.left_width == 0 {
         return Ok(());
     }
-    let text = pane.virtual_texts.get(screen_row).and_then(|texts| {
-        texts
+    let mut used = 0;
+    if let Some(texts) = pane.virtual_texts.get(screen_row) {
+        for text in texts
             .iter()
-            .find(|text| text.placement == VirtualTextPlacement::BeforeLine)
-    });
-    if let Some(text) = text {
-        apply_virtual_text_style(out, theme, text.kind);
-        write_padded(out, &text.text, pane.left_width)?;
-    } else {
-        write!(out, "{}", " ".repeat(pane.left_width)).context("write empty prefix")?;
+            .filter(|text| text.placement == VirtualTextPlacement::BeforeLine)
+        {
+            let remaining = pane.left_width.saturating_sub(used);
+            if remaining == 0 {
+                break;
+            }
+            apply_virtual_text_style(out, theme, text.kind);
+            let clipped = truncate_to_display_width(&text.text, remaining);
+            write!(out, "{clipped}").context("write prefix virtual text")?;
+            used = used.saturating_add(display_width(clipped));
+        }
+    }
+    if used < pane.left_width {
+        write!(out, "{}", " ".repeat(pane.left_width - used)).context("write empty prefix")?;
     }
     finish_virtual_text(out, theme)
 }
@@ -119,7 +125,10 @@ pub(super) fn finish_virtual_text(out: &mut Surface, theme: &Theme) -> Result<()
 
 pub(super) fn apply_virtual_text_style(out: &mut Surface, theme: &Theme, kind: VirtualTextKind) {
     let color = virtual_text_color(theme, kind);
-    if matches!(kind, VirtualTextKind::Diagnostic(_)) {
+    if matches!(
+        kind,
+        VirtualTextKind::Diagnostic(_) | VirtualTextKind::Icon(_)
+    ) {
         out.set_foreground(color);
         out.set_dim(false);
     } else {
@@ -132,5 +141,6 @@ fn virtual_text_color(theme: &Theme, kind: VirtualTextKind) -> Color {
         VirtualTextKind::Diagnostic(severity) => theme.diagnostic_color(severity),
         VirtualTextKind::Plugin(style) => style.accent,
         VirtualTextKind::Metadata => theme.non_text,
+        VirtualTextKind::Icon(icon) => theme.icon_color(icon),
     }
 }

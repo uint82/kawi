@@ -3,6 +3,7 @@ use crossterm::style::Color;
 use std::io::Write;
 
 use crate::frame::Frame;
+use crate::icons;
 use crate::paint;
 use crate::surface::Surface;
 use crate::theme::Theme;
@@ -52,7 +53,20 @@ fn draw_overlay_list(
         out.move_to(list.rect.x.saturating_add(1), row);
         let selected = list.selected == Some(index);
         if let Some(line) = list.items.get(index) {
-            completion_row::draw_row(out, frame.theme, line, width, list.kind_width, selected)?;
+            let icon = if list.icons {
+                line.kind.map(icons::for_completion)
+            } else {
+                None
+            };
+            completion_row::draw_row(
+                out,
+                frame.theme,
+                line,
+                width,
+                list.kind_width,
+                icon,
+                selected,
+            )?;
         } else {
             completion_row::draw_blank(out, frame.theme, width, selected)?;
         }
