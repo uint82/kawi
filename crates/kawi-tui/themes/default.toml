@@ -43,10 +43,10 @@ staged_change = "#9A895F"
 staged_delete = "#A06C73"
 
 [diagnostics]
-error = "#FF7E87"
-warning = "#F2C27B"
-information = "#6ED0F0"
-hint = "#6FE0C8"
+error = "#FB4934"
+warning = "#FABD2F"
+information = "#57FFFF"
+hint = "#82AF80"
 
 [palette]
 ink = "#10171A"
