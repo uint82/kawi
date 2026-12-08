@@ -184,6 +184,10 @@ impl Theme {
                 .statusline
                 .diagnostic(severity)
                 .unwrap_or_else(|| badge(self, self.diagnostic_color(severity))),
+            SegmentStyle::DiagnosticText(severity) => MatchColors {
+                foreground: self.diagnostic_color(severity),
+                background: self.status.background,
+            },
             SegmentStyle::Git => self
                 .statusline
                 .git
