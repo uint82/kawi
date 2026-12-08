@@ -125,10 +125,7 @@ pub(super) fn finish_virtual_text(out: &mut Surface, theme: &Theme) -> Result<()
 
 pub(super) fn apply_virtual_text_style(out: &mut Surface, theme: &Theme, kind: VirtualTextKind) {
     let color = virtual_text_color(theme, kind);
-    if matches!(
-        kind,
-        VirtualTextKind::Diagnostic(_) | VirtualTextKind::Icon(_)
-    ) {
+    if matches!(kind, VirtualTextKind::Diagnostic(_)) {
         out.set_foreground(color);
         out.set_dim(false);
     } else {
@@ -141,6 +138,5 @@ fn virtual_text_color(theme: &Theme, kind: VirtualTextKind) -> Color {
         VirtualTextKind::Diagnostic(severity) => theme.diagnostic_color(severity),
         VirtualTextKind::Plugin(style) => style.accent,
         VirtualTextKind::Metadata => theme.non_text,
-        VirtualTextKind::Icon(icon) => theme.icon_color(icon),
     }
 }
