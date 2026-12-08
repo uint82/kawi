@@ -15,7 +15,7 @@ related = ["getting-started", "lsp", "debug", "formatting", "pickers", "tasks"]
 - Language server support for completion, hover, diagnostics, symbols, rename, formatting, code actions, and lifecycle control.
 - Built-in Debug Adapter Protocol client with launch, attach, a persistent debug panel, conditional breakpoints, function breakpoints, exception filters, stepping, threads, nested and paged variables, set-variable requests, evaluation, watches, restart and terminate requests, and terminal launch requests.
 - External formatter commands with stdin or file input, format-on-save, and health checks.
-- Fuzzy file, buffer, grep, replace, and symbol pickers with previews.
+- Fuzzy file, buffer, grep, replace, and symbol pickers with previews and Nerd Font file icons.
 - Project-wide diagnostics and quickfix navigation.
 - Task runner with reusable project tasks.
 - Integrated terminal panels.

@@ -9,7 +9,7 @@ Kawi reads configuration from the XDG config directory, normally `~/.config/kawi
 
 ## Sections
 
-- `[ui]` for keymap, theme, overlays, diagnostics, completion, the project explorer, and the status line
+- `[ui]` for keymap, theme, icons, overlays, diagnostics, completion, the project explorer, and the status line
 - `[editor]` for indentation, line numbers, sign column, matching, color previews, autosave, key guidance, and terminal focus
 - `[explorer]` for directory buffer behavior
 - `[history]` for undo history and persistence
@@ -20,6 +20,7 @@ Example:
 [ui]
 keymap = "vim"
 theme = "default"
+icons = true
 diagnostic_virtual_text = "all"
 diagnostic_underline = "curly"
 
@@ -107,6 +108,12 @@ color_preview = true
 When a language server advertises `textDocument/documentColor`, previews use the server's ranges and colors. This covers forms such as `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, and `oklch()` when the server supports them. Requests are debounced and cached per buffer revision.
 
 Without server color support, Kawi recognizes `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, `rgb()`, `rgba()`, CSS named colors, and `transparent`. Both modern space syntax and legacy comma syntax are accepted. For built-in stylesheet and markup types, named colors and `rgb()` functions are previewed only inside stylesheet declaration values, style attributes, and `<style>` elements. Hex colors are previewed wherever they appear. Alpha values blend with the active theme background.
+
+## Icons
+
+Kawi shows Nerd Font glyphs for files, folders, Git branches, and commits in path-based pickers and the project explorer. `icons` defaults to `true`. Set `:set noicons` to use text labels only.
+
+The glyphs come from Nerd Fonts v3. The terminal font must include them. See [Troubleshooting](help:troubleshooting) if they render as boxes.
 
 ## Keymaps
 
