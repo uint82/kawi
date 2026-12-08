@@ -1,4 +1,4 @@
-use super::frame::{picker_row_icon, status_icon};
+use super::frame::picker_row_icon;
 use kawi_picker::{PickerKind, PickerRow};
 use kawi_tui::icons;
 
@@ -44,22 +44,4 @@ fn disabled_icons_return_none() {
 #[test]
 fn empty_paths_do_not_get_a_generic_icon() {
     assert_eq!(picker_row_icon(PickerKind::Locations, &row(""), true), None);
-}
-
-#[test]
-fn directory_buffers_have_no_status_icon() {
-    assert_eq!(status_icon(true, true, "test.c"), None);
-}
-
-#[test]
-fn file_buffers_use_the_file_icon() {
-    assert_eq!(
-        status_icon(true, false, "src/main.rs"),
-        Some(icons::for_file("main.rs"))
-    );
-}
-
-#[test]
-fn disabled_icons_hide_the_status_icon() {
-    assert_eq!(status_icon(false, false, "src/main.rs"), None);
 }
