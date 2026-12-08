@@ -1,6 +1,7 @@
 pub mod clipboard;
 pub mod display;
 pub mod frame;
+pub mod icons;
 pub mod markdown;
 pub mod overlay;
 pub mod paint;
