@@ -7,6 +7,7 @@ use crate::keymap::Flavor;
 use crate::test_support::temp_dir;
 use kawi_buffer::Buffer;
 use kawi_picker::{PickerKind, PickerRow};
+use kawi_tui::frame::{DiagnosticSeverity, Sign};
 use kawi_tui::icons;
 
 fn split_app(name: &str) -> (PathBuf, App) {
@@ -91,5 +92,55 @@ fn hidden_sign_columns_stay_hidden_in_inactive_panes() {
         .find(|pane| !pane.active)
         .expect("inactive pane");
     assert!(inactive.signs.is_none());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn inactive_panes_show_diagnostic_signs() {
+    let (dir, mut app) = split_app("frame_inactive_signs");
+    let alpha = dir.join("alpha.txt");
+    app.problems.replace_lsp_test(
+        "fake",
+        &alpha,
+        vec![crate::test_support::diagnostic(
+            0,
+            kawi_lsp::DiagnosticSeverity::Error,
+            "broken",
+        )],
+    );
+    app.update_signcolumn_width();
+    let layout = app.window_layout();
+    let panes = app.frame_panes(&layout);
+    let inactive = panes
+        .iter()
+        .find(|pane| !pane.active)
+        .expect("inactive pane");
+    assert_eq!(
+        inactive.signs.as_ref().expect("signs")[0],
+        Some(Sign::Diagnostic(DiagnosticSeverity::Error))
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn inactive_panes_underline_diagnostics() {
+    let (dir, mut app) = split_app("frame_inactive_spans");
+    let alpha = dir.join("alpha.txt");
+    app.problems.replace_lsp_test(
+        "fake",
+        &alpha,
+        vec![crate::test_support::diagnostic(
+            0,
+            kawi_lsp::DiagnosticSeverity::Warning,
+            "hmm",
+        )],
+    );
+    let layout = app.window_layout();
+    let panes = app.frame_panes(&layout);
+    let inactive = panes
+        .iter()
+        .find(|pane| !pane.active)
+        .expect("inactive pane");
+    assert_eq!(inactive.diagnostic_spans.len(), 1);
     fs::remove_dir_all(dir).unwrap();
 }

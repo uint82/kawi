@@ -3,8 +3,8 @@ use std::path::Path;
 
 use super::diagnostic_deferral::diagnostics_deferred;
 use super::diagnostic_index::DiagnosticCounts;
-use super::lsp_diagnostics::ui_severity;
-use super::problems::{ProblemSeverity, Problems};
+use super::lsp_diagnostics::{spans_for, ui_severity};
+use super::problems::{Problem, ProblemSeverity, Problems};
 use super::App;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -215,6 +215,27 @@ impl App {
             return Vec::new();
         }
         self.lsp.diagnostic_spans(lines, rows)
+    }
+
+    pub(super) fn diagnostic_spans_for_path(
+        &self,
+        path: Option<&Path>,
+        lines: &[String],
+        rows: &[usize],
+    ) -> Vec<DiagnosticSpan> {
+        if !self.diagnostics_visible() {
+            return Vec::new();
+        }
+        let Some(path) = path else {
+            return Vec::new();
+        };
+        let diagnostics: Vec<kawi_lsp::Diagnostic> = self
+            .problems
+            .lsp_problems_for_path(path)
+            .into_iter()
+            .map(Problem::to_diagnostic)
+            .collect();
+        spans_for(&diagnostics, lines, rows)
     }
 
     pub(super) fn virtual_texts(

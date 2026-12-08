@@ -731,14 +731,9 @@ impl App {
             .editor
             .buffer_gutter_lines_for_rows(window.buffer, &rows, row, height, window.options)
             .unwrap_or_default();
-        let shared_document = window.buffer == self.editor.buffer_number();
-        let diagnostic_spans = if shared_document {
-            self.visible_diagnostic_spans(&lines, &rows)
-        } else {
-            Vec::new()
-        };
-        let syntax_spans = self.inactive_syntax_spans(id, window.buffer, top, end);
         let path = self.buffer_problem_path(window.buffer);
+        let diagnostic_spans = self.diagnostic_spans_for_path(path.as_deref(), &lines, &rows);
+        let syntax_spans = self.inactive_syntax_spans(id, window.buffer, top, end);
         let diagnostic_line_severities = self.line_diagnostic_severities(path.as_deref(), &rows);
         let left_width = self.directory_prefix_width(window.buffer);
         let virtual_texts = self.pane_virtual_texts(
@@ -756,7 +751,7 @@ impl App {
         PaneData {
             rect,
             active: false,
-            signs: blank_signs(self.editor.signcolumn_width(), rows.len()),
+            signs: self.inactive_signs_for_rows(window.buffer, path.as_deref(), &rows),
             diagnostic_line_severities,
             fold_column_width: self.editor.fold_column_width(),
             diagnostic_spans,
@@ -832,12 +827,6 @@ impl App {
 
 fn pane_content_height(rect: Rect) -> usize {
     rect.height.saturating_sub(1)
-}
-
-// Inactive panes skip sign computation, but the column still has to be
-// reserved. Otherwise the gutter shifts sideways every time focus moves.
-fn blank_signs(signcolumn_width: usize, rows: usize) -> Option<Vec<Option<Sign>>> {
-    (signcolumn_width > 0).then(|| vec![None; rows])
 }
 
 fn pane_viewport(rect: Rect, top: usize, leftcol: usize, line_count: usize) -> Viewport {
