@@ -592,7 +592,7 @@ impl Editor {
             .into_owned();
         let mut names = vec![path.clone(), absolute.clone()];
         for name in [&path, &absolute] {
-            let home = home_path(name);
+            let home = paths::shorten_home(name);
             if home != *name {
                 names.push(home);
             }
@@ -941,7 +941,7 @@ impl Editor {
         };
         let changed = if dirty { '+' } else { ' ' };
         let name = match path {
-            Some(path) => home_path(path),
+            Some(path) => paths::shorten_home(path),
             None => "[No Name]".to_string(),
         };
         let row = format!("{number:>3} {marker}{visible} {changed} \"{name}\"");
@@ -1506,21 +1506,6 @@ fn same_file_path(path: &str, target: &Path) -> bool {
     paths::same_file(&absolute, target)
 }
 
-fn home_path(path: &str) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
-    home_shortened(&home, path)
-}
-
-fn home_shortened(home: &str, path: &str) -> String {
-    if home.is_empty() {
-        return path.to_string();
-    }
-    match path.strip_prefix(home) {
-        Some(rest) if rest.starts_with('/') => format!("~{rest}"),
-        _ => path.to_string(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2073,18 +2058,6 @@ mod tests {
             e.match_buffer("zzz").unwrap_err(),
             BufferError::NotFound("zzz".to_string())
         );
-    }
-
-    #[test]
-    fn home_shortening_only_matches_directory_prefixes() {
-        assert_eq!(home_shortened("/home/user", "/home/user/x"), "~/x");
-        assert_eq!(home_shortened("/home/user", "/home/user"), "/home/user");
-        assert_eq!(
-            home_shortened("/home/user", "/home/userx/x"),
-            "/home/userx/x"
-        );
-        assert_eq!(home_shortened("", "/home/user/x"), "/home/user/x");
-        assert_eq!(home_shortened("/home/user", "x.txt"), "x.txt");
     }
 
     #[test]

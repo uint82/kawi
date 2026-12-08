@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use kawi_editor::{BracketMatch, Mode, Viewport, HIGHLIGHT_MATCH_STEP_BUDGET};
+use kawi_editor::{paths, BracketMatch, Mode, Viewport, HIGHLIGHT_MATCH_STEP_BUDGET};
 use kawi_syntax::{SyntaxKey, SyntaxSpan};
 use kawi_tui::frame::{
     DecorationSpan, DiagnosticSeverity, DiagnosticSpan, Rect, SearchSpan, Selection, Sign,
@@ -637,7 +637,7 @@ impl App {
             rows,
             row: self.editor.row(),
             tabstop: self.editor.tabstop(),
-            filename: self.editor.filename().to_string(),
+            filename: paths::shorten_home(self.editor.filename()),
             dirty: self.editor.is_dirty(),
             readonly: self.editor.current_buffer_is_readonly(),
             col: self.editor.col(),
@@ -783,11 +783,11 @@ impl App {
                 .editor
                 .buffer_tabstop(window.buffer)
                 .unwrap_or_else(|| self.editor.tabstop()),
-            filename: self
-                .editor
-                .buffer_name(window.buffer)
-                .unwrap_or("[No Name]")
-                .to_string(),
+            filename: paths::shorten_home(
+                self.editor
+                    .buffer_name(window.buffer)
+                    .unwrap_or("[No Name]"),
+            ),
             dirty: self.editor.buffer_is_dirty(window.buffer).unwrap_or(false),
             readonly: self
                 .editor
