@@ -106,8 +106,19 @@ impl EntryMetadata {
                 self.modified.as_deref().unwrap_or(MISSING_MODIFIED),
             );
         }
-        (!text.is_empty()).then_some(text)
+        if text.is_empty() {
+            return None;
+        }
+        // The reserved width includes the gap before the name field. Fill it
+        // here so the icon that follows starts at a fixed column.
+        pad_to_width(&mut text, columns.width(widths));
+        Some(text)
     }
+}
+
+fn pad_to_width(text: &mut String, width: usize) {
+    let padding = width.saturating_sub(display_width(text));
+    text.extend(std::iter::repeat_n(' ', padding));
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -171,8 +182,8 @@ mod tests {
         };
         let columns = MetadataColumns::parse("links,owner,group,size,modified").unwrap();
         let text = metadata.text(columns, widths).unwrap();
-        assert_eq!(text, " 2 user dev   13 Nov  1 20:26");
-        assert_eq!(columns.width(widths), display_width(&text) + 2);
+        assert_eq!(text, " 2 user dev   13 Nov  1 20:26  ");
+        assert_eq!(columns.width(widths), display_width(&text));
         assert_eq!(metadata.text(MetadataColumns::default(), widths), None);
     }
 

@@ -4,6 +4,7 @@ use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use kawi_buffer::Buffer;
 use kawi_tui::frame::{VirtualTextKind, VirtualTextPlacement};
 use kawi_tui::icons;
+use kawi_tui::text::display_width;
 
 use super::super::MetadataColumns;
 use super::{settle, setup};
@@ -61,6 +62,21 @@ fn directory_metadata_loads_with_the_listing() {
     assert!(matches!(texts[0][1].kind, VirtualTextKind::Icon(_)));
     let empty = app.directory_virtual_texts(number, &[100]);
     assert_eq!(empty[0][0].text, " ".repeat(width));
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn metadata_text_fills_its_column_before_the_icon() {
+    let (dir, mut app) = setup("directory_metadata_width", &["alpha.txt"], &[]);
+    app.sync_active_window();
+    let number = app.editor.buffer_number();
+    let width = app
+        .directory
+        .get(number)
+        .unwrap()
+        .metadata_width(app.directory_options.metadata);
+    let texts = app.directory_virtual_texts(number, &[0]);
+    assert_eq!(display_width(&texts[0][0].text), width);
     let _ = fs::remove_dir_all(dir);
 }
 
