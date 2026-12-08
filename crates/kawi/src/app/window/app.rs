@@ -756,7 +756,7 @@ impl App {
         PaneData {
             rect,
             active: false,
-            signs: None,
+            signs: blank_signs(self.editor.signcolumn_width(), rows.len()),
             diagnostic_line_severities,
             fold_column_width: self.editor.fold_column_width(),
             diagnostic_spans,
@@ -832,6 +832,12 @@ impl App {
 
 fn pane_content_height(rect: Rect) -> usize {
     rect.height.saturating_sub(1)
+}
+
+// Inactive panes skip sign computation, but the column still has to be
+// reserved. Otherwise the gutter shifts sideways every time focus moves.
+fn blank_signs(signcolumn_width: usize, rows: usize) -> Option<Vec<Option<Sign>>> {
+    (signcolumn_width > 0).then(|| vec![None; rows])
 }
 
 fn pane_viewport(rect: Rect, top: usize, leftcol: usize, line_count: usize) -> Viewport {
