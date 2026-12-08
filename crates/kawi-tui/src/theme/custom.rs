@@ -53,6 +53,8 @@ struct ThemeFile {
     palette: BTreeMap<String, String>,
     #[serde(default)]
     completion: BTreeMap<String, String>,
+    #[serde(default)]
+    icons: Option<super::icons::IconsFile>,
     syntax: BTreeMap<String, StyleValue>,
 }
 
@@ -204,6 +206,7 @@ impl Theme {
             )?,
             diagnostic_hint: parse_color("diagnostics.hint", &file.diagnostics.hint)?,
             completion,
+            icons: super::icons::parse(file.icons)?,
             decorations: super::decorations::parse(Some(file.decorations))?,
             plugin_decorations: super::plugin_decorations::parse(
                 file.plugin_decorations,

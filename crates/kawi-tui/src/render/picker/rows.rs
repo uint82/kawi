@@ -75,7 +75,7 @@ fn write_icon(
     let color = if selected {
         theme.selection.foreground
     } else {
-        icon.color.unwrap_or(theme.base.foreground)
+        theme.icon_color(icon)
     };
     out.set_foreground(color);
     write!(out, "{} ", icon.glyph).context("write picker icon")?;

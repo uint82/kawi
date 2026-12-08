@@ -1,6 +1,7 @@
 use crossterm::style::Color;
 use std::path::Path;
 
+mod completion;
 mod files;
 mod folders;
 mod glyphs;
@@ -11,30 +12,64 @@ mod tests;
 pub const ICON_CELLS: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconRole {
+    File,
+    Folder,
+    FolderOpen,
+    Symlink,
+    Branch,
+    Commit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Icon {
     pub glyph: &'static str,
     pub color: Option<Color>,
+    pub role: IconRole,
 }
 
 impl Icon {
     pub const fn colored(glyph: &'static str, color: Color) -> Self {
-        Self {
-            glyph,
-            color: Some(color),
-        }
+        Self::colored_role(glyph, color, IconRole::File)
     }
 
     pub const fn themed(glyph: &'static str) -> Self {
-        Self { glyph, color: None }
+        Self::themed_role(glyph, IconRole::File)
+    }
+
+    pub const fn colored_role(glyph: &'static str, color: Color, role: IconRole) -> Self {
+        Self {
+            glyph,
+            color: Some(color),
+            role,
+        }
+    }
+
+    pub const fn themed_role(glyph: &'static str, role: IconRole) -> Self {
+        Self {
+            glyph,
+            color: None,
+            role,
+        }
+    }
+
+    pub const fn with_role(self, role: IconRole) -> Self {
+        Self {
+            glyph: self.glyph,
+            color: self.color,
+            role,
+        }
     }
 }
 
-pub const GENERIC_FILE: Icon = Icon::themed(glyphs::FILE);
-pub const GENERIC_FOLDER: Icon = Icon::themed(glyphs::FOLDER);
-pub const OPEN_FOLDER: Icon = Icon::themed(glyphs::FOLDER_OPEN);
-pub const SYMLINK: Icon = Icon::themed(glyphs::LINK);
-pub const BRANCH: Icon = Icon::colored(glyphs::BRANCH, rgb(0xF5, 0x4D, 0x27));
-pub const COMMIT: Icon = Icon::colored(glyphs::COMMIT, rgb(0xF5, 0x4D, 0x27));
+pub const GENERIC_FILE: Icon = Icon::themed_role(glyphs::FILE, IconRole::File);
+pub const GENERIC_FOLDER: Icon = Icon::themed_role(glyphs::FOLDER, IconRole::Folder);
+pub const OPEN_FOLDER: Icon = Icon::themed_role(glyphs::FOLDER_OPEN, IconRole::FolderOpen);
+pub const SYMLINK: Icon = Icon::themed_role(glyphs::LINK, IconRole::Symlink);
+pub const BRANCH: Icon =
+    Icon::colored_role(glyphs::BRANCH, rgb(0xF5, 0x4D, 0x27), IconRole::Branch);
+pub const COMMIT: Icon =
+    Icon::colored_role(glyphs::COMMIT, rgb(0xF5, 0x4D, 0x27), IconRole::Commit);
 
 pub(super) const fn rgb(red: u8, green: u8, blue: u8) -> Color {
     Color::Rgb {
@@ -63,10 +98,21 @@ pub fn for_file(name: &str) -> Icon {
     GENERIC_FILE
 }
 
+pub fn for_completion(kind: kawi_completion::CompletionKind) -> Icon {
+    completion::for_kind(kind)
+}
+
 pub fn for_dir(name: &str, expanded: bool) -> Icon {
-    folders::folder_icon(name).unwrap_or(if expanded {
-        OPEN_FOLDER
+    let role = if expanded {
+        IconRole::FolderOpen
     } else {
-        GENERIC_FOLDER
-    })
+        IconRole::Folder
+    };
+    folders::folder_icon(name)
+        .unwrap_or(if expanded {
+            OPEN_FOLDER
+        } else {
+            GENERIC_FOLDER
+        })
+        .with_role(role)
 }

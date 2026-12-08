@@ -171,7 +171,10 @@ fn icon_color(theme: &Theme, row: &ExplorerRow<'_>, icon: Icon, selected: bool) 
     if row.hidden || matches!(row.kind, ExplorerRowKind::Symlink) {
         return theme.non_text;
     }
-    icon.color.unwrap_or_else(|| label_color(theme, row))
+    theme
+        .icon_override(icon)
+        .or(icon.color)
+        .unwrap_or_else(|| label_color(theme, row))
 }
 
 fn write_icon(

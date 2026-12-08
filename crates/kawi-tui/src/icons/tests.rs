@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use kawi_completion::CompletionKind;
+
 use super::*;
 use crate::text::display_width;
 
@@ -17,6 +19,7 @@ fn all_icons() -> Vec<Icon> {
         icons.extend(table.iter().map(|(_, icon)| *icon));
     }
     icons.extend(folders::FOLDERS.iter().map(|(_, icon)| *icon));
+    icons.extend(CompletionKind::ALL.map(for_completion));
     icons
 }
 
@@ -80,6 +83,16 @@ fn unknown_files_fall_back_to_the_generic_icon() {
 }
 
 #[test]
+fn icons_carry_their_role() {
+    assert_eq!(for_file("main.rs").role, IconRole::File);
+    assert_eq!(for_dir("src", false).role, IconRole::Folder);
+    assert_eq!(for_dir("src", true).role, IconRole::FolderOpen);
+    assert_eq!(SYMLINK.role, IconRole::Symlink);
+    assert_eq!(BRANCH.role, IconRole::Branch);
+    assert_eq!(COMMIT.role, IconRole::Commit);
+}
+
+#[test]
 fn folders_show_open_and_closed_glyphs() {
     assert_eq!(for_dir("src", false).glyph, glyphs::FOLDER);
     assert_eq!(for_dir("src", true).glyph, glyphs::FOLDER_OPEN);
@@ -90,4 +103,24 @@ fn known_folders_use_their_own_glyph() {
     assert_eq!(for_dir(".git", false).glyph, glyphs::FOLDER_GIT);
     assert_eq!(for_dir(".github", true).glyph, glyphs::FOLDER_GITHUB);
     assert_eq!(for_dir("node_modules", false).glyph, glyphs::FOLDER_NPM);
+}
+
+#[test]
+fn completion_kinds_use_symbol_glyphs() {
+    assert_eq!(
+        for_completion(CompletionKind::Function).glyph,
+        glyphs::SYMBOL_FUNCTION
+    );
+    assert_eq!(
+        for_completion(CompletionKind::Class).glyph,
+        glyphs::SYMBOL_CLASS
+    );
+    assert_eq!(
+        for_completion(CompletionKind::Constructor).glyph,
+        glyphs::SYMBOL_CLASS
+    );
+    assert_eq!(
+        for_completion(CompletionKind::TypeParameter).glyph,
+        glyphs::SYMBOL_PARAMETER
+    );
 }
