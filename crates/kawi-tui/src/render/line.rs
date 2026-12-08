@@ -73,23 +73,52 @@ impl LineDraw<'_, '_> {
     }
 
     fn draw_gutter(&mut self, screen_row: usize) -> Result<()> {
-        if let Some(signs) = self.pane.signs {
-            match signs.get(screen_row).and_then(Option::as_ref) {
-                Some(sign) => {
-                    self.out.set_foreground(self.theme.sign_color(sign));
-                    write!(self.out, "{}", sign.text()).context("write sign")?;
-                }
-                None => write!(self.out, " ").context("write empty sign")?,
-            }
-            self.out.set_foreground(self.theme.line_number);
-        }
+        self.draw_sign(screen_row)?;
         if let Some(gutter) = self.pane.gutter.get(screen_row) {
-            self.out.set_foreground(self.theme.line_number);
-            write!(self.out, "{gutter}").context("write gutter")?;
+            self.draw_number_field(screen_row, gutter)?;
         }
         if self.pane.signs.is_some() || self.pane.gutter.get(screen_row).is_some() {
             paint::restore_base(self.out, self.theme);
         }
+        Ok(())
+    }
+
+    fn draw_sign(&mut self, screen_row: usize) -> Result<()> {
+        let Some(signs) = self.pane.signs else {
+            return Ok(());
+        };
+        match signs.get(screen_row).and_then(Option::as_ref) {
+            Some(sign) => {
+                self.out.set_foreground(self.theme.sign_color(sign));
+                write!(self.out, "{}", sign.text()).context("write sign")?;
+            }
+            None => write!(self.out, " ").context("write empty sign")?,
+        }
+        self.out.set_foreground(self.theme.line_number);
+        Ok(())
+    }
+
+    fn draw_number_field(&mut self, screen_row: usize, gutter: &str) -> Result<()> {
+        self.out.set_foreground(self.theme.line_number);
+        let fold_width = self.pane.fold_column_width.min(gutter.len());
+        let (fold, numbers) = gutter.split_at(fold_width);
+        write!(self.out, "{fold}").context("write fold marker")?;
+        if numbers.is_empty() {
+            return Ok(());
+        }
+        if let Some(severity) = self
+            .pane
+            .diagnostic_line_severities
+            .get(screen_row)
+            .copied()
+            .flatten()
+        {
+            self.out
+                .set_background(self.theme.diagnostic_color(severity));
+            // The line number gray vanishes on a raw severity fill.
+            self.out.set_foreground(self.theme.base.background);
+        }
+        write!(self.out, "{numbers}").context("write line number")?;
         Ok(())
     }
 

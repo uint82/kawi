@@ -1,4 +1,5 @@
 use kawi_tui::frame::{DebugSign as UiDebugSign, DiagnosticSeverity as UiDiagnosticSeverity, Sign};
+use std::path::Path;
 
 use super::problems::ProblemSeverity;
 use super::App;
@@ -82,19 +83,31 @@ impl App {
         })
     }
 
-    fn apply_diagnostic_signs(&self, signs: &mut [Option<Sign>], rows: &[usize]) {
+    pub(super) fn line_diagnostic_severities(
+        &self,
+        path: Option<&Path>,
+        rows: &[usize],
+    ) -> Vec<Option<UiDiagnosticSeverity>> {
         if !self.diagnostics_visible() {
-            return;
+            return vec![None; rows.len()];
         }
-        let Some(path) = super::lsp::editor_path(&self.editor) else {
-            return;
+        let Some(path) = path else {
+            return vec![None; rows.len()];
         };
-        for (sign, row) in signs.iter_mut().zip(rows) {
-            let diagnostic = self
-                .problems
-                .lsp_severity(&path, *row)
-                .map(ui_diagnostic_severity);
-            *sign = preferred_sign(sign.take(), diagnostic);
+        rows.iter()
+            .map(|row| {
+                self.problems
+                    .lsp_severity(path, *row)
+                    .map(ui_diagnostic_severity)
+            })
+            .collect()
+    }
+
+    fn apply_diagnostic_signs(&self, signs: &mut [Option<Sign>], rows: &[usize]) {
+        let path = super::lsp::editor_path(&self.editor);
+        let severities = self.line_diagnostic_severities(path.as_deref(), rows);
+        for (sign, severity) in signs.iter_mut().zip(severities) {
+            *sign = preferred_sign(sign.take(), severity);
         }
     }
 

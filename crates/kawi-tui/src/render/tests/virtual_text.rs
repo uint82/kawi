@@ -1,8 +1,10 @@
 use super::*;
-use crate::frame::{VirtualText, VirtualTextPlacement};
+use crate::frame::{VirtualText, VirtualTextKind, VirtualTextPlacement};
 use crate::paint;
 use crate::render::highlight::patch::{patch_span_at, PatchTarget};
-use crate::render::virtual_text::{finish_virtual_text, virtual_text_segments};
+use crate::render::virtual_text::{
+    apply_virtual_text_style, finish_virtual_text, virtual_text_segments,
+};
 
 #[test]
 fn virtual_text_sits_after_the_line_and_clips() {
@@ -69,6 +71,33 @@ fn virtual_text_restores_base_colors() {
     assert_eq!(style.foreground(), theme.base.foreground);
     assert_eq!(style.background(), theme.base.background);
     assert!(!style.is_dim());
+}
+
+#[test]
+fn diagnostic_virtual_text_uses_the_raw_color() {
+    let theme = Theme::default();
+    let mut out = surface(1, 1, &theme);
+    apply_virtual_text_style(
+        &mut out,
+        &theme,
+        VirtualTextKind::Diagnostic(DiagnosticSeverity::Error),
+    );
+    out.write_text("x");
+    let style = out.cell(0, 0).expect("diagnostic cell").style();
+    assert_eq!(style.foreground(), theme.diagnostic_error);
+    assert!(!style.is_dim());
+}
+
+#[test]
+fn plugin_virtual_text_stays_faded() {
+    let plugin = plugin_style(false);
+    let theme = Theme::default();
+    let mut out = surface(1, 1, &theme);
+    apply_virtual_text_style(&mut out, &theme, VirtualTextKind::Plugin(plugin));
+    out.write_text("x");
+    let style = out.cell(0, 0).expect("plugin cell").style();
+    assert_eq!(style.foreground(), plugin.accent);
+    assert!(style.is_dim());
 }
 
 #[test]

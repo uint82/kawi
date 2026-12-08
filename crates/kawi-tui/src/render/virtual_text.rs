@@ -37,7 +37,7 @@ pub(super) fn draw_left_virtual_text(
             .find(|text| text.placement == VirtualTextPlacement::BeforeLine)
     });
     if let Some(text) = text {
-        paint::apply_faded_text(out, virtual_text_color(theme, text.kind));
+        apply_virtual_text_style(out, theme, text.kind);
         write_padded(out, &text.text, pane.left_width)?;
     } else {
         write!(out, "{}", " ".repeat(pane.left_width)).context("write empty prefix")?;
@@ -68,7 +68,7 @@ pub(super) fn draw_virtual_text(out: &mut Surface, draw: VirtualTextDraw<'_>) ->
                 .saturating_add(segment.column),
             draw.pane.rect.y.saturating_add(draw.screen_row),
         );
-        paint::apply_faded_text(out, virtual_text_color(draw.theme, segment.text.kind));
+        apply_virtual_text_style(out, draw.theme, segment.text.kind);
         write!(out, "{}", segment.clipped).context("write virtual text")?;
     }
     finish_virtual_text(out, draw.theme)
@@ -115,6 +115,16 @@ pub(super) fn finish_virtual_text(out: &mut Surface, theme: &Theme) -> Result<()
     paint::clear_decorations(out);
     paint::restore_base(out, theme);
     Ok(())
+}
+
+pub(super) fn apply_virtual_text_style(out: &mut Surface, theme: &Theme, kind: VirtualTextKind) {
+    let color = virtual_text_color(theme, kind);
+    if matches!(kind, VirtualTextKind::Diagnostic(_)) {
+        out.set_foreground(color);
+        out.set_dim(false);
+    } else {
+        paint::apply_faded_text(out, color);
+    }
 }
 
 fn virtual_text_color(theme: &Theme, kind: VirtualTextKind) -> Color {

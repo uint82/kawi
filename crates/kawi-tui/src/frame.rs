@@ -230,6 +230,8 @@ pub struct PaneFrame<'a> {
     pub rows: &'a [usize],
     pub gutter: &'a [String],
     pub signs: Option<&'a [Option<Sign>]>,
+    pub diagnostic_line_severities: &'a [Option<DiagnosticSeverity>],
+    pub fold_column_width: usize,
     pub diagnostic_spans: &'a [DiagnosticSpan],
     pub diagnostic_underline: DiagnosticUnderline,
     pub decorations: &'a [DecorationSpan],

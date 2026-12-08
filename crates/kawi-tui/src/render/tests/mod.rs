@@ -4,7 +4,8 @@ use kawi_editor::Viewport;
 use kawi_syntax::{SyntaxHighlight, SyntaxSpan};
 
 use crate::frame::{
-    DiagnosticSpan, DiagnosticUnderline, PaneFrame, PluginStyle, Rect, SearchSpan, Selection,
+    DiagnosticSeverity, DiagnosticSpan, DiagnosticUnderline, PaneFrame, PluginStyle, Rect,
+    SearchSpan, Selection, Sign,
 };
 use crate::render::highlight::spans::highlight_spans;
 use crate::render::highlight::{HighlightSpan, SpanView, Tint};
@@ -15,6 +16,7 @@ use crate::theme::Theme;
 mod diagnostic;
 mod highlight;
 mod layers;
+mod line;
 mod overlay;
 mod selection;
 mod selection_wide;
@@ -110,6 +112,9 @@ pub(super) struct PaneParts<'a> {
     pub(super) lines: &'a [String],
     pub(super) rows: &'a [usize],
     pub(super) gutter: &'a [String],
+    pub(super) signs: Option<&'a [Option<Sign>]>,
+    pub(super) diagnostic_line_severities: &'a [Option<DiagnosticSeverity>],
+    pub(super) fold_column_width: usize,
     pub(super) diagnostic_spans: &'a [DiagnosticSpan],
     pub(super) diagnostic_underline: DiagnosticUnderline,
     pub(super) search_spans: &'a [SearchSpan],
@@ -124,7 +129,9 @@ pub(super) fn pane_frame<'a>(parts: PaneParts<'a>, status: &'a StatusInfo<'a>) -
         lines: parts.lines,
         rows: parts.rows,
         gutter: parts.gutter,
-        signs: None,
+        signs: parts.signs,
+        diagnostic_line_severities: parts.diagnostic_line_severities,
+        fold_column_width: parts.fold_column_width,
         diagnostic_spans: parts.diagnostic_spans,
         diagnostic_underline: parts.diagnostic_underline,
         decorations: &[],

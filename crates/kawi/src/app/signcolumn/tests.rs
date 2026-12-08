@@ -158,6 +158,104 @@ fn insert_mode_keeps_non_diagnostic_signs() {
     );
 }
 
+#[test]
+fn line_severities_prefer_the_most_urgent_diagnostic_on_a_row() {
+    let dir = crate::test_support::temp_dir("line_severity");
+    let path = dir.join("main.rs");
+    fs::write(&path, "one\ntwo\n").unwrap();
+    let mut app = App::new(
+        Buffer::from_file(path.to_str().unwrap()).unwrap(),
+        Flavor::Vim,
+    );
+    app.handle_resize(80, 24).expect("resize");
+    app.problems.replace_lsp_test(
+        "fake",
+        &path,
+        vec![
+            crate::test_support::diagnostic(0, kawi_lsp::DiagnosticSeverity::Warning, "warn"),
+            crate::test_support::diagnostic(0, kawi_lsp::DiagnosticSeverity::Error, "error"),
+        ],
+    );
+    let path = app.problem_path();
+    assert_eq!(
+        app.line_diagnostic_severities(path.as_deref(), &[0, 1]),
+        vec![Some(UiDiagnosticSeverity::Error), None]
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn line_severities_hide_in_insert_mode() {
+    let dir = crate::test_support::temp_dir("line_severity_insert");
+    let path = dir.join("main.rs");
+    fs::write(&path, "one\ntwo\n").unwrap();
+    let mut app = App::new(
+        Buffer::from_file(path.to_str().unwrap()).unwrap(),
+        Flavor::Vim,
+    );
+    app.handle_resize(80, 24).expect("resize");
+    app.problems.replace_lsp_test(
+        "fake",
+        &path,
+        vec![crate::test_support::diagnostic(
+            0,
+            kawi_lsp::DiagnosticSeverity::Error,
+            "message",
+        )],
+    );
+    let path = app.problem_path();
+    assert_eq!(
+        app.line_diagnostic_severities(path.as_deref(), &[0]),
+        vec![Some(UiDiagnosticSeverity::Error)]
+    );
+    press_key(&mut app, KeyCode::Char('i'));
+    assert_eq!(
+        app.line_diagnostic_severities(path.as_deref(), &[0]),
+        vec![None]
+    );
+    press_key(&mut app, KeyCode::Esc);
+    assert_eq!(
+        app.line_diagnostic_severities(path.as_deref(), &[0]),
+        vec![Some(UiDiagnosticSeverity::Error)]
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn line_severities_ignore_the_sign_column_setting() {
+    let dir = crate::test_support::temp_dir("line_severity_never");
+    let path = dir.join("main.rs");
+    fs::write(&path, "one\ntwo\n").unwrap();
+    let mut app = App::new(
+        Buffer::from_file(path.to_str().unwrap()).unwrap(),
+        Flavor::Vim,
+    );
+    app.handle_resize(80, 24).expect("resize");
+    app.signcolumn = SignColumnMode::Never;
+    app.update_signcolumn_width();
+    app.problems.replace_lsp_test(
+        "fake",
+        &path,
+        vec![crate::test_support::diagnostic(
+            0,
+            kawi_lsp::DiagnosticSeverity::Error,
+            "message",
+        )],
+    );
+    let path = app.problem_path();
+    assert_eq!(
+        app.line_diagnostic_severities(path.as_deref(), &[0]),
+        vec![Some(UiDiagnosticSeverity::Error)]
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn line_severities_need_a_buffer_path() {
+    let app = App::new(Buffer::from_string("one\n"), Flavor::Vim);
+    assert_eq!(app.line_diagnostic_severities(None, &[0]), vec![None]);
+}
+
 fn press_key(app: &mut App, code: KeyCode) {
     app.handle_key(KeyEvent::new(code, KeyModifiers::NONE))
         .expect("key");
