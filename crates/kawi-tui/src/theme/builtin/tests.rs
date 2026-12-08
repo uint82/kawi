@@ -1,5 +1,6 @@
 use crossterm::style::Color;
 
+use super::test_support::rgb;
 use super::*;
 
 #[test]
@@ -130,4 +131,13 @@ fn default_status_uses_kawi_surface() {
             b: 54
         }
     );
+}
+
+#[test]
+fn default_diagnostics_use_the_requested_palette() {
+    let theme = Theme::default();
+    assert_eq!(theme.diagnostic_error, rgb(251, 73, 52));
+    assert_eq!(theme.diagnostic_warning, rgb(250, 189, 47));
+    assert_eq!(theme.diagnostic_information, rgb(87, 255, 255));
+    assert_eq!(theme.diagnostic_hint, rgb(130, 175, 128));
 }
