@@ -1,6 +1,5 @@
 use super::test_support::{contrast_ratio, MIN_BODY_CONTRAST};
 use super::*;
-use crate::frame::DiagnosticSeverity;
 
 #[test]
 fn default_syntax_meets_body_contrast() {
@@ -39,24 +38,6 @@ fn default_ui_meets_contrast() {
         ),
     ] {
         assert!(contrast_ratio(foreground, background) >= 4.5);
-    }
-}
-
-#[test]
-fn default_diagnostic_line_number_tints_are_visible() {
-    let theme = Theme::default();
-    for severity in [
-        DiagnosticSeverity::Error,
-        DiagnosticSeverity::Warning,
-        DiagnosticSeverity::Information,
-        DiagnosticSeverity::Hint,
-    ] {
-        let tint = theme.diagnostic_line_number_background(severity);
-        let ratio = contrast_ratio(tint, theme.base.background);
-        assert!(
-            (1.15..=2.0).contains(&ratio),
-            "{severity:?} tint is {ratio:.2}:1"
-        );
     }
 }
 

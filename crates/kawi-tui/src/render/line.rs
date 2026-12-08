@@ -114,7 +114,9 @@ impl LineDraw<'_, '_> {
             .flatten()
         {
             self.out
-                .set_background(self.theme.diagnostic_line_number_background(severity));
+                .set_background(self.theme.diagnostic_color(severity));
+            // The line number gray vanishes on a raw severity fill.
+            self.out.set_foreground(self.theme.base.background);
         }
         write!(self.out, "{numbers}").context("write line number")?;
         Ok(())

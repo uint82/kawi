@@ -2,36 +2,6 @@ use crossterm::style::Color;
 
 use super::ThemeError;
 
-pub(super) const DIAGNOSTIC_LINE_NUMBER_ALPHA: f32 = 0.2;
-
-pub(super) fn blend(foreground: Color, background: Color, alpha: f32) -> Color {
-    let (
-        Color::Rgb {
-            r: fr,
-            g: fg,
-            b: fb,
-        },
-        Color::Rgb {
-            r: br,
-            g: bg,
-            b: bb,
-        },
-    ) = (foreground, background)
-    else {
-        // Named colors have no channel values to mix, so the severity color
-        // is the closest visible fallback.
-        return foreground;
-    };
-    let mix = |front: u8, back: u8| -> u8 {
-        (f32::from(front) * alpha + f32::from(back) * (1.0 - alpha)).round() as u8
-    };
-    Color::Rgb {
-        r: mix(fr, br),
-        g: mix(fg, bg),
-        b: mix(fb, bb),
-    }
-}
-
 pub(super) fn parse_color(field: &str, value: &str) -> Result<Color, ThemeError> {
     let value = value.trim();
     let normalized = value.to_ascii_lowercase();
@@ -119,23 +89,6 @@ mod tests {
             parse_color("base.background", "reset").unwrap(),
             Color::Reset
         );
-    }
-
-    #[test]
-    fn blends_rgb_colors_toward_the_foreground() {
-        assert_eq!(
-            blend(
-                Color::Rgb { r: 255, g: 0, b: 0 },
-                Color::Rgb { r: 0, g: 0, b: 0 },
-                0.2
-            ),
-            Color::Rgb { r: 51, g: 0, b: 0 }
-        );
-    }
-
-    #[test]
-    fn blend_keeps_named_colors_unchanged() {
-        assert_eq!(blend(Color::Red, Color::Black, 0.2), Color::Red);
     }
 
     #[test]

@@ -108,17 +108,6 @@ impl Theme {
         }
     }
 
-    pub fn diagnostic_line_number_background(
-        &self,
-        severity: crate::frame::DiagnosticSeverity,
-    ) -> Color {
-        color::blend(
-            self.diagnostic_color(severity),
-            self.base.background,
-            color::DIAGNOSTIC_LINE_NUMBER_ALPHA,
-        )
-    }
-
     fn git_sign_color(&self, sign: crate::frame::GitSign) -> Color {
         match sign {
             crate::frame::GitSign::Add | crate::frame::GitSign::Untracked => self.git_add,
