@@ -19,8 +19,11 @@ const DEFAULT_LEFT: &[SegmentId] = &[
 
 const DEFAULT_RIGHT: &[SegmentId] = &[
     SegmentId::Plugins,
+    SegmentId::Lsp,
     SegmentId::FileType,
     SegmentId::Encoding,
+    SegmentId::Macro,
+    SegmentId::Selection,
     SegmentId::Position,
 ];
 

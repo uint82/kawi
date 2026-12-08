@@ -32,6 +32,8 @@ fn default_layout_contains_the_documented_elements() {
     status.lsp = Some("lsp: rust-analyzer");
     status.filetype = Some("rust");
     status.indent = Some("4 spaces");
+    status.macro_recording = Some('q');
+    status.selection = Some("1 char");
     status.percent = Some(42);
     let texts = line_texts(&status, 120, &StatusBarConfig::default());
     assert_eq!(
@@ -43,7 +45,10 @@ fn default_layout_contains_the_documented_elements() {
             "E1",
             "W2",
             "main +1 -2",
+            "lsp: rust-analyzer",
             "rust",
+            "recording @q",
+            "1 char",
             "1:1",
         ]
     );
