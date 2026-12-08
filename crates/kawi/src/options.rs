@@ -306,7 +306,7 @@ pub(crate) enum OptionError {
 
 pub(crate) const KEYGUIDE_DELAY_DEFAULT: usize = 250;
 
-pub(crate) const OPTIONS: [OptionSpec; 51] = [
+pub(crate) const OPTIONS: [OptionSpec; 52] = [
     OptionSpec {
         name: "keymap",
         aliases: &["kmp"],
@@ -326,6 +326,16 @@ pub(crate) const OPTIONS: [OptionSpec; 51] = [
         section: ConfigSection::Ui,
         config_key: "theme",
         default: OptionDefault::Text("default"),
+    },
+    OptionSpec {
+        name: "icons",
+        aliases: &[],
+        description: "Show Nerd Font icons in pickers and the explorer.",
+        kind: OptionKind::Bool,
+        scope: OptionScope::Global,
+        section: ConfigSection::Ui,
+        config_key: "icons",
+        default: OptionDefault::Bool(true),
     },
     OptionSpec {
         name: "shiftwidth",
@@ -1012,6 +1022,12 @@ mod tests {
         let spec = lookup("explorer_enabled").expect("explorer option");
         assert_eq!(spec.default_value(), OptionValue::Bool(false));
         assert_eq!(canonical_name("ex"), Some("explorer_enabled"));
+    }
+
+    #[test]
+    fn icons_are_on_by_default() {
+        let spec = lookup("icons").expect("icons option");
+        assert_eq!(spec.default_value(), OptionValue::Bool(true));
     }
 
     #[test]

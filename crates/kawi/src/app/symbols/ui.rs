@@ -140,6 +140,7 @@ impl App {
             .rows()
             .iter()
             .map(|row| kawi_tui::frame::PickerLine {
+                icon: self.icons.then(|| kawi_tui::icons::for_path(&row.path)),
                 primary: &row.display,
                 detail: row.secondary.as_deref(),
                 deprecated: row.deprecated,
