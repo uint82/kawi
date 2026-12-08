@@ -156,13 +156,6 @@ impl StatusLineTheme {
 }
 
 impl Theme {
-    fn diagnostic_foreground(&self, severity: DiagnosticSeverity) -> Color {
-        self.statusline.diagnostic(severity).map_or_else(
-            || self.diagnostic_color(severity),
-            |colors| colors.foreground,
-        )
-    }
-
     pub fn statusline_colors(&self, style: SegmentStyle, active: bool) -> MatchColors {
         if !active {
             return MatchColors {
@@ -191,10 +184,6 @@ impl Theme {
                 .statusline
                 .diagnostic(severity)
                 .unwrap_or_else(|| badge(self, self.diagnostic_color(severity))),
-            SegmentStyle::DiagnosticText(severity) => MatchColors {
-                foreground: self.diagnostic_foreground(severity),
-                background: self.base.background,
-            },
             SegmentStyle::Git => self
                 .statusline
                 .git

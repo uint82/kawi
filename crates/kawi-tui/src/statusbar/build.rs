@@ -150,10 +150,11 @@ fn push_diagnostic_segments(
     }
     for count in info.diagnostics {
         let style = if config.color_modes {
-            SegmentStyle::DiagnosticText(count.severity)
+            SegmentStyle::Diagnostic(count.severity)
         } else {
             SegmentStyle::Default
         };
+        let padding = if style.is_badge() { BADGE_PADDING } else { 0 };
         segments.push(Segment {
             id: SegmentId::Diagnostics,
             icon: None,
@@ -163,7 +164,7 @@ fn push_diagnostic_segments(
             section,
             flex: false,
             min_width: 0,
-            padding: 0,
+            padding,
         });
     }
 }
