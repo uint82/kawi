@@ -24,6 +24,8 @@ The sign column is always visible by default. Set `signcolumn` to `auto` to show
 
 Diagnostic signs use Nerd Font glyphs: a times-circle for errors, an exclamation-triangle for warnings, an info-circle for information, and a lightbulb for hints. The terminal font must provide those glyphs.
 
+Lines with LSP diagnostics tint the line number background in the diagnostic color, blended into the theme background.
+
 Diagnostic underlines are curly by default. Set `diagnostic_underline` to `straight` for a plain underline.
 
 Virtual text is enabled for all lines by default. Set `diagnostic_virtual_text` to `off`, `cursor_line`, or `all`.
