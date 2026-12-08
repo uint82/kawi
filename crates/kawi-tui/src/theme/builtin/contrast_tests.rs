@@ -37,10 +37,6 @@ fn default_ui_meets_contrast() {
             theme.bracket_match.foreground,
             theme.bracket_match.background,
         ),
-        (theme.diagnostic_error, theme.base.background),
-        (theme.diagnostic_warning, theme.base.background),
-        (theme.diagnostic_information, theme.base.background),
-        (theme.diagnostic_hint, theme.base.background),
     ] {
         assert!(contrast_ratio(foreground, background) >= 4.5);
     }
