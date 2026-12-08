@@ -8,7 +8,7 @@ use kawi_tui::frame::{
     DecorationSpan, DiagnosticSeverity, DiagnosticSpan, Rect, SearchSpan, Selection, Sign,
     VirtualText,
 };
-use kawi_tui::statusbar::ModeKind;
+use kawi_tui::statusbar::{DiagnosticCount, ModeKind};
 use ropey::Rope;
 
 use super::{
@@ -55,7 +55,7 @@ pub(crate) struct PaneData<'a> {
     pub mode: &'static str,
     pub mode_kind: ModeKind,
     pub lsp: Option<String>,
-    pub diagnostics: Option<StatusDiagnostic>,
+    pub diagnostics: Vec<DiagnosticCount>,
     pub workspace_diagnostics: Option<StatusDiagnostic>,
     pub external: Option<&'static str>,
     pub filetype: Option<&'static str>,

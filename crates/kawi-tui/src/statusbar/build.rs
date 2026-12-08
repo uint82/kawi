@@ -74,6 +74,10 @@ fn push_section(
             push_plugin_segments(segments, info.plugins, active, section);
             continue;
         }
+        if *id == SegmentId::Diagnostics {
+            push_diagnostic_segments(segments, info, active, config, section);
+            continue;
+        }
         if !active && !matches!(id, SegmentId::File | SegmentId::Modified) {
             continue;
         }
@@ -134,6 +138,37 @@ fn push_plugin_segments(
     }
 }
 
+fn push_diagnostic_segments(
+    segments: &mut Vec<Segment>,
+    info: &StatusInfo<'_>,
+    active: bool,
+    config: &StatusBarConfig,
+    section: Section,
+) {
+    if !active {
+        return;
+    }
+    for count in info.diagnostics {
+        let style = if config.color_modes {
+            SegmentStyle::Diagnostic(count.severity)
+        } else {
+            SegmentStyle::Default
+        };
+        let padding = if style.is_badge() { BADGE_PADDING } else { 0 };
+        segments.push(Segment {
+            id: SegmentId::Diagnostics,
+            icon: None,
+            text: count.text.clone(),
+            style,
+            priority: DIAGNOSTICS_PRIORITY,
+            section,
+            flex: false,
+            min_width: 0,
+            padding,
+        });
+    }
+}
+
 fn segment_text(
     info: &StatusInfo<'_>,
     id: SegmentId,
@@ -145,7 +180,7 @@ fn segment_text(
         SegmentId::File => Some(file_text(info)),
         SegmentId::Modified => info.dirty.then(|| "[+]".to_string()),
         SegmentId::ReadOnly => info.readonly.then(|| "[readonly]".to_string()),
-        SegmentId::Diagnostics => info.diagnostics.map(str::to_string),
+        SegmentId::Diagnostics => None,
         SegmentId::WorkspaceDiagnostics => info.workspace_diagnostics.map(str::to_string),
         SegmentId::Git => info.git.as_ref().map(git_text),
         SegmentId::Lsp => info.lsp.map(str::to_string),
@@ -254,9 +289,7 @@ fn segment_style(id: SegmentId, info: &StatusInfo<'_>, config: &StatusBarConfig)
         SegmentId::Mode => SegmentStyle::Mode(info.mode_kind),
         SegmentId::Modified => SegmentStyle::Modified,
         SegmentId::ReadOnly => SegmentStyle::ReadOnly,
-        SegmentId::Diagnostics => info
-            .diagnostics_severity
-            .map_or(SegmentStyle::Default, SegmentStyle::Diagnostic),
+        SegmentId::Diagnostics => SegmentStyle::Default,
         SegmentId::WorkspaceDiagnostics => info
             .workspace_diagnostics_severity
             .map_or(SegmentStyle::Default, SegmentStyle::Diagnostic),

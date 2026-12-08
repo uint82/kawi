@@ -76,8 +76,7 @@ impl App {
                 } else {
                     None
                 },
-                diagnostics: pane.diagnostics.as_ref().map(|value| value.text.as_str()),
-                diagnostics_severity: pane.diagnostics.as_ref().map(|value| value.severity),
+                diagnostics: &pane.diagnostics,
                 workspace_diagnostics: pane
                     .workspace_diagnostics
                     .as_ref()

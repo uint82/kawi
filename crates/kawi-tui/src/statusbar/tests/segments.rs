@@ -2,7 +2,7 @@ use super::super::build_segments;
 use super::super::layout::layout;
 use super::super::segment::{ModeKind, SegmentId, StatusBarConfig};
 use super::super::{GitStatusInfo, StatusInfo};
-use super::info;
+use super::{diagnostics, info};
 
 fn line_texts(status: &StatusInfo<'_>, width: usize, config: &StatusBarConfig) -> Vec<String> {
     let segments = build_segments(status, true, config);
@@ -16,10 +16,13 @@ fn line_texts(status: &StatusInfo<'_>, width: usize, config: &StatusBarConfig) -
 
 #[test]
 fn default_layout_contains_the_documented_elements() {
+    let counts = diagnostics(&[
+        ("E1", super::super::DiagnosticSeverity::Error),
+        ("W2", super::super::DiagnosticSeverity::Warning),
+    ]);
     let mut status = info("src/main.rs");
     status.dirty = true;
-    status.diagnostics = Some("E1 W2");
-    status.diagnostics_severity = Some(super::super::DiagnosticSeverity::Error);
+    status.diagnostics = &counts;
     status.git = Some(GitStatusInfo {
         branch: "main",
         operation: None,
@@ -37,7 +40,8 @@ fn default_layout_contains_the_documented_elements() {
             "-- NORMAL --",
             "src/main.rs",
             "[+]",
-            "E1 W2",
+            "E1",
+            "W2",
             "main +1 -2",
             "rust",
             "1:1",
@@ -86,13 +90,13 @@ fn readonly_files_show_the_readonly_indicator() {
 
 #[test]
 fn inactive_windows_show_only_the_file_and_modified_state() {
+    let counts = diagnostics(&[("E1", super::super::DiagnosticSeverity::Error)]);
     let mut status = info("src/main.rs");
     status.dirty = true;
     status.readonly = true;
     status.mode = "INSERT";
     status.mode_kind = ModeKind::Insert;
-    status.diagnostics = Some("E1");
-    status.diagnostics_severity = Some(super::super::DiagnosticSeverity::Error);
+    status.diagnostics = &counts;
     let segments = build_segments(&status, false, &StatusBarConfig::default());
     let ids: Vec<SegmentId> = segments.iter().map(|segment| segment.id).collect();
     assert_eq!(ids, vec![SegmentId::File, SegmentId::Modified]);
@@ -112,11 +116,11 @@ fn disabling_colors_keeps_labels_without_badges() {
         color_modes: false,
         ..StatusBarConfig::default()
     };
+    let counts = diagnostics(&[("E1", super::super::DiagnosticSeverity::Error)]);
     let mut status = info("a.txt");
     status.dirty = true;
     status.readonly = true;
-    status.diagnostics = Some("E1");
-    status.diagnostics_severity = Some(super::super::DiagnosticSeverity::Error);
+    status.diagnostics = &counts;
     status.git = Some(GitStatusInfo {
         branch: "main",
         operation: None,
@@ -150,9 +154,9 @@ fn element_lists_control_order_and_visibility() {
 
 #[test]
 fn workspace_diagnostics_are_a_separate_element() {
+    let counts = diagnostics(&[("E1", super::super::DiagnosticSeverity::Error)]);
     let mut status = info("a.txt");
-    status.diagnostics = Some("E1");
-    status.diagnostics_severity = Some(super::super::DiagnosticSeverity::Error);
+    status.diagnostics = &counts;
     status.workspace_diagnostics = Some("workspace E2");
     status.workspace_diagnostics_severity = Some(super::super::DiagnosticSeverity::Error);
     let mut config = StatusBarConfig::default();
