@@ -42,8 +42,8 @@ fn default_layout_contains_the_documented_elements() {
             "-- NORMAL --",
             "src/main.rs",
             "[+]",
-            "E1",
-            "W2",
+            "| E1",
+            "W2 |",
             "main +1 -2",
             "lsp: rust-analyzer",
             "utf-8 | rust",
@@ -167,6 +167,20 @@ fn workspace_diagnostics_are_a_separate_element() {
     config.left.push(SegmentId::WorkspaceDiagnostics);
     let texts = line_texts(&status, 120, &config);
     assert!(texts.contains(&"workspace E2".to_string()));
+}
+
+#[test]
+fn a_single_diagnostic_count_is_wrapped_by_pipes() {
+    let counts = diagnostics(&[("E1", super::super::DiagnosticSeverity::Error)]);
+    let mut status = info("a.txt");
+    status.diagnostics = &counts;
+    let config = StatusBarConfig {
+        left: Vec::new(),
+        right: vec![SegmentId::Diagnostics],
+        ..StatusBarConfig::default()
+    };
+    let texts = line_texts(&status, 80, &config);
+    assert_eq!(texts, vec!["| E1 |"]);
 }
 
 #[test]

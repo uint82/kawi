@@ -148,7 +148,8 @@ fn push_diagnostic_segments(
     if !active {
         return;
     }
-    for count in info.diagnostics {
+    let last = info.diagnostics.len().saturating_sub(1);
+    for (index, count) in info.diagnostics.iter().enumerate() {
         let style = if config.color_modes {
             SegmentStyle::DiagnosticText(count.severity)
         } else {
@@ -157,7 +158,7 @@ fn push_diagnostic_segments(
         segments.push(Segment {
             id: SegmentId::Diagnostics,
             icon: None,
-            text: count.text.clone(),
+            text: wrapped_count_text(&count.text, index == 0, index == last),
             style,
             priority: DIAGNOSTICS_PRIORITY,
             section,
@@ -166,6 +167,20 @@ fn push_diagnostic_segments(
             padding: 0,
         });
     }
+}
+
+// The pipes ride on the outermost counts because pruning drops segments from
+// the end; a pipe as its own segment could be orphaned from its counts.
+fn wrapped_count_text(text: &str, first: bool, last: bool) -> String {
+    let mut wrapped = String::with_capacity(text.len().saturating_add(4));
+    if first {
+        wrapped.push_str("| ");
+    }
+    wrapped.push_str(text);
+    if last {
+        wrapped.push_str(" |");
+    }
+    wrapped
 }
 
 fn segment_text(
