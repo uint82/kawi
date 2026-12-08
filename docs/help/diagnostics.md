@@ -20,7 +20,9 @@ Plugin diagnostics are scoped to the publishing plugin and the current named buf
 
 ## Display
 
-The sign column is disabled by default. Set `signcolumn` to `auto` or `always` to show diagnostic signs.
+The sign column is always visible by default. Set `signcolumn` to `auto` to show it only when the buffer has signs, or `never` to hide it.
+
+Diagnostic signs use Nerd Font glyphs: a times-circle for errors, an exclamation-triangle for warnings, an info-circle for information, and a lightbulb for hints. The terminal font must provide those glyphs.
 
 Diagnostic underlines are curly by default. Set `diagnostic_underline` to `straight` for a plain underline.
 

@@ -32,16 +32,17 @@ fn app_with_untracked_file() -> App {
 }
 
 #[test]
-fn signcolumn_defaults_to_hidden() {
-    let app = app_with_untracked_file();
-    assert_eq!(app.signcolumn, SignColumnMode::Never);
-    assert!(!app.git_signs);
-    assert!(app.view_signs().is_none());
+fn signcolumn_defaults_to_always_visible() {
+    let mut app = app_with_untracked_file();
+    assert_eq!(app.signcolumn, SignColumnMode::Always);
+    app.update_signcolumn_width();
+    assert_eq!(app.editor.signcolumn_width(), SIGN_COLUMN_WIDTH);
 }
 
 #[test]
 fn never_hides_git_signs_even_when_enabled() {
     let mut app = app_with_untracked_file();
+    app.signcolumn = SignColumnMode::Never;
     app.git_signs = true;
     app.update_signcolumn_width();
     assert_eq!(app.editor.signcolumn_width(), 0);
@@ -248,4 +249,30 @@ fn auto_shows_debug_breakpoints() {
     let signs = app.view_signs().expect("signs");
     assert_eq!(signs[0], Some(Sign::Debug(DebugSign::Unverified)));
     let _ = fs::remove_file(path);
+}
+
+#[test]
+fn diagnostic_signs_match_the_default_nerd_font_glyphs() {
+    let glyphs = [
+        (UiDiagnosticSeverity::Error, "\u{f057}"),
+        (UiDiagnosticSeverity::Warning, "\u{f071}"),
+        (UiDiagnosticSeverity::Information, "\u{f05a}"),
+        (UiDiagnosticSeverity::Hint, "\u{f0336}"),
+    ];
+
+    for (severity, glyph) in glyphs {
+        assert_eq!(severity.sign(), glyph);
+    }
+}
+
+#[test]
+fn diagnostic_signs_fit_in_one_cell() {
+    for severity in [
+        UiDiagnosticSeverity::Error,
+        UiDiagnosticSeverity::Warning,
+        UiDiagnosticSeverity::Information,
+        UiDiagnosticSeverity::Hint,
+    ] {
+        assert_eq!(kawi_tui::text::display_width(severity.sign()), 1);
+    }
 }

@@ -212,7 +212,7 @@ Use `za` to toggle a fold, `zo` and `zc` to open and close, `zR` and `zM` to ope
 
 The sign column sits left of the line numbers and displays diagnostics and Git changes.
 
-`signcolumn` accepts `never`, `auto`, or `always`. It defaults to `never`.
+`signcolumn` accepts `never`, `auto`, or `always`. It defaults to `always`.
 
 - `never` hides the sign column.
 - `auto` shows the sign column when the buffer has signs.

@@ -68,9 +68,9 @@ impl AutosaveMode {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum SignColumnMode {
-    #[default]
     Never,
     Auto,
+    #[default]
     Always,
 }
 
@@ -391,7 +391,7 @@ pub(crate) const OPTIONS: [OptionSpec; 51] = [
         scope: OptionScope::Global,
         section: ConfigSection::Editor,
         config_key: "signcolumn",
-        default: OptionDefault::Text("never"),
+        default: OptionDefault::Text("always"),
     },
     OptionSpec {
         name: "git_signs",
@@ -1128,7 +1128,7 @@ mod tests {
         assert_eq!(scope("git_signs"), OptionScope::Global);
         assert_eq!(
             lookup("signcolumn").unwrap().default_value(),
-            OptionValue::Text("never".to_string())
+            OptionValue::Text("always".to_string())
         );
         assert_eq!(
             lookup("git_signs").unwrap().default_value(),

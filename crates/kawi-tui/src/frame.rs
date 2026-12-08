@@ -303,12 +303,14 @@ pub enum DiagnosticSeverity {
 }
 
 impl DiagnosticSeverity {
+    // Nerd Font glyphs: Font Awesome for error, warning, and information;
+    // Material lightbulb for hint. One cell each, so the gutter stays a gutter.
     pub fn sign(self) -> &'static str {
         match self {
-            Self::Error => "E",
-            Self::Warning => "W",
-            Self::Information => "I",
-            Self::Hint => "H",
+            Self::Error => "\u{f057}",
+            Self::Warning => "\u{f071}",
+            Self::Information => "\u{f05a}",
+            Self::Hint => "\u{f0336}",
         }
     }
 }
