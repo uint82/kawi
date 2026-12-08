@@ -16,6 +16,14 @@ use kawi_tui::{
 
 use super::{preview, rename, replace_stage, App};
 
+pub(super) fn status_icon(icons: bool, is_directory: bool, filename: &str) -> Option<Icon> {
+    // A directory named `test.c` is not a C file.
+    if !icons || is_directory {
+        return None;
+    }
+    Some(icons::for_path(filename))
+}
+
 fn cursor_style_for(mode: Mode) -> CursorStyle {
     match mode {
         Mode::Insert => CursorStyle::Bar,
@@ -60,7 +68,11 @@ impl App {
             .iter()
             .map(|pane| StatusInfo {
                 filename: &pane.filename,
-                icon: self.icons.then(|| icons::for_path(&pane.filename)),
+                icon: status_icon(
+                    self.icons,
+                    self.directory.contains(pane.buffer),
+                    &pane.filename,
+                ),
                 dirty: pane.dirty,
                 readonly: pane.readonly,
                 row: pane.row,

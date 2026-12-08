@@ -897,9 +897,11 @@ impl App {
     fn status_snapshot(&self) -> kawi_tui::statusbar::StatusInfo<'_> {
         kawi_tui::statusbar::StatusInfo {
             filename: self.editor.filename(),
-            icon: self
-                .icons
-                .then(|| kawi_tui::icons::for_path(self.editor.filename())),
+            icon: frame::status_icon(
+                self.icons,
+                self.directory.contains(self.editor.buffer_number()),
+                self.editor.filename(),
+            ),
             dirty: self.editor.is_dirty(),
             readonly: self.editor.current_buffer_is_readonly(),
             row: self.editor.row(),

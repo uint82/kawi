@@ -94,6 +94,13 @@ fn directory_icons_match_the_entry_kind() {
 }
 
 #[test]
+fn directory_status_line_has_no_icon() {
+    let (dir, app) = setup("directory_status_icon", &["alpha.txt"], &[]);
+    assert_eq!(app.status_snapshot().icon, None);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn disabling_icons_removes_the_directory_icon() {
     let (dir, mut app) = setup("directory_metadata_no_icons", &["alpha.txt"], &[]);
     app.sync_active_window();

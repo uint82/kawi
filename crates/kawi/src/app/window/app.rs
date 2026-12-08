@@ -23,6 +23,7 @@ use super::super::{frame_search_spans, App};
 pub(crate) struct PaneData<'a> {
     pub rect: Rect,
     pub active: bool,
+    pub buffer: usize,
     pub lines: Vec<String>,
     pub rows: Vec<usize>,
     pub gutter: Vec<String>,
@@ -603,6 +604,7 @@ impl App {
         PaneData {
             rect,
             active: true,
+            buffer,
             signs: self.view_signs_for_rows(&rows),
             diagnostic_line_severities,
             fold_column_width: self.editor.fold_column_width(),
@@ -756,6 +758,7 @@ impl App {
         PaneData {
             rect,
             active: false,
+            buffer: window.buffer,
             signs: None,
             diagnostic_line_severities,
             fold_column_width: self.editor.fold_column_width(),
