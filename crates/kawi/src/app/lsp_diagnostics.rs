@@ -88,11 +88,7 @@ impl DiagnosticState {
     }
 
     pub(super) fn spans(&self, window: &[String], rows: &[usize]) -> Vec<DiagnosticSpan> {
-        let mut spans = Vec::new();
-        for diagnostic in &self.items {
-            collect_spans(&mut spans, diagnostic, window, rows);
-        }
-        spans
+        spans_for(&self.items, window, rows)
     }
 
     pub(super) fn in_range(&self, start: CursorPosition, end: CursorPosition) -> Vec<Diagnostic> {
@@ -116,6 +112,18 @@ fn position(value: CursorPosition) -> DiagnosticPosition {
         line: value.line,
         character: value.column,
     }
+}
+
+pub(super) fn spans_for(
+    diagnostics: &[Diagnostic],
+    window: &[String],
+    rows: &[usize],
+) -> Vec<DiagnosticSpan> {
+    let mut spans = Vec::new();
+    for diagnostic in diagnostics {
+        collect_spans(&mut spans, diagnostic, window, rows);
+    }
+    spans
 }
 
 fn collect_spans(

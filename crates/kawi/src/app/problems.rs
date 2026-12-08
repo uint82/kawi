@@ -1,7 +1,7 @@
 use kawi_buffer::RopeChange;
 use kawi_lsp::{
-    Diagnostic, DiagnosticOrigin, DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag,
-    DiagnosticsEvent,
+    Diagnostic, DiagnosticOrigin, DiagnosticPosition, DiagnosticRange,
+    DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, DiagnosticsEvent,
 };
 use kawi_task as task;
 use ropey::Rope;
@@ -94,6 +94,15 @@ impl From<DiagnosticTag> for ProblemTag {
         match tag {
             DiagnosticTag::Unnecessary => Self::Unnecessary,
             DiagnosticTag::Deprecated => Self::Deprecated,
+        }
+    }
+}
+
+impl From<ProblemTag> for DiagnosticTag {
+    fn from(tag: ProblemTag) -> Self {
+        match tag {
+            ProblemTag::Unnecessary => Self::Unnecessary,
+            ProblemTag::Deprecated => Self::Deprecated,
         }
     }
 }
@@ -206,6 +215,35 @@ impl Problem {
             .filter(|provider| !provider.is_empty())
             .unwrap_or_else(|| self.source.strip_prefix(LSP_PREFIX).unwrap_or(&self.source))
     }
+
+    // Only for consumers that need the LSP-shaped range back, such as the
+    // diagnostic span renderer. Related information is not reconstructed
+    // because nothing downstream reads it.
+    pub(super) fn to_diagnostic(&self) -> Diagnostic {
+        Diagnostic {
+            range: DiagnosticRange {
+                start: DiagnosticPosition {
+                    line: zero_based(self.line),
+                    character: zero_based(self.column),
+                },
+                end: DiagnosticPosition {
+                    line: zero_based(self.end_line),
+                    character: zero_based(self.end_column),
+                },
+            },
+            severity: self.severity.into(),
+            message: self.message.clone(),
+            source: self.provider.clone(),
+            code: self.code.clone(),
+            code_description: self.code_description.clone(),
+            tags: self.tags.iter().copied().map(DiagnosticTag::from).collect(),
+            related: Vec::new(),
+        }
+    }
+}
+
+fn zero_based(value: usize) -> u32 {
+    u32::try_from(value.saturating_sub(1)).unwrap_or(u32::MAX)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -479,6 +517,13 @@ impl Problems {
             .iter()
             .filter(|(key, _)| key.path == path)
             .flat_map(|(_, problems)| problems.iter())
+            .collect()
+    }
+
+    pub(super) fn lsp_problems_for_path(&self, path: &Path) -> Vec<&Problem> {
+        self.problems_for_path(path)
+            .into_iter()
+            .filter(|problem| problem.source.starts_with(LSP_PREFIX))
             .collect()
     }
 

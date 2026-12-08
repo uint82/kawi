@@ -31,10 +31,31 @@ impl App {
         let mut signs = self
             .git_signs_for_rows(rows)
             .unwrap_or_else(|| vec![None; rows.len()]);
-        self.apply_plugin_signs(&mut signs, rows);
-        self.apply_diagnostic_signs(&mut signs, rows);
-        self.apply_debug_signs(&mut signs, rows);
+        let buffer = self.editor.buffer_number();
+        let path = super::lsp::editor_path(&self.editor);
+        self.apply_plugin_signs(&mut signs, buffer, rows);
+        self.apply_diagnostic_signs(&mut signs, path.as_deref(), rows);
+        self.apply_debug_signs(&mut signs, path.as_deref(), rows);
         self.apply_conflict_signs(&mut signs, rows);
+        Some(signs)
+    }
+
+    // Git and merge conflict signs are missing here on purpose: their
+    // sessions follow the active buffer, so they cannot answer for another
+    // pane's buffer.
+    pub(super) fn inactive_signs_for_rows(
+        &self,
+        buffer: usize,
+        path: Option<&Path>,
+        rows: &[usize],
+    ) -> Option<Vec<Option<Sign>>> {
+        if self.editor.signcolumn_width() == 0 {
+            return None;
+        }
+        let mut signs = vec![None; rows.len()];
+        self.apply_plugin_signs(&mut signs, buffer, rows);
+        self.apply_diagnostic_signs(&mut signs, path, rows);
+        self.apply_debug_signs(&mut signs, path, rows);
         Some(signs)
     }
 
@@ -60,8 +81,7 @@ impl App {
         self.plugin_decorations.has_signs(buffer)
     }
 
-    fn apply_plugin_signs(&self, signs: &mut [Option<Sign>], rows: &[usize]) {
-        let buffer = self.editor.buffer_number();
+    fn apply_plugin_signs(&self, signs: &mut [Option<Sign>], buffer: usize, rows: &[usize]) {
         for (sign, plugin) in signs
             .iter_mut()
             .zip(self.plugin_decorations.signs(buffer, rows))
@@ -103,20 +123,24 @@ impl App {
             .collect()
     }
 
-    fn apply_diagnostic_signs(&self, signs: &mut [Option<Sign>], rows: &[usize]) {
-        let path = super::lsp::editor_path(&self.editor);
-        let severities = self.line_diagnostic_severities(path.as_deref(), rows);
+    fn apply_diagnostic_signs(
+        &self,
+        signs: &mut [Option<Sign>],
+        path: Option<&Path>,
+        rows: &[usize],
+    ) {
+        let severities = self.line_diagnostic_severities(path, rows);
         for (sign, severity) in signs.iter_mut().zip(severities) {
             *sign = preferred_sign(sign.take(), severity);
         }
     }
 
-    fn apply_debug_signs(&self, signs: &mut [Option<Sign>], rows: &[usize]) {
-        let Some(path) = super::lsp::editor_path(&self.editor) else {
+    fn apply_debug_signs(&self, signs: &mut [Option<Sign>], path: Option<&Path>, rows: &[usize]) {
+        let Some(path) = path else {
             return;
         };
         for (sign, row) in signs.iter_mut().zip(rows) {
-            if let Some(debug) = self.debug.sign_for(&path, *row) {
+            if let Some(debug) = self.debug.sign_for(path, *row) {
                 *sign = Some(Sign::Debug(ui_debug_sign(debug)));
             }
         }
