@@ -37,6 +37,7 @@ fn default_layout_contains_the_documented_elements() {
             "-- NORMAL --",
             "src/main.rs",
             "[+]",
+            "E1 W2",
             "main +1 -2",
             "rust",
             "1:1",

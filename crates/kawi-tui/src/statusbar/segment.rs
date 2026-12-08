@@ -12,6 +12,7 @@ const DEFAULT_LEFT: &[SegmentId] = &[
     SegmentId::File,
     SegmentId::Modified,
     SegmentId::ReadOnly,
+    SegmentId::Diagnostics,
     SegmentId::Git,
     SegmentId::Debug,
 ];

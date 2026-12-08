@@ -105,8 +105,8 @@ impl SourceDisplay {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum CountsMode {
-    #[default]
     ErrorsWarnings,
+    #[default]
     All,
 }
 
@@ -143,7 +143,7 @@ impl Default for DiagnosticOptions {
             virtual_text: VirtualTextMode::All,
             virtual_severity: SeverityFilter::Hint,
             source: SourceDisplay::IfMany,
-            counts: CountsMode::ErrorsWarnings,
+            counts: CountsMode::All,
             workspace_counts: false,
             underline: DiagnosticUnderline::Curly,
         }

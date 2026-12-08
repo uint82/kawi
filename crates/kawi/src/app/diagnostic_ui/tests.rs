@@ -32,7 +32,10 @@ fn request<'a>(
 
 #[test]
 fn counts_hide_clean_buffers_and_optional_severities() {
-    let options = DiagnosticOptions::default();
+    let options = DiagnosticOptions {
+        counts: CountsMode::ErrorsWarnings,
+        ..DiagnosticOptions::default()
+    };
     assert_eq!(
         options.counts_text(DiagnosticCounts::default(), DiagnosticCounts::default()),
         None
@@ -46,10 +49,7 @@ fn counts_hide_clean_buffers_and_optional_severities() {
         }),
         Some("E1 W2".to_string())
     );
-    let all = DiagnosticOptions {
-        counts: CountsMode::All,
-        ..options
-    };
+    let all = DiagnosticOptions::default();
     assert_eq!(
         all.format_counts(DiagnosticCounts {
             errors: 1,
@@ -101,12 +101,12 @@ fn status_counts_read_the_cached_index() {
     );
     assert_eq!(
         app.diagnostic_status_text(Some(&path)),
-        Some("E1 W1".to_string())
+        Some("E1 W1 I1".to_string())
     );
     app.diagnostic_options.workspace_counts = true;
     assert_eq!(
         app.diagnostic_status_text(Some(&path)),
-        Some("E1 W1  workspace E1 W1".to_string())
+        Some("E1 W1 I1  workspace E1 W1 I1".to_string())
     );
     app.problems.clear_lsp_source("fake");
     assert_eq!(app.diagnostic_status_text(Some(&path)), None);

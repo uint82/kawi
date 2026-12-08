@@ -708,7 +708,7 @@ pub(crate) const OPTIONS: [OptionSpec; 52] = [
         scope: OptionScope::Global,
         section: ConfigSection::Ui,
         config_key: "diagnostic_counts",
-        default: OptionDefault::Text("errors_warnings"),
+        default: OptionDefault::Text("all"),
     },
     OptionSpec {
         name: "diagnostic_workspace_counts",
