@@ -3,26 +3,39 @@ use super::*;
 use crate::frame::{DiagnosticSeverity, Sign};
 use crate::render::line::draw_visible_lines;
 
-#[test]
-fn tints_the_line_number_field_with_the_diagnostic_color() {
-    let theme = Theme::default();
+fn rendered_line(
+    theme: &Theme,
+    gutter: &[String],
+    severities: &[Option<DiagnosticSeverity>],
+    signs: Option<&[Option<Sign>]>,
+    fold_column_width: usize,
+) -> Surface {
     let lines = vec!["fn".to_string()];
     let rows = vec![0];
-    let gutter = vec!["1 ".to_string()];
-    let severities = [Some(DiagnosticSeverity::Error)];
     let status = status();
     let pane = pane_frame(
         PaneParts {
             lines: &lines,
             rows: &rows,
-            gutter: &gutter,
-            diagnostic_line_severities: &severities,
+            gutter,
+            signs,
+            diagnostic_line_severities: severities,
+            fold_column_width,
             ..PaneParts::default()
         },
         &status,
     );
-    let mut out = surface(16, 2, &theme);
-    draw_visible_lines(&mut out, &pane, &theme).expect("draw lines");
+    let mut out = surface(16, 2, theme);
+    draw_visible_lines(&mut out, &pane, theme).expect("draw lines");
+    out
+}
+
+#[test]
+fn tints_the_line_number_field_with_the_diagnostic_color() {
+    let theme = Theme::default();
+    let gutter = vec!["1 ".to_string()];
+    let severities = [Some(DiagnosticSeverity::Error)];
+    let out = rendered_line(&theme, &gutter, &severities, None, 0);
     let tint = theme.diagnostic_line_number_background(DiagnosticSeverity::Error);
     assert_eq!(
         out.cell(0, 0).expect("number cell").style().background(),
@@ -41,24 +54,9 @@ fn tints_the_line_number_field_with_the_diagnostic_color() {
 #[test]
 fn keeps_the_fold_marker_out_of_the_line_number_tint() {
     let theme = Theme::default();
-    let lines = vec!["fn".to_string()];
-    let rows = vec![0];
     let gutter = vec!["-1 ".to_string()];
     let severities = [Some(DiagnosticSeverity::Warning)];
-    let status = status();
-    let pane = pane_frame(
-        PaneParts {
-            lines: &lines,
-            rows: &rows,
-            gutter: &gutter,
-            diagnostic_line_severities: &severities,
-            fold_column_width: 1,
-            ..PaneParts::default()
-        },
-        &status,
-    );
-    let mut out = surface(16, 2, &theme);
-    draw_visible_lines(&mut out, &pane, &theme).expect("draw lines");
+    let out = rendered_line(&theme, &gutter, &severities, None, 1);
     let tint = theme.diagnostic_line_number_background(DiagnosticSeverity::Warning);
     assert_eq!(
         out.cell(0, 0).expect("fold cell").style().background(),
@@ -77,25 +75,10 @@ fn keeps_the_fold_marker_out_of_the_line_number_tint() {
 #[test]
 fn keeps_the_sign_column_out_of_the_line_number_tint() {
     let theme = Theme::default();
-    let lines = vec!["fn".to_string()];
-    let rows = vec![0];
     let gutter = vec!["1 ".to_string()];
     let signs = [Some(Sign::Diagnostic(DiagnosticSeverity::Error))];
     let severities = [Some(DiagnosticSeverity::Error)];
-    let status = status();
-    let pane = pane_frame(
-        PaneParts {
-            lines: &lines,
-            rows: &rows,
-            gutter: &gutter,
-            signs: Some(&signs),
-            diagnostic_line_severities: &severities,
-            ..PaneParts::default()
-        },
-        &status,
-    );
-    let mut out = surface(16, 2, &theme);
-    draw_visible_lines(&mut out, &pane, &theme).expect("draw lines");
+    let out = rendered_line(&theme, &gutter, &severities, Some(&signs), 0);
     let tint = theme.diagnostic_line_number_background(DiagnosticSeverity::Error);
     assert_eq!(
         out.cell(0, 0).expect("sign cell").style().background(),
@@ -110,21 +93,8 @@ fn keeps_the_sign_column_out_of_the_line_number_tint() {
 #[test]
 fn leaves_the_line_number_background_alone_without_a_diagnostic() {
     let theme = Theme::default();
-    let lines = vec!["fn".to_string()];
-    let rows = vec![0];
     let gutter = vec!["1 ".to_string()];
-    let status = status();
-    let pane = pane_frame(
-        PaneParts {
-            lines: &lines,
-            rows: &rows,
-            gutter: &gutter,
-            ..PaneParts::default()
-        },
-        &status,
-    );
-    let mut out = surface(16, 2, &theme);
-    draw_visible_lines(&mut out, &pane, &theme).expect("draw lines");
+    let out = rendered_line(&theme, &gutter, &[], None, 0);
     assert_eq!(
         out.cell(0, 0).expect("number cell").style().background(),
         theme.base.background
@@ -134,24 +104,9 @@ fn leaves_the_line_number_background_alone_without_a_diagnostic() {
 #[test]
 fn skips_the_tint_when_only_the_fold_column_is_visible() {
     let theme = Theme::default();
-    let lines = vec!["fn".to_string()];
-    let rows = vec![0];
     let gutter = vec!["-".to_string()];
     let severities = [Some(DiagnosticSeverity::Error)];
-    let status = status();
-    let pane = pane_frame(
-        PaneParts {
-            lines: &lines,
-            rows: &rows,
-            gutter: &gutter,
-            diagnostic_line_severities: &severities,
-            fold_column_width: 1,
-            ..PaneParts::default()
-        },
-        &status,
-    );
-    let mut out = surface(16, 2, &theme);
-    draw_visible_lines(&mut out, &pane, &theme).expect("draw lines");
+    let out = rendered_line(&theme, &gutter, &severities, None, 1);
     assert_eq!(
         out.cell(0, 0).expect("fold cell").style().background(),
         theme.base.background
