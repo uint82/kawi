@@ -1,6 +1,7 @@
 use crossterm::style::Color;
 use std::ops::Range;
 
+use crate::icons::Icon;
 use crate::markdown::MarkdownLine;
 use crate::statusbar::{StatusBarConfig, StatusInfo};
 use crate::theme::Theme;
@@ -457,6 +458,7 @@ pub struct PickerMenu<'a> {
 }
 
 pub struct PickerLine<'a> {
+    pub icon: Option<Icon>,
     pub primary: &'a str,
     pub detail: Option<&'a str>,
     pub deprecated: bool,

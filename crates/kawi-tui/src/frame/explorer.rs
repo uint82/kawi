@@ -1,4 +1,5 @@
 use crate::frame::{DiagnosticSeverity, Rect};
+use crate::icons::Icon;
 
 pub struct ExplorerPanel<'a> {
     pub rect: Rect,
@@ -12,6 +13,7 @@ pub struct ExplorerPanel<'a> {
 }
 
 pub struct ExplorerRow<'a> {
+    pub icon: Option<Icon>,
     pub depth: usize,
     pub name: &'a str,
     pub kind: ExplorerRowKind,
