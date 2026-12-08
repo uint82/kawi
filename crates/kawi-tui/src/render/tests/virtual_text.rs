@@ -1,9 +1,10 @@
 use super::*;
 use crate::frame::{VirtualText, VirtualTextKind, VirtualTextPlacement};
+use crate::icons;
 use crate::paint;
 use crate::render::highlight::patch::{patch_span_at, PatchTarget};
 use crate::render::virtual_text::{
-    apply_virtual_text_style, finish_virtual_text, virtual_text_segments,
+    apply_virtual_text_style, draw_left_virtual_text, finish_virtual_text, virtual_text_segments,
 };
 
 #[test]
@@ -85,6 +86,48 @@ fn diagnostic_virtual_text_uses_the_raw_color() {
     out.write_text("x");
     let style = out.cell(0, 0).expect("diagnostic cell").style();
     assert_eq!(style.foreground(), theme.diagnostic_error);
+    assert!(!style.is_dim());
+}
+
+#[test]
+fn directory_icon_and_metadata_share_the_prefix() {
+    let theme = Theme::default();
+    let mut out = surface(10, 1, &theme);
+    let lines = lines_of("alpha.txt");
+    let rows = [0];
+    let status = status();
+    let texts = vec![vec![
+        VirtualText::icon(icons::for_file("alpha.txt")),
+        VirtualText::metadata("rw"),
+    ]];
+    let mut pane = pane_frame(
+        PaneParts {
+            lines: &lines,
+            rows: &rows,
+            ..PaneParts::default()
+        },
+        &status,
+    );
+    pane.left_width = 4;
+    pane.virtual_texts = &texts;
+    draw_left_virtual_text(&mut out, &pane, &theme, 0).unwrap();
+    assert_eq!(
+        out.cell(0, 0).expect("icon").text(),
+        icons::for_file("alpha.txt").glyph
+    );
+    assert_eq!(out.cell(2, 0).expect("metadata").text(), "r");
+    assert_eq!(out.cell(3, 0).expect("metadata").text(), "w");
+}
+
+#[test]
+fn icon_virtual_text_uses_the_icon_color() {
+    let theme = Theme::default();
+    let mut out = surface(1, 1, &theme);
+    let icon = icons::BRANCH;
+    apply_virtual_text_style(&mut out, &theme, VirtualTextKind::Icon(icon));
+    out.write_text(icon.glyph);
+    let style = out.cell(0, 0).expect("icon cell").style();
+    assert_eq!(style.foreground(), icon.color.expect("brand color"));
     assert!(!style.is_dim());
 }
 

@@ -175,6 +175,7 @@ pub enum VirtualTextKind {
     Diagnostic(DiagnosticSeverity),
     Plugin(PluginStyle),
     Metadata,
+    Icon(Icon),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -211,6 +212,14 @@ impl VirtualText {
         Self {
             text: text.into(),
             kind: VirtualTextKind::Metadata,
+            placement: VirtualTextPlacement::BeforeLine,
+        }
+    }
+
+    pub fn icon(icon: Icon) -> Self {
+        Self {
+            text: format!("{} ", icon.glyph),
+            kind: VirtualTextKind::Icon(icon),
             placement: VirtualTextPlacement::BeforeLine,
         }
     }
