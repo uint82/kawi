@@ -19,8 +19,7 @@ fn info<'a>(filename: &'a str) -> StatusInfo<'a> {
         mode_kind: ModeKind::Normal,
         lsp: None,
         debug: None,
-        diagnostics: None,
-        diagnostics_severity: None,
+        diagnostics: &[],
         workspace_diagnostics: None,
         workspace_diagnostics_severity: None,
         external: None,
@@ -41,6 +40,16 @@ fn texts(line: &StatusLine) -> Vec<&str> {
         .iter()
         .filter(|span| span.id.is_some())
         .map(|span| span.text.as_str())
+        .collect()
+}
+
+fn diagnostics(items: &[(&str, DiagnosticSeverity)]) -> Vec<DiagnosticCount> {
+    items
+        .iter()
+        .map(|(text, severity)| DiagnosticCount {
+            text: (*text).to_string(),
+            severity: *severity,
+        })
         .collect()
 }
 

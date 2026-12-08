@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use kawi_editor::Mode;
 use kawi_tui::frame::DiagnosticSeverity;
-use kawi_tui::statusbar::ModeKind;
+use kawi_tui::statusbar::{DiagnosticCount, ModeKind};
 use kawi_tui::text::count_label;
 
 use super::diagnostic_index::DiagnosticCounts;
@@ -87,12 +87,19 @@ impl App {
         Some(format!("{spinner} {status}"))
     }
 
-    pub(super) fn status_diagnostics(&self, path: Option<&Path>) -> Option<StatusDiagnostic> {
-        let path = path?;
+    pub(super) fn status_diagnostics(&self, path: Option<&Path>) -> Vec<DiagnosticCount> {
+        let Some(path) = path else {
+            return Vec::new();
+        };
         let counts = self.problems.diagnostic_counts(path);
-        let text = self.diagnostic_options.format_counts(counts)?;
-        let severity = max_severity(counts)?;
-        Some(StatusDiagnostic { text, severity })
+        self.diagnostic_options
+            .count_items(counts)
+            .into_iter()
+            .map(|(severity, count)| DiagnosticCount {
+                text: format!("{} {count}", severity.sign()),
+                severity,
+            })
+            .collect()
     }
 
     pub(super) fn status_workspace_diagnostics(&self) -> Option<StatusDiagnostic> {
@@ -169,5 +176,33 @@ mod tests {
     fn indentation_describes_the_detected_unit() {
         assert_eq!(format_indent(true, 4), "4 spaces");
         assert_eq!(format_indent(false, 4), "tabs");
+    }
+
+    #[test]
+    fn diagnostic_items_carry_the_severity_glyph() {
+        let path = std::path::PathBuf::from("/tmp/status_items.rs");
+        let mut app = App::new(Buffer::from_string("x\n"), Flavor::Vim);
+        app.problems.replace_lsp_test(
+            "fake",
+            &path,
+            vec![
+                crate::test_support::diagnostic(0, kawi_lsp::DiagnosticSeverity::Error, "error"),
+                crate::test_support::diagnostic(1, kawi_lsp::DiagnosticSeverity::Hint, "hint"),
+            ],
+        );
+        let items = app.status_diagnostics(Some(&path));
+        assert_eq!(
+            items,
+            vec![
+                DiagnosticCount {
+                    text: format!("{} 1", DiagnosticSeverity::Error.sign()),
+                    severity: DiagnosticSeverity::Error,
+                },
+                DiagnosticCount {
+                    text: format!("{} 1", DiagnosticSeverity::Hint.sign()),
+                    severity: DiagnosticSeverity::Hint,
+                },
+            ]
+        );
     }
 }

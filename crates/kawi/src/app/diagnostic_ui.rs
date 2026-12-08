@@ -1,4 +1,4 @@
-use kawi_tui::frame::{DiagnosticSpan, DiagnosticUnderline, VirtualText};
+use kawi_tui::frame::{DiagnosticSeverity, DiagnosticSpan, DiagnosticUnderline, VirtualText};
 use std::path::Path;
 
 use super::diagnostic_deferral::diagnostics_deferred;
@@ -105,8 +105,8 @@ impl SourceDisplay {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum CountsMode {
-    #[default]
     ErrorsWarnings,
+    #[default]
     All,
 }
 
@@ -143,7 +143,7 @@ impl Default for DiagnosticOptions {
             virtual_text: VirtualTextMode::All,
             virtual_severity: SeverityFilter::Hint,
             source: SourceDisplay::IfMany,
-            counts: CountsMode::ErrorsWarnings,
+            counts: CountsMode::All,
             workspace_counts: false,
             underline: DiagnosticUnderline::Curly,
         }
@@ -171,22 +171,46 @@ impl DiagnosticOptions {
     }
 
     pub(super) fn format_counts(self, counts: DiagnosticCounts) -> Option<String> {
-        let mut parts = Vec::new();
-        if counts.errors > 0 {
-            parts.push(format!("E{}", counts.errors));
-        }
-        if counts.warnings > 0 {
-            parts.push(format!("W{}", counts.warnings));
-        }
-        if self.counts == CountsMode::All {
-            if counts.information > 0 {
-                parts.push(format!("I{}", counts.information));
-            }
-            if counts.hints > 0 {
-                parts.push(format!("H{}", counts.hints));
-            }
-        }
+        let parts: Vec<String> = self
+            .count_items(counts)
+            .into_iter()
+            .map(|(severity, count)| format!("{}{count}", severity_letter(severity)))
+            .collect();
         (!parts.is_empty()).then(|| parts.join(" "))
+    }
+
+    pub(super) fn count_items(self, counts: DiagnosticCounts) -> Vec<(DiagnosticSeverity, usize)> {
+        let mut items = Vec::new();
+        push_count(&mut items, counts.errors, DiagnosticSeverity::Error);
+        push_count(&mut items, counts.warnings, DiagnosticSeverity::Warning);
+        if self.counts == CountsMode::All {
+            push_count(
+                &mut items,
+                counts.information,
+                DiagnosticSeverity::Information,
+            );
+            push_count(&mut items, counts.hints, DiagnosticSeverity::Hint);
+        }
+        items
+    }
+}
+
+fn push_count(
+    items: &mut Vec<(DiagnosticSeverity, usize)>,
+    count: usize,
+    severity: DiagnosticSeverity,
+) {
+    if count > 0 {
+        items.push((severity, count));
+    }
+}
+
+fn severity_letter(severity: DiagnosticSeverity) -> char {
+    match severity {
+        DiagnosticSeverity::Error => 'E',
+        DiagnosticSeverity::Warning => 'W',
+        DiagnosticSeverity::Information => 'I',
+        DiagnosticSeverity::Hint => 'H',
     }
 }
 

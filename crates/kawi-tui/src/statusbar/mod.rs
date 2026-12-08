@@ -44,6 +44,12 @@ pub struct PluginSegment {
     pub style: DecorationStyle,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiagnosticCount {
+    pub text: String,
+    pub severity: DiagnosticSeverity,
+}
+
 pub struct StatusInfo<'a> {
     pub filename: &'a str,
     pub icon: Option<Icon>,
@@ -58,8 +64,7 @@ pub struct StatusInfo<'a> {
     pub mode_kind: ModeKind,
     pub lsp: Option<&'a str>,
     pub debug: Option<&'a str>,
-    pub diagnostics: Option<&'a str>,
-    pub diagnostics_severity: Option<DiagnosticSeverity>,
+    pub diagnostics: &'a [DiagnosticCount],
     pub workspace_diagnostics: Option<&'a str>,
     pub workspace_diagnostics_severity: Option<DiagnosticSeverity>,
     pub external: Option<&'a str>,

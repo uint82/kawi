@@ -30,6 +30,23 @@ pub fn shorten(path: &Path, cwd: &Path) -> String {
     }
 }
 
+pub fn shorten_home(path: &str) -> String {
+    match home_dir() {
+        Some(home) => shorten_with_home(&home, path),
+        None => path.to_string(),
+    }
+}
+
+fn shorten_with_home(home: &Path, path: &str) -> String {
+    if home.as_os_str().is_empty() {
+        return path.to_string();
+    }
+    match Path::new(path).strip_prefix(home) {
+        Ok(rest) if !rest.as_os_str().is_empty() => format!("~/{}", rest.display()),
+        _ => path.to_string(),
+    }
+}
+
 fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
@@ -97,5 +114,42 @@ mod tests {
             shorten(Path::new("/tmp/other.txt"), &cwd()),
             "/tmp/other.txt"
         );
+    }
+
+    #[test]
+    fn shorten_home_replaces_the_home_prefix() {
+        assert_eq!(
+            shorten_with_home(Path::new("/home/user"), "/home/user/x"),
+            "~/x"
+        );
+    }
+
+    #[test]
+    fn shorten_home_keeps_the_home_directory_itself() {
+        assert_eq!(
+            shorten_with_home(Path::new("/home/user"), "/home/user"),
+            "/home/user"
+        );
+    }
+
+    #[test]
+    fn shorten_home_needs_a_component_boundary() {
+        assert_eq!(
+            shorten_with_home(Path::new("/home/user"), "/home/userx/x"),
+            "/home/userx/x"
+        );
+    }
+
+    #[test]
+    fn shorten_home_ignores_an_empty_home() {
+        assert_eq!(
+            shorten_with_home(Path::new(""), "/home/user/x"),
+            "/home/user/x"
+        );
+    }
+
+    #[test]
+    fn shorten_home_keeps_relative_paths() {
+        assert_eq!(shorten_with_home(Path::new("/home/user"), "x.txt"), "x.txt");
     }
 }
