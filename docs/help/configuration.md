@@ -111,7 +111,7 @@ Without server color support, Kawi recognizes `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGG
 
 ## Icons
 
-Kawi shows Nerd Font glyphs for files, folders, Git branches, and commits in path-based pickers, preview titles, the replace picker, the Git status picker, directory buffers, the status line, the project explorer, and completion menus. `icons` defaults to `true`. Set `:set noicons` to use text labels only. Theme files can recolor file, folder, symlink, branch, and commit icons through the `[icons]` table.
+Kawi shows Nerd Font glyphs for files, folders, Git branches, and commits in path-based pickers, preview titles, the replace picker, the Git status picker, the status line, the project explorer, and completion menus. `icons` defaults to `true`. Set `:set noicons` to use text labels only. Theme files can recolor file, folder, symlink, branch, and commit icons through the `[icons]` table.
 
 The glyphs come from Nerd Fonts v3. The terminal font must include them. See [Troubleshooting](help:troubleshooting) if they render as boxes.
 
