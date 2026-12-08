@@ -188,11 +188,11 @@ fn segment_text(
         SegmentId::Macro => info
             .macro_recording
             .map(|register| format!("recording @{register}")),
-        SegmentId::FileType => info.filetype.map(str::to_string),
+        SegmentId::FileType => filetype_text(info),
         SegmentId::Indent => info.indent.map(str::to_string),
         SegmentId::Encoding => info.encoding.map(str::to_string),
         SegmentId::Eol => info.eol.map(str::to_string),
-        SegmentId::Percent => info.percent.map(|percent| format!("{percent}%")),
+        SegmentId::Percent => info.percent.map(str::to_string),
         SegmentId::Position => active.then(|| position_text(info)),
         SegmentId::Plugins => None,
     }
@@ -244,10 +244,23 @@ fn position_text(info: &StatusInfo<'_>) -> String {
         info.col.saturating_add(1)
     };
     let virtcol = info.virtcol.saturating_add(1);
-    if col == virtcol {
+    let position = if col == virtcol {
         format!("{line}:{col}")
     } else {
         format!("{line}:{col}-{virtcol}")
+    };
+    match info.percent {
+        Some(percent) => format!("{percent} | {position}"),
+        None => position,
+    }
+}
+
+fn filetype_text(info: &StatusInfo<'_>) -> Option<String> {
+    match (info.encoding, info.filetype) {
+        (Some(encoding), Some(filetype)) => Some(format!("{encoding} | {filetype}")),
+        (Some(encoding), None) => Some(encoding.to_string()),
+        (None, Some(filetype)) => Some(filetype.to_string()),
+        (None, None) => None,
     }
 }
 

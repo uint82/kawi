@@ -31,9 +31,10 @@ fn default_layout_contains_the_documented_elements() {
     });
     status.lsp = Some("lsp: rust-analyzer");
     status.filetype = Some("rust");
+    status.encoding = Some("utf-8");
     status.indent = Some("4 spaces");
     status.selection = Some("1 char");
-    status.percent = Some(42);
+    status.percent = Some("42%");
     let texts = line_texts(&status, 120, &StatusBarConfig::default());
     assert_eq!(
         texts,
@@ -45,9 +46,9 @@ fn default_layout_contains_the_documented_elements() {
             "W2",
             "main +1 -2",
             "lsp: rust-analyzer",
-            "rust",
+            "utf-8 | rust",
             "1 char",
-            "1:1",
+            "42% | 1:1",
         ]
     );
 }
@@ -187,6 +188,19 @@ fn diagnostic_counts_use_foreground_styles() {
         super::super::SegmentStyle::DiagnosticText(super::super::DiagnosticSeverity::Error)
     );
     assert_eq!(diagnostic.padding, 0);
+}
+
+#[test]
+fn encoding_shows_alone_when_there_is_no_filetype() {
+    let mut status = info("a.txt");
+    status.encoding = Some("utf-8");
+    let config = StatusBarConfig {
+        left: Vec::new(),
+        right: vec![SegmentId::FileType],
+        ..StatusBarConfig::default()
+    };
+    let texts = line_texts(&status, 80, &config);
+    assert_eq!(texts, vec!["utf-8"]);
 }
 
 #[test]

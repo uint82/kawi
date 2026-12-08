@@ -267,6 +267,6 @@ Available elements:
 
 The `file` element is flexible and truncates from the left when space is short, keeping the end of the path. `mode` and `position` are the last elements to survive. Inactive windows show only the file and modified state.
 
-`diagnostics` follows `diagnostic_counts`. `workspace_diagnostics` is opt-in and follows `diagnostic_workspace_counts`. `position` shows the line and character column, adding the display column when it differs. `encoding` and `eol` render only when the buffer uses a non-default value. `percent` is the cursor position through the file.
+`diagnostics` follows `diagnostic_counts`. `workspace_diagnostics` is opt-in and follows `diagnostic_workspace_counts`. `percent` is `Top` or `Bot` at the ends of the file and the position percentage in between; `position` renders it before the line and character column, adding the display column when it differs. `filetype` shows the buffer encoding before the language, separated by a pipe. `eol` renders only when the buffer uses a non-default line ending.
 
 `color_modes` defaults to `false`. Set it to `true` to render colored segments with a background badge. The separator is sanitized before rendering, so control characters and escape sequences never reach the terminal.

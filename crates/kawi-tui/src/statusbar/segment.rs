@@ -21,7 +21,6 @@ const DEFAULT_RIGHT: &[SegmentId] = &[
     SegmentId::Plugins,
     SegmentId::Lsp,
     SegmentId::FileType,
-    SegmentId::Encoding,
     SegmentId::Selection,
     SegmentId::Position,
 ];

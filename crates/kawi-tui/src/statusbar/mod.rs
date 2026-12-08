@@ -75,7 +75,7 @@ pub struct StatusInfo<'a> {
     pub eol: Option<&'a str>,
     pub selection: Option<&'a str>,
     pub macro_recording: Option<char>,
-    pub percent: Option<usize>,
+    pub percent: Option<&'a str>,
     pub plugins: &'a [PluginSegment],
 }
 

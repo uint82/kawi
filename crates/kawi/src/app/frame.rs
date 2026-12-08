@@ -93,7 +93,7 @@ impl App {
                 eol: pane.eol,
                 selection: pane.selection_status.as_deref(),
                 macro_recording: pane.macro_recording,
-                percent: pane.percent,
+                percent: pane.percent.as_deref(),
                 plugins: &plugin_segments,
             })
             .collect();

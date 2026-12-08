@@ -70,6 +70,17 @@ impl App {
         )
     }
 
+    pub(super) fn status_percent_label(&self) -> Option<String> {
+        let percent = self.status_percent()?;
+        let last_row = self.editor.line_count().saturating_sub(1);
+        let row = self.editor.row().min(last_row);
+        Some(match row {
+            0 => "Top".to_string(),
+            row if row == last_row => "Bot".to_string(),
+            _ => format!("{percent}%"),
+        })
+    }
+
     pub(super) fn status_spinner_timeout(&self) -> Option<Duration> {
         self.lsp.has_progress().then_some(SPINNER_INTERVAL)
     }
@@ -161,6 +172,7 @@ mod tests {
     use super::*;
     use crate::keymap::Flavor;
     use kawi_buffer::Buffer;
+    use kawi_editor::Action;
 
     #[test]
     fn spinner_timeout_tracks_lsp_progress() {
@@ -176,6 +188,23 @@ mod tests {
     fn indentation_describes_the_detected_unit() {
         assert_eq!(format_indent(true, 4), "4 spaces");
         assert_eq!(format_indent(false, 4), "tabs");
+    }
+
+    #[test]
+    fn percent_label_names_the_ends_of_the_file() {
+        let mut app = App::new(Buffer::from_string("one\ntwo\nthree\n"), Flavor::Vim);
+        app.editor.apply(Action::JumpTo(0, 0));
+        assert_eq!(app.status_percent_label().as_deref(), Some("Top"));
+        let last = app.editor.line_count().saturating_sub(1);
+        app.editor.apply(Action::JumpTo(last, 0));
+        assert_eq!(app.status_percent_label().as_deref(), Some("Bot"));
+    }
+
+    #[test]
+    fn percent_label_shows_a_percentage_between_the_ends() {
+        let mut app = App::new(Buffer::from_string("one\ntwo\nthree\nfour"), Flavor::Vim);
+        app.editor.apply(Action::JumpTo(1, 0));
+        assert_eq!(app.status_percent_label().as_deref(), Some("50%"));
     }
 
     #[test]
