@@ -29,13 +29,13 @@ impl App {
         rows.iter()
             .map(|row| {
                 let mut texts = Vec::with_capacity(3);
+                if let Some(text) = metadata_virtual_text(state, *row, columns, width) {
+                    texts.push(text);
+                }
                 if self.icons {
                     if let Some(icon) = directory_icon(state, *row) {
                         texts.push(VirtualText::icon(icon));
                     }
-                }
-                if let Some(text) = metadata_virtual_text(state, *row, columns, width) {
-                    texts.push(text);
                 }
                 if let Some(text) = symlink_virtual_text(state, *row) {
                     texts.push(text);
