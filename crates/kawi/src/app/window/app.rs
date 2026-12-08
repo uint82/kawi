@@ -70,7 +70,7 @@ pub(crate) struct PaneData<'a> {
 
 impl App {
     pub(crate) fn sync_active_window(&mut self) {
-        self.sync_directory_prefix_width();
+        self.sync_directory_metadata_width();
         let view = self.editor.view_state();
         let buffer = self.editor.buffer_number();
         let preserve_view = self.directory_loading.is_loading(buffer);
@@ -322,7 +322,7 @@ impl App {
             self.restore_window_syntax(previous);
             return false;
         }
-        self.sync_directory_prefix_width();
+        self.sync_directory_metadata_width();
         if !self.windows.set_active(id) {
             self.restore_window_syntax(previous);
             return false;
@@ -342,7 +342,7 @@ impl App {
         if target.buffer != self.editor.buffer_number() {
             let _ = self.editor.buffer_select(target.buffer);
         }
-        self.sync_directory_prefix_width();
+        self.sync_directory_metadata_width();
         self.refresh_window_sizes();
         self.editor.restore_view_state(target.view);
         self.editor.set_window_options(target.options);
@@ -587,7 +587,7 @@ impl App {
         };
         let path = self.problem_path();
         let diagnostic_line_severities = self.line_diagnostic_severities(path.as_deref(), &rows);
-        let left_width = self.directory_prefix_width(self.editor.buffer_number());
+        let left_width = self.directory_metadata_width(self.editor.buffer_number());
         let virtual_texts = self.pane_virtual_texts(
             self.editor.buffer_number(),
             crate::app::diagnostic_ui::VirtualTextRequest {
@@ -742,7 +742,7 @@ impl App {
         let syntax_spans = self.inactive_syntax_spans(id, window.buffer, top, end);
         let path = self.buffer_problem_path(window.buffer);
         let diagnostic_line_severities = self.line_diagnostic_severities(path.as_deref(), &rows);
-        let left_width = self.directory_prefix_width(window.buffer);
+        let left_width = self.directory_metadata_width(window.buffer);
         let virtual_texts = self.pane_virtual_texts(
             window.buffer,
             crate::app::diagnostic_ui::VirtualTextRequest {

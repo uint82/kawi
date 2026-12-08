@@ -1,19 +1,16 @@
 use kawi_tui::frame::VirtualText;
-use kawi_tui::icons::{self, Icon, ICON_CELLS};
 
 use crate::app::diagnostic_ui::VirtualTextRequest;
-use crate::app::directory::{DirectoryBuffer, EntryKind, MetadataColumns};
 use crate::app::App;
 
 const SYMLINK_ARROW: &str = " -> ";
 
 impl App {
-    pub(super) fn directory_prefix_width(&self, number: usize) -> usize {
+    pub(super) fn directory_metadata_width(&self, number: usize) -> usize {
         let Some(state) = self.directory.get(number) else {
             return 0;
         };
-        let metadata = state.metadata_width(self.directory_options.metadata);
-        metadata.saturating_add(icon_width(self.icons))
+        state.metadata_width(self.directory_options.metadata)
     }
 
     pub(in crate::app) fn directory_virtual_texts(
@@ -28,12 +25,7 @@ impl App {
         let columns = self.directory_options.metadata;
         rows.iter()
             .map(|row| {
-                let mut texts = Vec::with_capacity(3);
-                if self.icons {
-                    if let Some(icon) = directory_icon(state, *row) {
-                        texts.push(VirtualText::icon(icon));
-                    }
-                }
+                let mut texts = Vec::with_capacity(2);
                 if let Some(text) = metadata_virtual_text(state, *row, columns, width) {
                     texts.push(text);
                 }
@@ -60,8 +52,8 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn sync_directory_prefix_width(&mut self) {
-        let width = self.directory_prefix_width(self.editor.buffer_number());
+    pub(super) fn sync_directory_metadata_width(&mut self) {
+        let width = self.directory_metadata_width(self.editor.buffer_number());
         if self.editor.gutter_extra_width() == width {
             return;
         }
@@ -70,28 +62,10 @@ impl App {
     }
 }
 
-fn icon_width(enabled: bool) -> usize {
-    if enabled {
-        ICON_CELLS
-    } else {
-        0
-    }
-}
-
-fn directory_icon(state: &DirectoryBuffer, row: usize) -> Option<Icon> {
-    let (kind, name) = state.entry_identity(row)?;
-    let name = name.to_string_lossy();
-    Some(match kind {
-        EntryKind::Directory => icons::for_dir(&name, false),
-        EntryKind::Symlink => icons::SYMLINK,
-        _ => icons::for_file(&name),
-    })
-}
-
 fn metadata_virtual_text(
-    state: &DirectoryBuffer,
+    state: &crate::app::directory::DirectoryBuffer,
     row: usize,
-    columns: MetadataColumns,
+    columns: crate::app::directory::MetadataColumns,
     width: usize,
 ) -> Option<VirtualText> {
     if width == 0 {
@@ -103,7 +77,10 @@ fn metadata_virtual_text(
     Some(VirtualText::metadata(text))
 }
 
-fn symlink_virtual_text(state: &DirectoryBuffer, row: usize) -> Option<VirtualText> {
+fn symlink_virtual_text(
+    state: &crate::app::directory::DirectoryBuffer,
+    row: usize,
+) -> Option<VirtualText> {
     let target = state.symlink_target(row)?;
     Some(VirtualText::metadata_suffix(format!(
         "{SYMLINK_ARROW}{target}"

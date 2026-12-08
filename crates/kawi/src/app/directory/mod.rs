@@ -40,7 +40,6 @@ pub(in crate::app) mod test_support;
 #[cfg(test)]
 mod tests;
 
-pub(in crate::app) use entry::EntryKind;
 pub(in crate::app) use loading::DirectoryLoading;
 pub(in crate::app) use metadata::MetadataColumns;
 pub(in crate::app) use options::DirectoryOptions;

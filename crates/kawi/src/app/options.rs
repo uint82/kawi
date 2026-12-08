@@ -164,10 +164,7 @@ impl App {
                 .editor
                 .set_match_brackets(value.as_bool().unwrap_or_default()),
             "color_preview" => self.color_preview = value.as_bool().unwrap_or(true),
-            "icons" => {
-                self.icons = value.as_bool().unwrap_or(true);
-                self.sync_directory_prefix_width();
-            }
+            "icons" => self.icons = value.as_bool().unwrap_or(true),
             "format_on_save" => self.format_on_save = value.as_bool().unwrap_or_default(),
             "autosave" => self.autosave.set_mode(
                 value
