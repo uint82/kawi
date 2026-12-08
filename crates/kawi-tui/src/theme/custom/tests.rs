@@ -69,6 +69,44 @@ fn temp_dir(name: &str) -> PathBuf {
 }
 
 #[test]
+fn icon_colors_default_to_the_icon_color() {
+    let theme = Theme::from_toml("personal", &theme_text()).unwrap();
+    let icon = crate::icons::BRANCH;
+    assert_eq!(theme.icon_color(icon), icon.color.unwrap());
+}
+
+#[test]
+fn theme_files_override_icon_roles() {
+    let text = format!(
+        "{}\n[icons]\ndefault = \"#112233\"\nfolder = \"#445566\"\n",
+        theme_text()
+    );
+    let theme = Theme::from_toml("personal", &text).unwrap();
+    assert_eq!(
+        theme.icon_color(crate::icons::for_dir("src", false)),
+        Color::Rgb {
+            r: 68,
+            g: 85,
+            b: 102
+        }
+    );
+    assert_eq!(
+        theme.icon_color(crate::icons::for_file("main.rs")),
+        Color::Rgb {
+            r: 17,
+            g: 34,
+            b: 51
+        }
+    );
+}
+
+#[test]
+fn icon_overrides_reject_unknown_keys() {
+    let text = format!("{}\n[icons]\nmissing = \"#112233\"\n", theme_text());
+    assert!(Theme::from_toml("personal", &text).is_err());
+}
+
+#[test]
 fn float_background_defaults_to_the_base_background() {
     let theme = Theme::from_toml("personal", &theme_text()).unwrap();
     assert_eq!(theme.float_background, theme.base.background);

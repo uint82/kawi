@@ -41,6 +41,8 @@ mod formatter;
 mod formatter_service;
 mod formatting;
 mod frame;
+#[cfg(test)]
+mod frame_tests;
 mod git;
 mod git_branch;
 mod git_commit;
@@ -214,6 +216,7 @@ pub struct App {
     overlay_options: overlay::options::OverlayOptions,
     diagnostic_options: diagnostic_ui::DiagnosticOptions,
     color_preview: bool,
+    icons: bool,
     signature: Option<signature::SignatureSession>,
     signature_auto: signature::SignatureAuto,
     signature_open: char,
@@ -351,6 +354,7 @@ impl App {
             overlay_options: overlay::options::OverlayOptions::default(),
             diagnostic_options: diagnostic_ui::DiagnosticOptions::default(),
             color_preview: true,
+            icons: true,
             signature: None,
             signature_auto: signature::SignatureAuto::new(),
             signature_open: signature::DEFAULT_OPEN,
@@ -893,6 +897,9 @@ impl App {
     fn status_snapshot(&self) -> kawi_tui::statusbar::StatusInfo<'_> {
         kawi_tui::statusbar::StatusInfo {
             filename: self.editor.filename(),
+            icon: self
+                .icons
+                .then(|| kawi_tui::icons::for_path(self.editor.filename())),
             dirty: self.editor.is_dirty(),
             readonly: self.editor.current_buffer_is_readonly(),
             row: self.editor.row(),

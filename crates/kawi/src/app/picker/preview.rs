@@ -24,7 +24,7 @@ impl App {
 
     pub(in crate::app) fn picker_preview_menu(&self) -> Option<PickerPreview<'_>> {
         let preview = self.picker_preview.as_ref()?;
-        preview_menu(preview, self.editor.tabstop())
+        preview_menu(preview, self.editor.tabstop(), self.icons)
     }
 
     fn sync_picker_preview_target(&mut self, now: Instant) {

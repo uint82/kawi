@@ -6,6 +6,7 @@ use kawi_picker::{
     selection_at, wrapped_selection, Picker, PickerOutcome, ProjectRequest, ProjectResult,
     ProjectService, ReplacePreview, TextInput,
 };
+use kawi_tui::icons::{self, Icon};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplaceStage {
@@ -30,7 +31,9 @@ pub struct ReplaceSession {
     latest: u64,
     preview: Option<ReplacePreview>,
     search_rows: Vec<String>,
+    search_icons: Vec<Option<Icon>>,
     preview_rows: Vec<String>,
+    preview_icons: Vec<Option<Icon>>,
     selected: Option<usize>,
     loading: bool,
     status: Option<String>,
@@ -47,7 +50,9 @@ impl ReplaceSession {
             latest: 0,
             preview: None,
             search_rows: Vec::new(),
+            search_icons: Vec::new(),
             preview_rows: Vec::new(),
+            preview_icons: Vec::new(),
             selected: None,
             loading: false,
             status: None,
@@ -89,6 +94,13 @@ impl ReplaceSession {
         match self.stage {
             ReplaceStage::Preview => &self.preview_rows,
             ReplaceStage::Search | ReplaceStage::Replacement => &self.search_rows,
+        }
+    }
+
+    pub fn icons(&self) -> &[Option<Icon>] {
+        match self.stage {
+            ReplaceStage::Preview => &self.preview_icons,
+            ReplaceStage::Search | ReplaceStage::Replacement => &self.search_icons,
         }
     }
 
@@ -238,6 +250,12 @@ impl ReplaceSession {
             .iter()
             .map(|row| row.display.clone())
             .collect();
+        self.search_icons = self
+            .picker
+            .rows()
+            .iter()
+            .map(|row| (!row.path.is_empty()).then(|| icons::for_path(&row.path)))
+            .collect();
     }
 
     fn edit_character(&mut self, key: KeyEvent, character: char) {
@@ -271,6 +289,7 @@ impl ReplaceSession {
             self.picker.clear_hits();
             self.loading = false;
             self.search_rows.clear();
+            self.search_icons.clear();
             self.selected = None;
             return;
         }
@@ -292,6 +311,7 @@ impl ReplaceSession {
         }
         self.preview = None;
         self.preview_rows.clear();
+        self.preview_icons.clear();
         self.selected = None;
         self.latest = self.service.submit(ProjectRequest::Replace {
             root: self.root.clone(),
@@ -330,6 +350,7 @@ impl ReplaceSession {
                     return;
                 };
                 self.preview_rows = preview_rows(&preview);
+                self.preview_icons = preview_icons(&preview);
                 self.selected = if self.preview_rows.is_empty() {
                     None
                 } else {
@@ -380,6 +401,22 @@ fn is_cancel_key(key: KeyEvent) -> bool {
 fn is_plain(key: KeyEvent) -> bool {
     !key.modifiers
         .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+}
+
+fn preview_icons(preview: &ReplacePreview) -> Vec<Option<Icon>> {
+    let mut icons = Vec::new();
+    for file in &preview.files {
+        icons.push(Some(icons::for_path(&file.path)));
+        for _ in preview
+            .entries
+            .iter()
+            .filter(|entry| entry.path == file.path)
+        {
+            icons.push(None);
+            icons.push(None);
+        }
+    }
+    icons
 }
 
 fn preview_rows(preview: &ReplacePreview) -> Vec<String> {
@@ -472,6 +509,24 @@ mod tests {
             preview_rows(&preview),
             vec!["a.txt", "- 1: foo", "+ 1: bar"]
         );
+        assert_eq!(
+            preview_icons(&preview),
+            vec![Some(icons::for_path("a.txt")), None, None]
+        );
+    }
+
+    #[test]
+    fn search_rows_carry_icons_for_hits() {
+        let root = project("search_icons");
+        let mut session = ReplaceSession::new(root, wake());
+        session.picker.set_hits(vec![kawi_picker::GrepHit {
+            path: "src/main.rs".to_string(),
+            line: 1,
+            column: 0,
+            text: "foo".to_string(),
+        }]);
+        session.sync_search_rows();
+        assert_eq!(session.icons(), &[Some(icons::for_path("src/main.rs"))]);
     }
 
     #[test]

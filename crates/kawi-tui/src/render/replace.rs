@@ -4,6 +4,7 @@ use std::io::{Stdout, Write};
 
 use crate::display;
 use crate::frame::{Frame, ReplaceMenu, ReplaceStage};
+use crate::icons::ICON_CELLS;
 use crate::paint;
 use crate::surface::{saturate_u16, Surface};
 use crate::text::{
@@ -89,11 +90,36 @@ fn draw_replace_rows(out: &mut Surface, frame: &Frame, replace: &ReplaceMenu<'_>
         let Some(item) = replace.items.get(index) else {
             continue;
         };
-        if replace.selected == Some(index) {
+        let selected = replace.selected == Some(index);
+        if selected {
             paint::apply_match(out, &frame.theme.selection);
         }
+        let icon = replace
+            .icons
+            .get(index)
+            .copied()
+            .flatten()
+            .filter(|_| width >= ICON_CELLS);
+        let icon_width = if let Some(icon) = icon {
+            let color = if selected {
+                frame.theme.selection.foreground
+            } else {
+                frame.theme.icon_color(icon)
+            };
+            out.set_foreground(color);
+            write!(out, "{} ", icon.glyph).context("write replace row icon")?;
+            if selected {
+                paint::apply_match(out, &frame.theme.selection);
+            } else {
+                paint::apply_base(out, frame.theme);
+            }
+            ICON_CELLS
+        } else {
+            0
+        };
         let item = sanitize_text(item);
-        write!(out, "{}", truncate_to_display_width(&item, width)).context("write replace row")?;
+        let item = truncate_to_display_width(&item, width.saturating_sub(icon_width));
+        write!(out, "{item}").context("write replace row")?;
         paint::restore_base(out, frame.theme);
     }
     Ok(())
@@ -193,6 +219,44 @@ fn replace_cursor_position(replace: &ReplaceMenu<'_>, width: usize) -> ReplaceCu
 mod tests {
     use super::*;
 
+    use crate::frame::CursorStyle;
+    use crate::statusbar::StatusBarConfig;
+    use crate::theme::Theme;
+    use kawi_editor::Viewport;
+
+    fn frame<'a>(
+        theme: &'a Theme,
+        viewport: &'a Viewport,
+        statusline: &'a StatusBarConfig,
+    ) -> Frame<'a> {
+        Frame {
+            panes: &[],
+            separators: &[],
+            pager: None,
+            completion: None,
+            overlay: None,
+            picker: None,
+            replace: None,
+            explorer: None,
+            debug: None,
+            task: None,
+            plugin_panel: None,
+            terminal: None,
+            viewport,
+            message: None,
+            message_severity: Default::default(),
+            prompt: None,
+            command: None,
+            search: None,
+            search_delimiter: '/',
+            search_status: None,
+            showcmd: None,
+            cursor_style: CursorStyle::Block,
+            theme,
+            statusline,
+        }
+    }
+
     fn menu<'a>(stage: ReplaceStage, query: &'a str, replacement: &'a str) -> ReplaceMenu<'a> {
         ReplaceMenu {
             stage,
@@ -200,12 +264,48 @@ mod tests {
             replacement,
             cursor: 1,
             items: &[],
+            icons: &[],
             selected: None,
             loading: false,
             status: None,
             matches: 0,
             files: 0,
         }
+    }
+
+    #[test]
+    fn file_rows_draw_the_icon() {
+        let theme = Theme::default();
+        let viewport = Viewport::new(4, 20);
+        let statusline = StatusBarConfig::default();
+        let frame = frame(&theme, &viewport, &statusline);
+        let items = vec![
+            "src/main.rs".to_string(),
+            "- 1: foo".to_string(),
+            "+ 1: bar".to_string(),
+        ];
+        let icons = vec![Some(crate::icons::for_file("main.rs")), None, None];
+        let replace = ReplaceMenu {
+            stage: ReplaceStage::Preview,
+            query: "",
+            replacement: "",
+            cursor: 0,
+            items: &items,
+            icons: &icons,
+            selected: None,
+            loading: false,
+            status: None,
+            matches: 1,
+            files: 1,
+        };
+        let mut out =
+            crate::surface::Surface::new(20, 4, theme.base.foreground, theme.base.background);
+        draw_replace_rows(&mut out, &frame, &replace).unwrap();
+        assert_eq!(
+            out.cell(0, 2).expect("icon").text(),
+            crate::icons::for_file("main.rs").glyph
+        );
+        assert_eq!(out.cell(2, 2).expect("row").text(), "s");
     }
 
     #[test]

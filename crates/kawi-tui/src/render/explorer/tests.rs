@@ -4,6 +4,7 @@ use crate::surface::Surface;
 
 fn row(kind: ExplorerRowKind) -> ExplorerRow<'static> {
     ExplorerRow {
+        icon: None,
         depth: 1,
         name: "src",
         kind,
@@ -69,6 +70,76 @@ fn row_labels_show_depth_and_directory_state() {
     );
     assert_eq!(row_label(&row(ExplorerRowKind::File)), "    src");
     assert_eq!(row_label(&row(ExplorerRowKind::Symlink)), "  @ src");
+}
+
+#[test]
+fn rows_draw_the_icon_before_the_name() {
+    let theme = Theme::default();
+    let mut out = Surface::new(12, 3, theme.base.foreground, theme.base.background);
+    let mut entry = row(ExplorerRowKind::File);
+    entry.name = "main.rs";
+    entry.icon = Some(crate::icons::for_file(entry.name));
+    let panel = ExplorerPanel {
+        rect: Rect::new(0, 0, 12, 3),
+        title: "Explorer",
+        status: "1 item",
+        focused: false,
+        rows: std::slice::from_ref(&entry),
+        selected: None,
+        offset: 0,
+        error: None,
+    };
+    draw_row(
+        &mut out,
+        &theme,
+        &panel,
+        RowSlot {
+            entry: &entry,
+            index: 0,
+            y: 0,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        out.cell(4, 0).expect("icon").text(),
+        entry.icon.unwrap().glyph
+    );
+    assert_eq!(out.cell(5, 0).expect("gap").text(), " ");
+    assert_eq!(out.cell(6, 0).expect("name").text(), "m");
+}
+
+#[test]
+fn selected_rows_use_the_selection_color_for_the_icon() {
+    let theme = Theme::default();
+    let mut out = Surface::new(12, 3, theme.base.foreground, theme.base.background);
+    let mut entry = row(ExplorerRowKind::File);
+    entry.name = "main.rs";
+    entry.icon = Some(crate::icons::for_file(entry.name));
+    let panel = ExplorerPanel {
+        rect: Rect::new(0, 0, 12, 3),
+        title: "Explorer",
+        status: "1 item",
+        focused: false,
+        rows: std::slice::from_ref(&entry),
+        selected: Some(0),
+        offset: 0,
+        error: None,
+    };
+    draw_row(
+        &mut out,
+        &theme,
+        &panel,
+        RowSlot {
+            entry: &entry,
+            index: 0,
+            y: 0,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        out.cell(4, 0).expect("icon").style().foreground(),
+        theme.selection.foreground
+    );
 }
 
 #[test]

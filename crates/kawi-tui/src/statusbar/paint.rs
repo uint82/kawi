@@ -28,6 +28,16 @@ pub fn draw_line(
         for _ in 0..span.padding {
             write!(out, " ").context("write status segment padding")?;
         }
+        if let Some(icon) = span.icon {
+            let color = if active {
+                theme.icon_color(icon)
+            } else {
+                colors.foreground
+            };
+            out.set_foreground(color);
+            write!(out, "{} ", icon.glyph).context("write status segment icon")?;
+            paint::apply_match(out, &colors);
+        }
         write!(out, "{}", span.text).context("write status segment")?;
         for _ in 0..span.padding {
             write!(out, " ").context("write status segment padding")?;

@@ -79,6 +79,7 @@ pub(super) fn surface(width: usize, height: usize, theme: &Theme) -> Surface {
 pub(super) fn status() -> StatusInfo<'static> {
     StatusInfo {
         filename: "test",
+        icon: None,
         dirty: false,
         readonly: false,
         row: 0,

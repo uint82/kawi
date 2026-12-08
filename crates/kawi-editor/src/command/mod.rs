@@ -376,6 +376,7 @@ pub const SET_OPTION_NAMES: &[&str] = &[
     "git_signs",
     "history",
     "hover_max_width",
+    "icons",
     "ignorecase",
     "keyguide",
     "keyguide_delay",

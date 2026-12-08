@@ -9,6 +9,7 @@ mod completion;
 mod custom;
 mod decorations;
 mod error;
+mod icons;
 mod plugin_decorations;
 mod statusline;
 mod style;
@@ -17,6 +18,7 @@ pub use completion::CompletionTheme;
 pub use custom::ThemePackage;
 pub use decorations::DecorationTheme;
 pub use error::ThemeError;
+pub use icons::IconTheme;
 pub use plugin_decorations::{PluginDecorationOverride, PluginDecorationOverrides};
 pub use statusline::StatusLineTheme;
 
@@ -59,6 +61,7 @@ pub struct Theme {
     pub diagnostic_information: Color,
     pub diagnostic_hint: Color,
     pub completion: CompletionTheme,
+    pub icons: IconTheme,
     pub decorations: DecorationTheme,
     pub plugin_decorations: PluginDecorationOverrides,
     pub statusline: StatusLineTheme,

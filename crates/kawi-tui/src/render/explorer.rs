@@ -7,6 +7,7 @@ use super::picker::write_padding;
 use crate::frame::{
     DiagnosticSeverity, ExplorerGit, ExplorerGitKind, ExplorerPanel, ExplorerRow, ExplorerRowKind,
 };
+use crate::icons::{self, Icon};
 use crate::surface::Surface;
 use crate::text::{display_width, truncate_to_display_width};
 use crate::theme::{MatchColors, Theme};
@@ -90,13 +91,7 @@ fn draw_row(
 ) -> Result<()> {
     line_start(out, panel.rect.x, slot.y)?;
     let selected = panel.selected == Some(slot.index);
-    if selected {
-        paint::apply_match(out, &theme.selection);
-    } else {
-        paint::apply_base(out, theme);
-        apply_label_color(out, theme, slot.entry);
-    }
-    let label = row_label(slot.entry);
+    apply_row_colors(out, theme, slot.entry, selected);
     let markers = row_markers(theme, slot.entry);
     let marker_width = markers.len();
     let gap = usize::from(marker_width > 0);
@@ -104,9 +99,21 @@ fn draw_row(
         .rect
         .width
         .saturating_sub(marker_width.saturating_add(gap));
-    let label = truncate_to_display_width(&label, label_width);
-    write!(out, "{label}").context("write explorer label")?;
-    write_padding(out, display_width(label), label_width)?;
+    let prefix = row_prefix(slot.entry);
+    let prefix = truncate_to_display_width(&prefix, label_width);
+    write!(out, "{prefix}").context("write explorer label")?;
+    let mut used = display_width(prefix);
+    if let Some(icon) = slot.entry.icon {
+        if used.saturating_add(icons::ICON_CELLS) <= label_width {
+            write_icon(out, theme, slot.entry, icon, selected)?;
+            apply_row_colors(out, theme, slot.entry, selected);
+            used = used.saturating_add(icons::ICON_CELLS);
+        }
+    }
+    let name = truncate_to_display_width(slot.entry.name, label_width.saturating_sub(used));
+    write!(out, "{name}").context("write explorer name")?;
+    used = used.saturating_add(display_width(name));
+    write_padding(out, used, label_width)?;
     if marker_width > 0 {
         write!(out, " ").context("write explorer marker gap")?;
         write_markers(out, &markers)?;
@@ -115,7 +122,21 @@ fn draw_row(
     Ok(())
 }
 
+fn apply_row_colors(out: &mut Surface, theme: &Theme, row: &ExplorerRow<'_>, selected: bool) {
+    if selected {
+        paint::apply_match(out, &theme.selection);
+        return;
+    }
+    paint::apply_base(out, theme);
+    out.set_foreground(label_color(theme, row));
+}
+
+#[cfg(test)]
 fn row_label(row: &ExplorerRow<'_>) -> String {
+    format!("{}{}", row_prefix(row), row.name)
+}
+
+fn row_prefix(row: &ExplorerRow<'_>) -> String {
     let indent = "  ".repeat(row.depth);
     let marker = match row.kind {
         ExplorerRowKind::Directory { expanded: true } => "▾ ",
@@ -123,24 +144,49 @@ fn row_label(row: &ExplorerRow<'_>) -> String {
         ExplorerRowKind::File => "  ",
         ExplorerRowKind::Symlink => "@ ",
     };
-    format!("{indent}{marker}{}", row.name)
+    format!("{indent}{marker}")
 }
 
-fn apply_label_color(out: &mut Surface, theme: &Theme, row: &ExplorerRow<'_>) {
-    let color = if row.hidden || matches!(row.kind, ExplorerRowKind::Symlink) {
-        theme.non_text
-    } else if matches!(row.kind, ExplorerRowKind::Directory { .. }) {
-        theme
+fn label_color(theme: &Theme, row: &ExplorerRow<'_>) -> Color {
+    if row.hidden || matches!(row.kind, ExplorerRowKind::Symlink) {
+        return theme.non_text;
+    }
+    if matches!(row.kind, ExplorerRowKind::Directory { .. }) {
+        return theme
             .syntax
             .named("type")
             .and_then(|style| style.foreground)
-            .unwrap_or(theme.base.foreground)
-    } else if row.active {
-        theme.status.foreground
-    } else {
-        theme.base.foreground
-    };
-    out.set_foreground(color);
+            .unwrap_or(theme.base.foreground);
+    }
+    if row.active {
+        return theme.status.foreground;
+    }
+    theme.base.foreground
+}
+
+fn icon_color(theme: &Theme, row: &ExplorerRow<'_>, icon: Icon, selected: bool) -> Color {
+    if selected {
+        return theme.selection.foreground;
+    }
+    if row.hidden || matches!(row.kind, ExplorerRowKind::Symlink) {
+        return theme.non_text;
+    }
+    theme
+        .icon_override(icon)
+        .or(icon.color)
+        .unwrap_or_else(|| label_color(theme, row))
+}
+
+fn write_icon(
+    out: &mut Surface,
+    theme: &Theme,
+    row: &ExplorerRow<'_>,
+    icon: Icon,
+    selected: bool,
+) -> Result<()> {
+    out.set_foreground(icon_color(theme, row, icon, selected));
+    write!(out, "{} ", icon.glyph).context("write explorer icon")?;
+    Ok(())
 }
 
 fn row_markers(theme: &Theme, row: &ExplorerRow<'_>) -> Vec<(char, Color)> {

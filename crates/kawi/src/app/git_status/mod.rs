@@ -50,6 +50,13 @@ impl GitStatusState {
             .unwrap_or_default()
     }
 
+    pub(super) fn view_icons(&self) -> Vec<Option<kawi_tui::icons::Icon>> {
+        self.view
+            .as_ref()
+            .map(view::GitStatusView::icons)
+            .unwrap_or_default()
+    }
+
     pub(super) fn view_selected(&self) -> Option<usize> {
         self.view.as_ref().and_then(view::GitStatusView::selected)
     }

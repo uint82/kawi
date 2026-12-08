@@ -118,6 +118,23 @@ type_parameter = "#f2c27b"
 
 The keys are the language server completion kinds in snake case: `text`, `method`, `function`, `constructor`, `field`, `variable`, `class`, `interface`, `module`, `property`, `unit`, `value`, `enum`, `keyword`, `snippet`, `color`, `file`, `reference`, `folder`, `enum_member`, `constant`, `struct`, `event`, `operator`, and `type_parameter`. The `match` key sets the color that highlights characters matched by the typed query and defaults to the search match background.
 
+## Icons
+
+File, folder, symlink, Git branch, and Git commit glyphs take their colors from the theme. Override them by role with an `[icons]` table:
+
+```toml
+[icons]
+default = "#928374"
+file = "#6ed0f0"
+folder = "#f2c27b"
+folder_open = "#f2c27b"
+symlink = "#6ed0f0"
+branch = "#ff7e87"
+commit = "#ff7e87"
+```
+
+`default` applies to every role without its own color. Omitted keys keep the built-in color for that role. Completion kind icons are not part of this table; they use the `[completion]` colors.
+
 ## Status line colors
 
 Status line segments derive their colors from `status`, `diagnostics`, `git`, `selection`, and the base palette. Colored segments use a filled background badge with horizontal padding, and the base background as the default foreground. Padding is dropped before the mode label is shortened. Override individual segments with a `[statusline]` table:

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use kawi_tui::frame::{ExplorerRow, ExplorerRowKind, Rect};
+use kawi_tui::icons;
 
 use super::super::App;
 use super::ExplorerState;
@@ -46,7 +47,7 @@ impl App {
             .explorer
             .rows()
             .iter()
-            .map(|row| explorer_row(&self.explorer, row, &buffers))
+            .map(|row| explorer_row(&self.explorer, row, &buffers, self.icons))
             .collect();
         Some(ExplorerView {
             rect,
@@ -85,10 +86,12 @@ fn explorer_row<'a>(
     explorer: &'a ExplorerState,
     row: &'a super::model::ExplorerRow,
     buffers: &BTreeMap<PathBuf, BufferMark>,
+    show_icons: bool,
 ) -> ExplorerRow<'a> {
     let directory = matches!(row.kind, ExplorerRowKind::Directory { .. });
     let buffer = buffers.get(&row.path).copied().unwrap_or_default();
     ExplorerRow {
+        icon: show_icons.then(|| explorer_icon(row)),
         name: &row.name,
         depth: row.depth,
         kind: row.kind,
@@ -97,6 +100,14 @@ fn explorer_row<'a>(
         dirty: buffer.dirty,
         git: explorer.git(&row.path, directory),
         diagnostic: explorer.diagnostic(&row.path, directory),
+    }
+}
+
+fn explorer_icon(row: &super::model::ExplorerRow) -> icons::Icon {
+    match row.kind {
+        ExplorerRowKind::Directory { expanded } => icons::for_dir(&row.name, expanded),
+        ExplorerRowKind::File => icons::for_file(&row.name),
+        ExplorerRowKind::Symlink => icons::SYMLINK,
     }
 }
 

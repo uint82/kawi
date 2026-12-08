@@ -1,6 +1,7 @@
 use crossterm::style::Color;
 use std::ops::Range;
 
+use crate::icons::Icon;
 use crate::markdown::MarkdownLine;
 use crate::statusbar::{StatusBarConfig, StatusInfo};
 use crate::theme::Theme;
@@ -174,6 +175,7 @@ pub enum VirtualTextKind {
     Diagnostic(DiagnosticSeverity),
     Plugin(PluginStyle),
     Metadata,
+    Icon(Icon),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -210,6 +212,14 @@ impl VirtualText {
         Self {
             text: text.into(),
             kind: VirtualTextKind::Metadata,
+            placement: VirtualTextPlacement::BeforeLine,
+        }
+    }
+
+    pub fn icon(icon: Icon) -> Self {
+        Self {
+            text: format!("{} ", icon.glyph),
+            kind: VirtualTextKind::Icon(icon),
             placement: VirtualTextPlacement::BeforeLine,
         }
     }
@@ -420,6 +430,7 @@ pub struct OverlayList<'a> {
     pub rect: Rect,
     pub items: &'a [CompletionLine],
     pub kind_width: usize,
+    pub icons: bool,
     pub selected: Option<usize>,
 }
 
@@ -457,12 +468,14 @@ pub struct PickerMenu<'a> {
 }
 
 pub struct PickerLine<'a> {
+    pub icon: Option<Icon>,
     pub primary: &'a str,
     pub detail: Option<&'a str>,
     pub deprecated: bool,
 }
 
 pub struct PickerPreview<'a> {
+    pub icon: Option<Icon>,
     pub title: &'a str,
     pub lines: &'a [String],
     pub first_line: usize,
@@ -485,6 +498,7 @@ pub struct ReplaceMenu<'a> {
     pub replacement: &'a str,
     pub cursor: usize,
     pub items: &'a [String],
+    pub icons: &'a [Option<Icon>],
     pub selected: Option<usize>,
     pub loading: bool,
     pub status: Option<&'a str>,

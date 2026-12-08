@@ -64,6 +64,23 @@ fn groups_entries_into_sections() {
 }
 
 #[test]
+fn icons_align_with_headers_and_entries() {
+    let view = GitStatusView::new(
+        &status(vec![entry(
+            "src/main.rs",
+            StatusCode::Modified,
+            StatusCode::Unmodified,
+            EntryKind::Ordinary,
+        )]),
+        None,
+    );
+    let icons = view.icons();
+    assert_eq!(icons.len(), view.lines().len());
+    assert_eq!(icons[0], None);
+    assert_eq!(icons[1], Some(kawi_tui::icons::for_path("src/main.rs")));
+}
+
+#[test]
 fn navigation_skips_headers_and_wraps() {
     let mut view = GitStatusView::new(
         &status(vec![

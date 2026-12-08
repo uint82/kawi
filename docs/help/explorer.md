@@ -61,12 +61,14 @@ Hidden dotfiles are filtered by default. Version control directories are always 
 explorer_enabled = true
 explorer_width = 30
 explorer_show_hidden = false
+icons = true
 ```
 
 - `explorer_enabled` enables the explorer and defaults to `false`.
 - `explorer_width` sets the panel width from 20 to 60 columns.
 - `explorer_show_hidden` includes hidden files and directories.
+- `icons` shows Nerd Font file and folder glyphs and defaults to `true`.
 
-Use `:set explorer_enabled`, `:set explorer_width=40`, and `:set explorer_show_hidden` at runtime. When enabled, the explorer tree, width, visibility, and selection are restored with the workspace session.
+Use `:set explorer_enabled`, `:set explorer_width=40`, `:set explorer_show_hidden`, and `:set noicons` at runtime. When enabled, the explorer tree, width, visibility, and selection are restored with the workspace session.
 
 See [Keybindings](help:keybindings) and [Sessions](help:sessions) for related behavior.

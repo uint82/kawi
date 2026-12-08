@@ -1,10 +1,12 @@
 use super::prune;
 use super::segment::{Section, Segment, SegmentId, SegmentStyle};
 use super::text;
+use crate::icons::{Icon, ICON_CELLS};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlacedSegment {
     pub id: Option<SegmentId>,
+    pub icon: Option<Icon>,
     pub x: usize,
     pub width: usize,
     pub text: String,
@@ -86,11 +88,12 @@ pub(super) fn section_width(segments: &[Segment], separator_width: usize) -> usi
     let mut width: usize = 0;
     let mut count: usize = 0;
     for segment in segments {
-        if segment.text.is_empty() {
+        if segment.text.is_empty() && segment.icon.is_none() {
             continue;
         }
         width = width
             .saturating_add(text::display_width(&segment.text))
+            .saturating_add(icon_width(segment.icon))
             .saturating_add(segment.padding.saturating_mul(2));
         count += 1;
     }
@@ -175,6 +178,7 @@ fn place_section(
             if separator_width > 0 {
                 spans.push(PlacedSegment {
                     id: None,
+                    icon: None,
                     x,
                     width: separator_width,
                     text: separator.to_string(),
@@ -190,17 +194,26 @@ fn place_section(
         } else {
             0
         };
-        let text_budget = remaining.saturating_sub(padding.saturating_mul(2));
-        if text_budget == 0 {
+        let icon = segment
+            .icon
+            .filter(|_| remaining >= padding.saturating_mul(2).saturating_add(ICON_CELLS));
+        let icon_width = icon_width(icon);
+        let text_budget = remaining
+            .saturating_sub(padding.saturating_mul(2))
+            .saturating_sub(icon_width);
+        if text_budget == 0 && icon.is_none() {
             break;
         }
         let text = text::truncate_right(&segment.text, text_budget);
-        let width = text::display_width(&text).saturating_add(padding.saturating_mul(2));
+        let width = text::display_width(&text)
+            .saturating_add(icon_width)
+            .saturating_add(padding.saturating_mul(2));
         if width == 0 {
             continue;
         }
         spans.push(PlacedSegment {
             id: Some(segment.id),
+            icon,
             x,
             width,
             text,
@@ -209,5 +222,13 @@ fn place_section(
         });
         x = x.saturating_add(width);
         first = false;
+    }
+}
+
+fn icon_width(icon: Option<Icon>) -> usize {
+    if icon.is_some() {
+        ICON_CELLS
+    } else {
+        0
     }
 }

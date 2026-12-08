@@ -2,12 +2,13 @@ use std::io::Stdout;
 
 use anyhow::Result;
 use kawi_editor::Mode;
-use kawi_picker::{Picker, PickerKind};
+use kawi_picker::{Picker, PickerKind, PickerRow};
 use kawi_tui::{
     frame::{
         CompletionMenu, DebugPanel, Frame, PaneFrame, PickerLine, PickerMenu, TaskPanel,
         TerminalPanel,
     },
+    icons::{self, Icon},
     render,
     statusbar::StatusInfo,
     CursorStyle, Selection,
@@ -59,6 +60,7 @@ impl App {
             .iter()
             .map(|pane| StatusInfo {
                 filename: &pane.filename,
+                icon: self.icons.then(|| icons::for_path(&pane.filename)),
                 dirty: pane.dirty,
                 readonly: pane.readonly,
                 row: pane.row,
@@ -135,15 +137,18 @@ impl App {
         let symbol_items = self.symbol_picker_lines();
         let symbol_preview = self.symbol_preview();
         let picker_preview = self.picker_preview_menu();
+        let icons = self.icons;
         let picker_items: Vec<kawi_tui::frame::PickerLine<'_>> = self
             .picker
             .as_ref()
             .map(|session| {
+                let kind = session.picker().kind();
                 session
                     .picker()
                     .rows()
                     .iter()
                     .map(|row| kawi_tui::frame::PickerLine {
+                        icon: picker_row_icon(kind, row, icons),
                         primary: &row.display,
                         detail: row.secondary.as_deref(),
                         deprecated: row.deprecated,
@@ -155,7 +160,9 @@ impl App {
             .plugin_settings
             .as_ref()
             .and_then(|settings| settings.picker());
-        let settings_picker_items = settings_picker.map(picker_lines).unwrap_or_default();
+        let settings_picker_items = settings_picker
+            .map(|picker| picker_lines(picker, icons))
+            .unwrap_or_default();
         let settings_picker_menu =
             settings_picker.map(|state| picker_menu(state, &settings_picker_items, false, None));
         let plugin_picker = self
@@ -163,13 +170,22 @@ impl App {
             .is_none()
             .then(|| self.plugin_ui.picker())
             .flatten();
-        let plugin_picker_items = plugin_picker.map(picker_lines).unwrap_or_default();
+        let plugin_picker_items = plugin_picker
+            .map(|picker| picker_lines(picker, icons))
+            .unwrap_or_default();
         let plugin_picker_menu =
             plugin_picker.map(|state| picker_menu(state, &plugin_picker_items, false, None));
         let git_lines = self.git_status.view_lines();
+        let git_icons = self.git_status.view_icons();
         let git_picker_lines: Vec<kawi_tui::frame::PickerLine<'_>> = git_lines
             .iter()
-            .map(|line| kawi_tui::frame::PickerLine {
+            .enumerate()
+            .map(|(index, line)| kawi_tui::frame::PickerLine {
+                icon: if icons {
+                    git_icons.get(index).copied().flatten()
+                } else {
+                    None
+                },
                 primary: line,
                 detail: None,
                 deprecated: false,
@@ -234,12 +250,20 @@ impl App {
         let replace_rows: Vec<String> = replace_state
             .map(|session| session.rows().to_vec())
             .unwrap_or_default();
+        let replace_icons: Vec<Option<Icon>> = if self.icons {
+            replace_state
+                .map(|session| session.icons().to_vec())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let replace = replace_state.map(|session| kawi_tui::frame::ReplaceMenu {
             stage: replace_stage(session.stage()),
             query: session.query(),
             replacement: session.replacement(),
             cursor: session.cursor(),
             items: &replace_rows,
+            icons: &replace_icons,
             selected: session.selected(),
             loading: session.loading(),
             status: session.status(),
@@ -401,16 +425,29 @@ impl App {
     }
 }
 
-fn picker_lines(picker: &Picker) -> Vec<PickerLine<'_>> {
+fn picker_lines(picker: &Picker, icons: bool) -> Vec<PickerLine<'_>> {
     picker
         .rows()
         .iter()
         .map(|row| PickerLine {
+            icon: picker_row_icon(picker.kind(), row, icons),
             primary: &row.display,
             detail: row.secondary.as_deref(),
             deprecated: row.deprecated,
         })
         .collect()
+}
+
+pub(super) fn picker_row_icon(kind: PickerKind, row: &PickerRow, enabled: bool) -> Option<Icon> {
+    if !enabled {
+        return None;
+    }
+    match kind {
+        PickerKind::GitBranches => Some(icons::BRANCH),
+        PickerKind::GitLog => Some(icons::COMMIT),
+        _ if row.path.is_empty() => None,
+        _ => Some(icons::for_path(&row.path)),
+    }
 }
 
 fn picker_menu<'a>(

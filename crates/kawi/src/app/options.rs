@@ -164,6 +164,10 @@ impl App {
                 .editor
                 .set_match_brackets(value.as_bool().unwrap_or_default()),
             "color_preview" => self.color_preview = value.as_bool().unwrap_or(true),
+            "icons" => {
+                self.icons = value.as_bool().unwrap_or(true);
+                self.sync_directory_prefix_width();
+            }
             "format_on_save" => self.format_on_save = value.as_bool().unwrap_or_default(),
             "autosave" => self.autosave.set_mode(
                 value
@@ -404,6 +408,7 @@ impl App {
             "auto_pairs" => OptionValue::Bool(self.editor.auto_pairs()),
             "match_brackets" => OptionValue::Bool(self.editor.match_brackets()),
             "color_preview" => OptionValue::Bool(self.color_preview),
+            "icons" => OptionValue::Bool(self.icons),
             "format_on_save" => OptionValue::Bool(self.format_on_save),
             "autosave" => OptionValue::Text(self.autosave.mode().name().to_string()),
             "autosave_delay" => OptionValue::Int(
@@ -576,6 +581,18 @@ mod tests {
         assert_eq!(app.last_message(), Some("nocolor_preview"));
         execute(&mut app, "set color_preview");
         assert!(app.color_preview);
+    }
+
+    #[test]
+    fn icons_can_be_toggled() {
+        let mut app = app();
+        assert!(app.icons);
+        execute(&mut app, "set noicons");
+        assert!(!app.icons);
+        execute(&mut app, "set icons?");
+        assert_eq!(app.last_message(), Some("noicons"));
+        execute(&mut app, "set icons");
+        assert!(app.icons);
     }
 
     #[test]

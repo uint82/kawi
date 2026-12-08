@@ -140,6 +140,7 @@ impl App {
             .rows()
             .iter()
             .map(|row| kawi_tui::frame::PickerLine {
+                icon: self.icons.then(|| kawi_tui::icons::for_path(&row.path)),
                 primary: &row.display,
                 detail: row.secondary.as_deref(),
                 deprecated: row.deprecated,
@@ -149,7 +150,11 @@ impl App {
 
     pub(in crate::app) fn symbol_preview(&self) -> Option<kawi_tui::frame::PickerPreview<'_>> {
         let session = self.symbol_picker.as_ref()?;
-        crate::app::preview::preview_menu(session.preview_state(), self.editor.tabstop())
+        crate::app::preview::preview_menu(
+            session.preview_state(),
+            self.editor.tabstop(),
+            self.icons,
+        )
     }
 
     fn apply_symbol_jump(&mut self, jump: SymbolJump) {

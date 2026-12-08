@@ -97,6 +97,7 @@ impl App {
             rect: geometry.list,
             items: session.items(),
             kind_width: session.kind_width(),
+            icons: self.icons,
             selected: session.selected(),
         };
         let panel = geometry.docs.map(|rect| {

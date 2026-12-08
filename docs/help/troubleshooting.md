@@ -33,6 +33,10 @@ Check `~/.config/kawi/languages.toml`, then confirm the server command exists an
 
 Check the `formatter` table for the language in `~/.config/kawi/languages.toml`, then run `:health languages` to confirm the command is found in `PATH`. If the command is missing, Kawi falls back to the language server. See [Formatting](help:formatting) for configuration examples.
 
+## Icons render as boxes
+
+Kawi uses Nerd Fonts v3 glyphs for picker, explorer, directory, status line, and completion icons. Install a patched Nerd Font and select it in the terminal. To hide icons instead, run `:set noicons`.
+
 ## Configuration errors
 
 Configuration warnings are reported at startup. Use `:set <option>?` to inspect a value and `:help option <name>` for its definition.

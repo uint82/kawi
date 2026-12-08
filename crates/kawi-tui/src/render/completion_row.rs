@@ -5,6 +5,7 @@ use std::io::Write;
 use std::ops::Range;
 
 use crate::frame::CompletionLine;
+use crate::icons::Icon;
 use crate::paint;
 use crate::surface::Surface;
 use crate::text::{display_width, truncate_to_display_width};
@@ -22,6 +23,7 @@ pub(super) fn draw_row(
     line: &CompletionLine,
     width: usize,
     kind_width: usize,
+    icon: Option<Icon>,
     selected: bool,
 ) -> Result<()> {
     apply_row_colors(out, theme, selected);
@@ -31,7 +33,7 @@ pub(super) fn draw_row(
     out.set_foreground(label_color(theme, selected, false));
     write_spaces(out, column_width.saturating_sub(used))?;
     out.set_crossed_out(false);
-    write_kind(out, theme, line.kind, kind_width, selected)?;
+    write_kind(out, theme, line.kind, kind_width, icon, selected)?;
     paint::restore_base(out, theme);
     Ok(())
 }
@@ -119,15 +121,20 @@ fn write_kind(
     theme: &Theme,
     kind: Option<CompletionKind>,
     kind_width: usize,
+    icon: Option<Icon>,
     selected: bool,
 ) -> Result<()> {
     if kind_width == 0 {
         return Ok(());
     }
-    write_spaces(out, KIND_GAP)?;
     let Some(kind) = kind else {
-        return write_spaces(out, kind_width);
+        return write_spaces(out, KIND_GAP + kind_width);
     };
+    out.set_foreground(kind_color(theme, kind, selected));
+    match icon {
+        Some(icon) => write!(out, "{} ", icon.glyph).context("write completion icon")?,
+        None => write_spaces(out, KIND_GAP)?,
+    }
     let name = kind.name();
     write_spaces(out, kind_width.saturating_sub(display_width(name)))?;
     out.set_foreground(kind_color(theme, kind, selected));

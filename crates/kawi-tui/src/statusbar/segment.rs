@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use kawi_editor::Mode;
 
 use crate::frame::{DecorationStyle, DiagnosticSeverity};
+use crate::icons::Icon;
 pub const REQUIRED_PRIORITY: u8 = u8::MAX;
 pub const BADGE_PADDING: usize = 1;
 
@@ -191,6 +192,7 @@ impl SegmentStyle {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     pub id: SegmentId,
+    pub icon: Option<Icon>,
     pub text: String,
     pub style: SegmentStyle,
     pub priority: u8,
