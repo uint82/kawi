@@ -64,6 +64,17 @@ fn defaults_follow_theme_colors() {
 }
 
 #[test]
+fn diagnostic_text_uses_the_severity_foreground() {
+    let theme = Theme::default();
+    let colors = theme.statusline_colors(
+        SegmentStyle::DiagnosticText(DiagnosticSeverity::Warning),
+        true,
+    );
+    assert_eq!(colors.foreground, theme.diagnostic_warning);
+    assert_eq!(colors.background, theme.base.background);
+}
+
+#[test]
 fn plugin_segments_use_decoration_colors() {
     let theme = Theme::default();
     assert_eq!(

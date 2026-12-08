@@ -158,6 +158,7 @@ pub enum SegmentStyle {
     Modified,
     ReadOnly,
     Diagnostic(DiagnosticSeverity),
+    DiagnosticText(DiagnosticSeverity),
     Git,
     Lsp,
     Debug,

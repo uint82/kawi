@@ -166,6 +166,27 @@ fn workspace_diagnostics_are_a_separate_element() {
 }
 
 #[test]
+fn diagnostic_counts_use_foreground_styles() {
+    let counts = diagnostics(&[("E1", super::super::DiagnosticSeverity::Error)]);
+    let mut status = info("a.txt");
+    status.diagnostics = &counts;
+    let config = StatusBarConfig {
+        color_modes: true,
+        ..StatusBarConfig::default()
+    };
+    let segments = build_segments(&status, true, &config);
+    let diagnostic = segments
+        .iter()
+        .find(|segment| segment.id == SegmentId::Diagnostics)
+        .expect("diagnostics");
+    assert_eq!(
+        diagnostic.style,
+        super::super::SegmentStyle::DiagnosticText(super::super::DiagnosticSeverity::Error)
+    );
+    assert_eq!(diagnostic.padding, 0);
+}
+
+#[test]
 fn insert_mode_shows_the_insert_badge() {
     let mut status = info("src/main.rs");
     status.mode = "INSERT";
