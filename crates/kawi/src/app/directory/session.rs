@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 use super::super::save::SaveAfter;
 use super::diff::{Change, DirectoryLine};
-use super::entry::Entry;
+use super::entry::{Entry, EntryKind};
 use super::listing::Listing;
 use super::metadata::{MetadataColumns, MetadataWidths};
 use super::name::escape_name;
@@ -254,6 +255,11 @@ impl DirectoryBuffer {
     pub(in crate::app) fn symlink_target(&self, row: usize) -> Option<String> {
         let target = self.entry_at_row(row)?.symlink_target.as_ref()?;
         Some(escape_name(target.as_os_str()))
+    }
+
+    pub(in crate::app) fn entry_identity(&self, row: usize) -> Option<(EntryKind, &OsStr)> {
+        let entry = self.entry_at_row(row)?;
+        Some((entry.kind, entry.name.as_os_str()))
     }
 
     fn entry_at_row(&self, row: usize) -> Option<&Entry> {
