@@ -7,7 +7,7 @@ related = ["keybindings", "configuration"]
 
 Pickers provide fuzzy search, keyboard navigation, and previews where supported.
 
-Path-based pickers show a Nerd Font icon for each file. Icons are never part of the search text. Set `:set noicons` to hide them.
+Path-based pickers show a Nerd Font icon for each file. File headers in previews, replace results, and Git status entries use the same icons. Icons are never part of the search text. Set `:set noicons` to hide them.
 
 ## Open a picker
 

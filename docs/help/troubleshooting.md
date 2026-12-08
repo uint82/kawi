@@ -35,7 +35,7 @@ Check the `formatter` table for the language in `~/.config/kawi/languages.toml`,
 
 ## Icons render as boxes
 
-Kawi uses Nerd Fonts v3 glyphs for picker and explorer icons. Install a patched Nerd Font and select it in the terminal. To hide icons instead, run `:set noicons`.
+Kawi uses Nerd Fonts v3 glyphs for picker, explorer, directory, status line, and completion icons. Install a patched Nerd Font and select it in the terminal. To hide icons instead, run `:set noicons`.
 
 ## Configuration errors
 
