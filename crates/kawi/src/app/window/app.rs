@@ -5,7 +5,8 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use kawi_editor::{BracketMatch, Mode, Viewport, HIGHLIGHT_MATCH_STEP_BUDGET};
 use kawi_syntax::{SyntaxKey, SyntaxSpan};
 use kawi_tui::frame::{
-    DecorationSpan, DiagnosticSpan, Rect, SearchSpan, Selection, Sign, VirtualText,
+    DecorationSpan, DiagnosticSeverity, DiagnosticSpan, Rect, SearchSpan, Selection, Sign,
+    VirtualText,
 };
 use kawi_tui::statusbar::ModeKind;
 use ropey::Rope;
@@ -26,6 +27,8 @@ pub(crate) struct PaneData<'a> {
     pub rows: Vec<usize>,
     pub gutter: Vec<String>,
     pub signs: Option<Vec<Option<Sign>>>,
+    pub diagnostic_line_severities: Vec<Option<DiagnosticSeverity>>,
+    pub fold_column_width: usize,
     pub diagnostic_spans: Vec<DiagnosticSpan>,
     pub decorations: Vec<DecorationSpan>,
     pub virtual_texts: Vec<Vec<VirtualText>>,
@@ -582,6 +585,7 @@ impl App {
             Vec::new()
         };
         let path = self.problem_path();
+        let diagnostic_line_severities = self.line_diagnostic_severities(path.as_deref(), &rows);
         let left_width = self.directory_metadata_width(self.editor.buffer_number());
         let virtual_texts = self.pane_virtual_texts(
             self.editor.buffer_number(),
@@ -600,6 +604,8 @@ impl App {
             rect,
             active: true,
             signs: self.view_signs_for_rows(&rows),
+            diagnostic_line_severities,
+            fold_column_width: self.editor.fold_column_width(),
             diagnostic_spans: self.visible_diagnostic_spans(&lines, &rows),
             decorations,
             virtual_texts,
@@ -732,11 +738,13 @@ impl App {
             Vec::new()
         };
         let syntax_spans = self.inactive_syntax_spans(id, window.buffer, top, end);
+        let path = self.buffer_problem_path(window.buffer);
+        let diagnostic_line_severities = self.line_diagnostic_severities(path.as_deref(), &rows);
         let left_width = self.directory_metadata_width(window.buffer);
         let virtual_texts = self.pane_virtual_texts(
             window.buffer,
             crate::app::diagnostic_ui::VirtualTextRequest {
-                path: self.buffer_problem_path(window.buffer).as_deref(),
+                path: path.as_deref(),
                 rows: &rows,
                 cursor_row: row,
                 cursor_column: col,
@@ -749,6 +757,8 @@ impl App {
             rect,
             active: false,
             signs: None,
+            diagnostic_line_severities,
+            fold_column_width: self.editor.fold_column_width(),
             diagnostic_spans,
             decorations,
             virtual_texts,

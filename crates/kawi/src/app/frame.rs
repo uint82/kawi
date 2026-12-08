@@ -109,6 +109,8 @@ impl App {
                 rows: &pane.rows,
                 gutter: &pane.gutter,
                 signs: pane.signs.as_deref(),
+                diagnostic_line_severities: &pane.diagnostic_line_severities,
+                fold_column_width: pane.fold_column_width,
                 diagnostic_spans: &pane.diagnostic_spans,
                 diagnostic_underline,
                 decorations: &pane.decorations,
