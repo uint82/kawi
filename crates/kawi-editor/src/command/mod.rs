@@ -370,6 +370,7 @@ pub const SET_OPTION_NAMES: &[&str] = &[
     "explorer_enabled",
     "explorer_show_hidden",
     "explorer_width",
+    "fillchars",
     "foldcolumn",
     "foldmethod",
     "format_on_save",

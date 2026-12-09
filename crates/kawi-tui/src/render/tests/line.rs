@@ -1,6 +1,7 @@
 use super::*;
 
 use crate::frame::{DiagnosticSeverity, Sign};
+use crate::render::furniture::draw_filler_rows;
 use crate::render::line::draw_visible_lines;
 
 fn rendered_line(
@@ -28,6 +29,17 @@ fn rendered_line(
     let mut out = surface(16, 2, theme);
     draw_visible_lines(&mut out, &pane, theme).expect("draw lines");
     out
+}
+
+#[test]
+fn filler_rows_use_the_configured_end_of_buffer_char() {
+    let theme = Theme::default();
+    let status = status();
+    let mut pane = pane_frame(PaneParts::default(), &status);
+    pane.eob_fill = '.';
+    let mut out = surface(16, 2, &theme);
+    draw_filler_rows(&mut out, &pane, &theme).expect("draw filler");
+    assert_eq!(out.cell(0, 0).expect("filler cell").text(), ".");
 }
 
 #[test]

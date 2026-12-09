@@ -59,7 +59,7 @@ pub(super) fn draw_filler_rows(
         if pane.signs.is_some() {
             write!(out, " ").context("write empty git sign")?;
         }
-        write!(out, "~").context("write filler")?;
+        write!(out, "{}", pane.eob_fill).context("write filler")?;
         paint::restore_base(out, theme);
         erase_row_tail(out)?;
     }

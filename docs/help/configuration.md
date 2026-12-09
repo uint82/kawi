@@ -227,6 +227,8 @@ The sign column sits left of the line numbers and displays diagnostics and Git c
 
 `git_signs` controls Git signs and defaults to `false`. Its alias is `git_sign`. Diagnostic signs are shown whenever the sign column is visible.
 
+`fillchars` sets the character drawn past the end of the buffer, in Neovim's format: `eob:X` uses `X`, `eob:` leaves it blank, and other entries are ignored. It defaults to `eob:~`.
+
 To show Git changes while keeping the column compact:
 
 ```toml

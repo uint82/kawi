@@ -259,6 +259,7 @@ pub struct PaneFrame<'a> {
     pub cursor_screen_row: Option<usize>,
     pub row: usize,
     pub tabstop: usize,
+    pub eob_fill: char,
     pub status: &'a StatusInfo<'a>,
 }
 

@@ -150,6 +150,7 @@ pub(super) fn pane_frame<'a>(parts: PaneParts<'a>, status: &'a StatusInfo<'a>) -
         cursor_screen_row: None,
         row: 0,
         tabstop: 8,
+        eob_fill: '~',
         status,
     }
 }
