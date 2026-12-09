@@ -306,7 +306,7 @@ pub(crate) enum OptionError {
 
 pub(crate) const KEYGUIDE_DELAY_DEFAULT: usize = 250;
 
-pub(crate) const OPTIONS: [OptionSpec; 52] = [
+pub(crate) const OPTIONS: [OptionSpec; 53] = [
     OptionSpec {
         name: "keymap",
         aliases: &["kmp"],
@@ -412,6 +412,16 @@ pub(crate) const OPTIONS: [OptionSpec; 52] = [
         section: ConfigSection::Editor,
         config_key: "git_signs",
         default: OptionDefault::Bool(false),
+    },
+    OptionSpec {
+        name: "fillchars",
+        aliases: &[],
+        description: "Filler characters past the end of the buffer, as in fillchars=eob:X.",
+        kind: OptionKind::Text,
+        scope: OptionScope::Global,
+        section: ConfigSection::Editor,
+        config_key: "fillchars",
+        default: OptionDefault::Text("eob:~"),
     },
     OptionSpec {
         name: "ignorecase",

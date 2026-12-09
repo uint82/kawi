@@ -130,6 +130,7 @@ impl App {
                 cursor_screen_row: pane.cursor_screen_row,
                 row: pane.row,
                 tabstop: pane.tabstop,
+                eob_fill: pane.eob_fill,
                 status,
             })
             .collect();

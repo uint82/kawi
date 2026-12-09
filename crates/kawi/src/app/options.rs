@@ -139,6 +139,12 @@ impl App {
                 self.git_signs = value.as_bool().unwrap_or(false);
                 self.update_signcolumn_width();
             }
+            "fillchars" => {
+                self.eob_fill = value
+                    .as_text()
+                    .map(parse_eob_fill)
+                    .unwrap_or(DEFAULT_EOB_FILL);
+            }
             "ignorecase" => self
                 .editor
                 .set_ignorecase(value.as_bool().unwrap_or_default()),
@@ -400,6 +406,7 @@ impl App {
             "numberwidth" => OptionValue::Int(self.editor.numberwidth()),
             "signcolumn" => OptionValue::Text(self.signcolumn.name().to_string()),
             "git_signs" => OptionValue::Bool(self.git_signs),
+            "fillchars" => OptionValue::Text(format!("eob:{}", self.eob_fill)),
             "ignorecase" => OptionValue::Bool(self.editor.ignorecase()),
             "smartcase" => OptionValue::Bool(self.editor.smartcase()),
             "autoindent" => OptionValue::Bool(self.editor.autoindent()),
@@ -527,6 +534,24 @@ fn option_error(spec: &'static OptionSpec, error: &OptionError) -> Diagnostic {
     }
 }
 
+pub(super) const DEFAULT_EOB_FILL: char = '~';
+
+// Only the eob entry matters today; the rest of Neovim's fillchars list is
+// accepted and ignored so shared configs do not have to be rewritten.
+fn parse_eob_fill(text: &str) -> char {
+    for entry in text.split(',') {
+        let Some((name, value)) = entry.split_once(':') else {
+            continue;
+        };
+        if name == "eob" {
+            // An empty value means a blank filler, since putting a literal
+            // trailing space in :set is a losing battle.
+            return value.chars().next().unwrap_or(' ');
+        }
+    }
+    DEFAULT_EOB_FILL
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -541,6 +566,23 @@ mod tests {
     fn execute(app: &mut App, text: &str) {
         app.run_command(kawi_editor::parse(text).expect("parse"))
             .unwrap();
+    }
+
+    #[test]
+    fn eob_fill_parses_the_fillchars_entry() {
+        assert_eq!(parse_eob_fill("eob:x"), 'x');
+        assert_eq!(parse_eob_fill("fold:-,eob:@"), '@');
+        assert_eq!(parse_eob_fill("eob:"), ' ');
+        assert_eq!(parse_eob_fill("fold:-"), DEFAULT_EOB_FILL);
+    }
+
+    #[test]
+    fn fillchars_option_applies_and_queries() {
+        let mut app = app();
+        execute(&mut app, "set fillchars=eob:x");
+        assert_eq!(app.eob_fill, 'x');
+        execute(&mut app, "set fillchars?");
+        assert_eq!(app.last_message(), Some("fillchars=eob:x"));
     }
 
     #[test]
