@@ -261,8 +261,8 @@ Available elements:
 - `mode`, `file`, `modified`, `readonly`
 - `diagnostics`, `workspace_diagnostics`
 - `git`, `lsp`
-- `selection`, `macro`
-- `filetype`, `indent`, `encoding`, `eol`
+- `selection`, `search_count`, `macro`
+- `filetype`, `file_size`, `indent`, `encoding`, `eol`
 - `percent`, `position`, `plugins`
 
 The `file` element is flexible and truncates from the left when space is short, keeping the end of the path. `mode` and `position` are the last elements to survive. Inactive windows show only the file and modified state.

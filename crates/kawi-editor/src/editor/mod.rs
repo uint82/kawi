@@ -1013,15 +1013,21 @@ impl Editor {
     }
 
     pub fn search_status_text(&self) -> Option<String> {
-        let status = self.search_status.as_ref()?;
-        if status.revision != self.buffer.revision() {
-            return None;
-        }
+        let status = self.valid_search_status()?;
         Some(search_mode::status_line(
             self.search_forward,
             self.search.text(),
             status,
         ))
+    }
+
+    pub fn search_count_text(&self) -> Option<String> {
+        Some(search_mode::counts_text(self.valid_search_status()?))
+    }
+
+    fn valid_search_status(&self) -> Option<&SearchStatus> {
+        let status = self.search_status.as_ref()?;
+        (status.revision == self.buffer.revision()).then_some(status)
     }
 
     pub fn selection_range(&self) -> Option<((usize, usize), (usize, usize))> {

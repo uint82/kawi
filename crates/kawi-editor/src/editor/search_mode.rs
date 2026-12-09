@@ -278,7 +278,13 @@ impl Editor {
 
 pub(super) fn status_line(forward: bool, pattern: &str, status: &SearchStatus) -> String {
     let delimiter = if forward { '/' } else { '?' };
-    let counts = match status.kind {
+    let counts = counts_text(status);
+    let prefix = if status.wrapped { "W " } else { "" };
+    format!("{prefix}{delimiter}{pattern} {counts}")
+}
+
+pub(super) fn counts_text(status: &SearchStatus) -> String {
+    match status.kind {
         search_stat::MatchStatKind::TimedOut => "[?/??]".to_string(),
         search_stat::MatchStatKind::Capped if status.index > search_stat::MATCH_STAT_MAX => {
             format!("[>{0}/>{0}]", search_stat::MATCH_STAT_MAX)
@@ -287,9 +293,7 @@ pub(super) fn status_line(forward: bool, pattern: &str, status: &SearchStatus) -
             format!("[{}/>{}]", status.index, search_stat::MATCH_STAT_MAX)
         }
         search_stat::MatchStatKind::Complete => format!("[{}/{}]", status.index, status.total),
-    };
-    let prefix = if status.wrapped { "W " } else { "" };
-    format!("{prefix}{delimiter}{pattern} {counts}")
+    }
 }
 
 #[cfg(test)]
@@ -662,6 +666,12 @@ mod tests {
     fn status_line_reports_complete_count() {
         let status = status_of(2, 16, search_stat::MatchStatKind::Complete);
         assert_eq!(status_line(true, "foo", &status), "/foo [2/16]");
+    }
+
+    #[test]
+    fn count_text_drops_the_pattern() {
+        let status = status_of(2, 16, search_stat::MatchStatKind::Complete);
+        assert_eq!(counts_text(&status), "[2/16]");
     }
 
     #[test]

@@ -44,6 +44,8 @@ fn default_layout_contains_the_documented_elements() {
     status.indent = Some("4 spaces");
     status.selection = Some("1 char");
     status.percent = Some("42%");
+    status.file_size = Some(2048);
+    status.search_count = Some("[2/16]");
     let texts = line_texts(&status, 120, &StatusBarConfig::default());
     assert_eq!(
         texts,
@@ -57,11 +59,42 @@ fn default_layout_contains_the_documented_elements() {
             "\u{2502}",
             "main +1 -2",
             "lsp: rust-analyzer",
-            "utf-8 \u{2502} rust",
+            "2.0k",
+            "[2/16]",
             "1 char",
+            "utf-8 \u{2502} rust",
             " 42% \u{2502}   1:1  ",
         ]
     );
+}
+
+#[test]
+fn file_sizes_switch_units_above_1024() {
+    for (bytes, expected) in [
+        (512, "512b"),
+        (1024, "1024b"),
+        (1025, "1.0k"),
+        (1024 * 1024, "1024.0k"),
+    ] {
+        let mut status = info("a.txt");
+        status.file_size = Some(bytes);
+        let segments = build_segments(&status, true, &StatusBarConfig::default());
+        let size = segments
+            .iter()
+            .find(|segment| segment.id == SegmentId::FileSize)
+            .expect("file size");
+        assert_eq!(size.text, expected);
+    }
+}
+
+#[test]
+fn empty_files_have_no_size_segment() {
+    let mut status = info("a.txt");
+    status.file_size = Some(0);
+    let segments = build_segments(&status, true, &StatusBarConfig::default());
+    assert!(!segments
+        .iter()
+        .any(|segment| segment.id == SegmentId::FileSize));
 }
 
 #[test]

@@ -63,6 +63,8 @@ pub(crate) struct PaneData<'a> {
     pub workspace_diagnostics: Option<StatusDiagnostic>,
     pub external: Option<&'static str>,
     pub filetype: Option<&'static str>,
+    pub file_size: Option<usize>,
+    pub search_count: Option<String>,
     pub indent: Option<String>,
     pub encoding: Option<&'static str>,
     pub eol: Option<&'static str>,
@@ -655,6 +657,8 @@ impl App {
             workspace_diagnostics: self.status_workspace_diagnostics(),
             external: self.disk_status(self.editor.buffer_number()),
             filetype: self.status_filetype(),
+            file_size: self.editor.buffer_file_bytes(self.editor.buffer_number()),
+            search_count: self.editor.search_count_text(),
             indent: Some(self.status_indent()),
             encoding: Some(BUFFER_ENCODING),
             eol: None,
@@ -819,6 +823,8 @@ impl App {
                     .and_then(kawi_syntax::LanguageId::from_path)
                     .map(|language| language.name())
             },
+            file_size: self.editor.buffer_file_bytes(window.buffer),
+            search_count: None,
             indent: None,
             encoding: Some(BUFFER_ENCODING),
             eol: None,

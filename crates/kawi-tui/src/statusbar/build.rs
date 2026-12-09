@@ -16,6 +16,7 @@ const READONLY_PRIORITY: u8 = 175;
 const DIAGNOSTICS_PRIORITY: u8 = 170;
 const WORKSPACE_DIAGNOSTICS_PRIORITY: u8 = 165;
 const GIT_PRIORITY: u8 = 160;
+const SEARCH_COUNT_PRIORITY: u8 = 158;
 const LSP_PRIORITY: u8 = 150;
 const DEBUG_PRIORITY: u8 = 148;
 const PLUGIN_PRIORITY: u8 = 155;
@@ -24,6 +25,7 @@ const PERCENT_PRIORITY: u8 = 140;
 const FILETYPE_PRIORITY: u8 = 130;
 const INDENT_PRIORITY: u8 = 120;
 const ENCODING_PRIORITY: u8 = 110;
+const FILE_SIZE_PRIORITY: u8 = 105;
 const EOL_PRIORITY: u8 = 100;
 const FILE_MIN_WIDTH: usize = 12;
 
@@ -211,10 +213,12 @@ fn segment_text(
         SegmentId::Lsp => info.lsp.map(str::to_string),
         SegmentId::Debug => info.debug.map(str::to_string),
         SegmentId::Selection => info.selection.map(str::to_string),
+        SegmentId::SearchCount => info.search_count.map(str::to_string),
         SegmentId::Macro => info
             .macro_recording
             .map(|register| format!("recording @{register}")),
         SegmentId::FileType => filetype_text(info),
+        SegmentId::FileSize => info.file_size.and_then(filesize_text),
         SegmentId::Indent => info.indent.map(str::to_string),
         SegmentId::Encoding => info.encoding.map(str::to_string),
         SegmentId::Eol => info.eol.map(str::to_string),
@@ -293,12 +297,32 @@ fn filetype_text(info: &StatusInfo<'_>) -> Option<String> {
     }
 }
 
+fn filesize_text(bytes: usize) -> Option<String> {
+    if bytes == 0 {
+        return None;
+    }
+    const SUFFIXES: [&str; 4] = ["b", "k", "m", "g"];
+    let mut size = bytes as f64;
+    let mut index = 0;
+    while size > 1024.0 && index + 1 < SUFFIXES.len() {
+        size /= 1024.0;
+        index += 1;
+    }
+    let suffix = SUFFIXES[index];
+    Some(if index == 0 {
+        format!("{size:.0}{suffix}")
+    } else {
+        format!("{size:.1}{suffix}")
+    })
+}
+
 fn segment_spec(id: SegmentId, info: &StatusInfo<'_>, config: &StatusBarConfig) -> SegmentSpec {
     let style = segment_style(id, info, config);
     let (priority, flex, min_width) = match id {
         SegmentId::Mode | SegmentId::Position => (REQUIRED_PRIORITY, false, 0),
         SegmentId::File => (FILE_PRIORITY, true, FILE_MIN_WIDTH),
         SegmentId::Selection => (SELECTION_PRIORITY, false, 0),
+        SegmentId::SearchCount => (SEARCH_COUNT_PRIORITY, false, 0),
         SegmentId::Macro => (MACRO_PRIORITY, false, 0),
         SegmentId::Modified => (MODIFIED_PRIORITY, false, 0),
         SegmentId::ReadOnly => (READONLY_PRIORITY, false, 0),
@@ -309,6 +333,7 @@ fn segment_spec(id: SegmentId, info: &StatusInfo<'_>, config: &StatusBarConfig) 
         SegmentId::Debug => (DEBUG_PRIORITY, false, 0),
         SegmentId::Percent => (PERCENT_PRIORITY, false, 0),
         SegmentId::FileType => (FILETYPE_PRIORITY, false, 0),
+        SegmentId::FileSize => (FILE_SIZE_PRIORITY, false, 0),
         SegmentId::Indent => (INDENT_PRIORITY, false, 0),
         SegmentId::Encoding => (ENCODING_PRIORITY, false, 0),
         SegmentId::Eol => (EOL_PRIORITY, false, 0),
@@ -346,6 +371,10 @@ fn segment_style(id: SegmentId, info: &StatusInfo<'_>, config: &StatusBarConfig)
         SegmentId::Eol => SegmentStyle::Eol,
         SegmentId::Percent => SegmentStyle::Percent,
         SegmentId::Position => SegmentStyle::Position(info.mode_kind),
-        SegmentId::File | SegmentId::Plugins | SegmentId::Separators => SegmentStyle::Default,
+        SegmentId::File
+        | SegmentId::FileSize
+        | SegmentId::SearchCount
+        | SegmentId::Plugins
+        | SegmentId::Separators => SegmentStyle::Default,
     }
 }

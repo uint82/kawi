@@ -825,6 +825,10 @@ impl Editor {
         self.buffer_line_count_at(number)
     }
 
+    pub fn buffer_file_bytes(&self, number: usize) -> Option<usize> {
+        self.buffer_at(number).map(Buffer::file_bytes)
+    }
+
     pub fn buffer_is_dirty(&self, number: usize) -> Option<bool> {
         self.buffer_is_dirty_at(number)
     }
