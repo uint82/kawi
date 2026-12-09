@@ -310,7 +310,7 @@ fn padding_is_removed_before_badge_text_is_shortened() {
         .find(|span| span.id == Some(SegmentId::Mode))
         .expect("mode");
     assert_eq!(mode.padding, 0);
-    assert_eq!(mode.text, "-");
+    assert_eq!(mode.text, "N");
 }
 
 #[test]

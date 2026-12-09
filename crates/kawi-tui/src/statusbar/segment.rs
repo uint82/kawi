@@ -240,11 +240,11 @@ impl Default for StatusBarConfig {
 
 fn default_mode_labels() -> BTreeMap<ModeKind, String> {
     BTreeMap::from([
-        (ModeKind::Normal, "-- NORMAL --".to_string()),
-        (ModeKind::Insert, "-- INSERT --".to_string()),
-        (ModeKind::Replace, "-- REPLACE --".to_string()),
-        (ModeKind::Visual, "-- VISUAL --".to_string()),
-        (ModeKind::Command, "-- COMMAND --".to_string()),
-        (ModeKind::Search, "-- SEARCH --".to_string()),
+        (ModeKind::Normal, "NORMAL".to_string()),
+        (ModeKind::Insert, "INSERT".to_string()),
+        (ModeKind::Replace, "REPLACE".to_string()),
+        (ModeKind::Visual, "VISUAL".to_string()),
+        (ModeKind::Command, "COMMAND".to_string()),
+        (ModeKind::Search, "SEARCH".to_string()),
     ])
 }

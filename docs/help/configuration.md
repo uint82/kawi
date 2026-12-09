@@ -248,12 +248,12 @@ separator = " "
 color_modes = false
 
 [ui.statusline.mode]
-normal = "-- NORMAL --"
-insert = "-- INSERT --"
-replace = "-- REPLACE --"
-visual = "-- VISUAL --"
-command = "-- COMMAND --"
-search = "-- SEARCH --"
+normal = "NORMAL"
+insert = "INSERT"
+replace = "REPLACE"
+visual = "VISUAL"
+command = "COMMAND"
+search = "SEARCH"
 ```
 
 Available elements:
