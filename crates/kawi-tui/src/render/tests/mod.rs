@@ -83,6 +83,7 @@ pub(super) fn status() -> StatusInfo<'static> {
         dirty: false,
         readonly: false,
         row: 0,
+        line_count: 0,
         col: 0,
         virtcol: 0,
         line_empty: false,

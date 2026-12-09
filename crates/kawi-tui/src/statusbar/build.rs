@@ -266,15 +266,22 @@ fn position_text(info: &StatusInfo<'_>) -> String {
         info.col.saturating_add(1)
     };
     let virtcol = info.virtcol.saturating_add(1);
+    let width = digit_count(info.line_count);
     let position = if col == virtcol {
-        format!("{line}:{col}")
+        format!("{line:>width$}:{col:>width$}")
     } else {
-        format!("{line}:{col}-{virtcol}")
+        format!("{line:>width$}:{col:>width$}-{virtcol:>width$}")
     };
     match info.percent {
         Some(percent) => format!("{percent} {SEPARATOR} {position}"),
         None => position,
     }
+}
+
+fn digit_count(value: usize) -> usize {
+    value
+        .checked_ilog10()
+        .map_or(1, |digits| digits as usize + 1)
 }
 
 fn filetype_text(info: &StatusInfo<'_>) -> Option<String> {

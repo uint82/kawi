@@ -48,6 +48,7 @@ pub(crate) struct PaneData<'a> {
     pub cursor_col: usize,
     pub cursor_screen_row: Option<usize>,
     pub row: usize,
+    pub line_count: usize,
     pub tabstop: usize,
     pub filename: String,
     pub dirty: bool,
@@ -640,6 +641,7 @@ impl App {
             cursor_screen_row: self.editor.cursor_screen_row(),
             rows,
             row: self.editor.row(),
+            line_count: self.editor.line_count(),
             tabstop: self.editor.tabstop(),
             filename: paths::shorten_home(self.editor.filename()),
             dirty: self.editor.is_dirty(),
@@ -783,6 +785,7 @@ impl App {
             cursor_screen_row: None,
             rows,
             row,
+            line_count: buffer_lines,
             tabstop: self
                 .editor
                 .buffer_tabstop(window.buffer)

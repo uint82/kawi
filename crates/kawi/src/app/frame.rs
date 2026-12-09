@@ -64,6 +64,7 @@ impl App {
                 dirty: pane.dirty,
                 readonly: pane.readonly,
                 row: pane.row,
+                line_count: pane.line_count,
                 col: pane.col,
                 virtcol: pane.virtcol,
                 line_empty: pane.line_empty,

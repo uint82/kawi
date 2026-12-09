@@ -172,6 +172,22 @@ fn workspace_diagnostics_are_a_separate_element() {
 }
 
 #[test]
+fn position_pads_numbers_to_the_line_count_width() {
+    let mut status = info("a.txt");
+    status.line_count = 1000;
+    status.row = 9;
+    status.col = 9;
+    status.virtcol = 9;
+    let config = StatusBarConfig {
+        left: Vec::new(),
+        right: vec![SegmentId::Position],
+        ..StatusBarConfig::default()
+    };
+    let texts = line_texts(&status, 80, &config);
+    assert_eq!(texts, vec!["  10:  10"]);
+}
+
+#[test]
 fn a_single_diagnostic_count_is_wrapped_by_pipes() {
     let counts = diagnostics(&[("E1", super::super::DiagnosticSeverity::Error)]);
     let mut status = info("a.txt");
