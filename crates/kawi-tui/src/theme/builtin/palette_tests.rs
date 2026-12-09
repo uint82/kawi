@@ -5,7 +5,7 @@ use super::*;
 fn gruvbox_dark_selection_and_status() {
     let theme = Theme::named("gruvbox-dark").expect("theme");
     assert_eq!(theme.selection.background, rgb(102, 92, 84));
-    assert_eq!(theme.status.background, rgb(80, 73, 69));
+    assert_eq!(theme.status.background, rgb(57, 57, 57));
 }
 
 #[test]
@@ -15,6 +15,58 @@ fn gruvbox_dark_matches_user_neovim() {
     assert_eq!(theme.base.foreground, rgb(235, 219, 178));
     assert_eq!(theme.search_match.background, rgb(250, 189, 47));
     assert_eq!(theme.search_current.background, rgb(254, 128, 25));
+}
+
+#[test]
+fn gruvbox_dark_statusline_modes_match_user_neovim() {
+    let theme = Theme::named("gruvbox-dark").expect("theme");
+    let dark = rgb(29, 29, 29);
+    let cream = rgb(255, 244, 210);
+    let blue = rgb(131, 165, 152);
+    let pink = rgb(211, 134, 155);
+    let green = rgb(142, 192, 124);
+    for (colors, foreground, background) in [
+        (&theme.statusline.mode_normal, cream, rgb(40, 40, 40)),
+        (&theme.statusline.mode_insert, dark, blue),
+        (&theme.statusline.mode_replace, dark, blue),
+        (&theme.statusline.mode_visual, dark, pink),
+        (&theme.statusline.mode_command, dark, green),
+        (&theme.statusline.mode_search, dark, green),
+    ] {
+        let colors = colors.as_ref().expect("status line mode color");
+        assert_eq!(
+            (colors.foreground, colors.background),
+            (foreground, background)
+        );
+    }
+}
+
+#[test]
+fn gruvbox_dark_statusline_selection_matches_user_neovim() {
+    let theme = Theme::named("gruvbox-dark").expect("theme");
+    let colors = theme
+        .statusline
+        .selection
+        .as_ref()
+        .expect("selection color");
+    assert_eq!(colors.foreground, rgb(235, 219, 178));
+    assert_eq!(colors.background, rgb(57, 57, 57));
+}
+
+#[test]
+fn gruvbox_dark_statusline_segments_share_the_surface() {
+    let theme = Theme::named("gruvbox-dark").expect("theme");
+    let surface = rgb(57, 57, 57);
+    for colors in [
+        &theme.statusline.modified,
+        &theme.statusline.readonly,
+        &theme.statusline.git,
+        &theme.statusline.lsp,
+        &theme.statusline.macro_recording,
+        &theme.statusline.selection,
+    ] {
+        assert_eq!(colors.as_ref().expect("segment color").background, surface);
+    }
 }
 
 #[test]

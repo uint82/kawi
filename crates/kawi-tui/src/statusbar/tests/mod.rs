@@ -25,6 +25,7 @@ fn info<'a>(filename: &'a str) -> StatusInfo<'a> {
         external: None,
         git: None,
         filetype: None,
+        file_size: None,
         indent: None,
         encoding: None,
         eol: None,

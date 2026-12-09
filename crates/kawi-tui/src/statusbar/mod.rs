@@ -70,12 +70,13 @@ pub struct StatusInfo<'a> {
     pub external: Option<&'a str>,
     pub git: Option<GitStatusInfo<'a>>,
     pub filetype: Option<&'a str>,
+    pub file_size: Option<usize>,
     pub indent: Option<&'a str>,
     pub encoding: Option<&'a str>,
     pub eol: Option<&'a str>,
     pub selection: Option<&'a str>,
     pub macro_recording: Option<char>,
-    pub percent: Option<usize>,
+    pub percent: Option<&'a str>,
     pub plugins: &'a [PluginSegment],
 }
 

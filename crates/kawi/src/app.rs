@@ -917,6 +917,7 @@ impl App {
             external: self.disk_status(self.editor.buffer_number()),
             git: self.git_status.display(),
             filetype: None,
+            file_size: None,
             indent: None,
             encoding: None,
             eol: None,

@@ -28,7 +28,7 @@ background = "#3C4639"
 
 [status]
 foreground = "#ebdbb2"
-background = "#504945"
+background = "#393939"
 
 [gutter]
 line_number = "#928374"
@@ -47,6 +47,54 @@ error = "#fb4934"
 warning = "#fabd2f"
 information = "#83a598"
 hint = "#8ec07c"
+
+[statusline.mode.normal]
+foreground = "#fff4d2"
+background = "#282828"
+
+[statusline.mode.insert]
+foreground = "#1d1d1d"
+background = "#83a598"
+
+[statusline.mode.replace]
+foreground = "#1d1d1d"
+background = "#83a598"
+
+[statusline.mode.visual]
+foreground = "#1d1d1d"
+background = "#d3869b"
+
+[statusline.mode.command]
+foreground = "#1d1d1d"
+background = "#8ec07c"
+
+[statusline.mode.search]
+foreground = "#1d1d1d"
+background = "#8ec07c"
+
+[statusline.modified]
+foreground = "#ebdbb2"
+background = "#393939"
+
+[statusline.readonly]
+foreground = "#ebdbb2"
+background = "#393939"
+
+[statusline.git]
+foreground = "#ebdbb2"
+background = "#393939"
+
+[statusline.lsp]
+foreground = "#ebdbb2"
+background = "#393939"
+
+[statusline.macro_recording]
+foreground = "#ebdbb2"
+background = "#393939"
+
+[statusline.selection]
+foreground = "#EBDBB2"
+background = "#393939"
 
 [palette]
 bg = "#282828"

@@ -19,8 +19,10 @@ const DEFAULT_LEFT: &[SegmentId] = &[
 
 const DEFAULT_RIGHT: &[SegmentId] = &[
     SegmentId::Plugins,
+    SegmentId::Lsp,
+    SegmentId::FileSize,
+    SegmentId::Selection,
     SegmentId::FileType,
-    SegmentId::Encoding,
     SegmentId::Position,
 ];
 
@@ -86,16 +88,20 @@ pub enum SegmentId {
     Selection,
     Macro,
     FileType,
+    FileSize,
     Indent,
     Encoding,
     Eol,
     Percent,
     Position,
     Plugins,
+    /// Pipe between status groups. Deliberately absent from [`SegmentId::ALL`]:
+    /// it is emitted by groups like diagnostics, not configured by users.
+    Separators,
 }
 
 impl SegmentId {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Mode,
         Self::File,
         Self::Modified,
@@ -108,6 +114,7 @@ impl SegmentId {
         Self::Selection,
         Self::Macro,
         Self::FileType,
+        Self::FileSize,
         Self::Indent,
         Self::Encoding,
         Self::Eol,
@@ -130,12 +137,14 @@ impl SegmentId {
             Self::Selection => "selection",
             Self::Macro => "macro",
             Self::FileType => "filetype",
+            Self::FileSize => "file_size",
             Self::Indent => "indent",
             Self::Encoding => "encoding",
             Self::Eol => "eol",
             Self::Percent => "percent",
             Self::Position => "position",
             Self::Plugins => "plugins",
+            Self::Separators => "separators",
         }
     }
 
@@ -169,7 +178,7 @@ pub enum SegmentStyle {
     Encoding,
     Eol,
     Percent,
-    Position,
+    Position(ModeKind),
     Plugin(DecorationStyle),
 }
 
@@ -235,11 +244,11 @@ impl Default for StatusBarConfig {
 
 fn default_mode_labels() -> BTreeMap<ModeKind, String> {
     BTreeMap::from([
-        (ModeKind::Normal, "-- NORMAL --".to_string()),
-        (ModeKind::Insert, "-- INSERT --".to_string()),
-        (ModeKind::Replace, "-- REPLACE --".to_string()),
-        (ModeKind::Visual, "-- VISUAL --".to_string()),
-        (ModeKind::Command, "-- COMMAND --".to_string()),
-        (ModeKind::Search, "-- SEARCH --".to_string()),
+        (ModeKind::Normal, "NORMAL".to_string()),
+        (ModeKind::Insert, "INSERT".to_string()),
+        (ModeKind::Replace, "REPLACE".to_string()),
+        (ModeKind::Visual, "VISUAL".to_string()),
+        (ModeKind::Command, "COMMAND".to_string()),
+        (ModeKind::Search, "SEARCH".to_string()),
     ])
 }

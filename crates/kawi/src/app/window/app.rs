@@ -20,6 +20,10 @@ use crate::keymap::Keymap;
 use super::super::status::StatusDiagnostic;
 use super::super::{frame_search_spans, App};
 
+// Kawi reads UTF-8 only, so the status line can state it without asking
+// the buffer.
+const BUFFER_ENCODING: &str = "utf-8";
+
 pub(crate) struct PaneData<'a> {
     pub rect: Rect,
     pub active: bool,
@@ -59,12 +63,13 @@ pub(crate) struct PaneData<'a> {
     pub workspace_diagnostics: Option<StatusDiagnostic>,
     pub external: Option<&'static str>,
     pub filetype: Option<&'static str>,
+    pub file_size: Option<usize>,
     pub indent: Option<String>,
     pub encoding: Option<&'static str>,
     pub eol: Option<&'static str>,
     pub selection_status: Option<String>,
     pub macro_recording: Option<char>,
-    pub percent: Option<usize>,
+    pub percent: Option<String>,
 }
 
 impl App {
@@ -651,12 +656,13 @@ impl App {
             workspace_diagnostics: self.status_workspace_diagnostics(),
             external: self.disk_status(self.editor.buffer_number()),
             filetype: self.status_filetype(),
+            file_size: self.editor.buffer_file_bytes(self.editor.buffer_number()),
             indent: Some(self.status_indent()),
-            encoding: None,
+            encoding: Some(BUFFER_ENCODING),
             eol: None,
             selection_status: self.status_selection(),
             macro_recording: self.macros.recording_register(),
-            percent: self.status_percent(),
+            percent: self.status_percent_label(),
         }
     }
 
@@ -815,8 +821,9 @@ impl App {
                     .and_then(kawi_syntax::LanguageId::from_path)
                     .map(|language| language.name())
             },
+            file_size: self.editor.buffer_file_bytes(window.buffer),
             indent: None,
-            encoding: None,
+            encoding: Some(BUFFER_ENCODING),
             eol: None,
             selection_status: None,
             macro_recording: None,

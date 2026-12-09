@@ -75,6 +75,24 @@ fn diagnostic_text_keeps_the_status_background() {
 }
 
 #[test]
+fn position_follows_the_mode_colors() {
+    let theme = Theme::default();
+    for kind in [
+        ModeKind::Normal,
+        ModeKind::Insert,
+        ModeKind::Replace,
+        ModeKind::Visual,
+        ModeKind::Command,
+        ModeKind::Search,
+    ] {
+        assert_eq!(
+            theme.statusline_colors(SegmentStyle::Position(kind), true),
+            theme.statusline_colors(SegmentStyle::Mode(kind), true)
+        );
+    }
+}
+
+#[test]
 fn plugin_segments_use_decoration_colors() {
     let theme = Theme::default();
     assert_eq!(

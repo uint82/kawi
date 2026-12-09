@@ -14,6 +14,15 @@ fn line_texts(status: &StatusInfo<'_>, width: usize, config: &StatusBarConfig) -
         .collect()
 }
 
+fn position_texts(status: &StatusInfo<'_>) -> Vec<String> {
+    let config = StatusBarConfig {
+        left: Vec::new(),
+        right: vec![SegmentId::Position],
+        ..StatusBarConfig::default()
+    };
+    line_texts(status, 80, &config)
+}
+
 #[test]
 fn default_layout_contains_the_documented_elements() {
     let counts = diagnostics(&[
@@ -31,21 +40,105 @@ fn default_layout_contains_the_documented_elements() {
     });
     status.lsp = Some("lsp: rust-analyzer");
     status.filetype = Some("rust");
+    status.encoding = Some("utf-8");
     status.indent = Some("4 spaces");
-    status.percent = Some(42);
+    status.selection = Some("1 char");
+    status.percent = Some("42%");
+    status.file_size = Some(2048);
     let texts = line_texts(&status, 120, &StatusBarConfig::default());
     assert_eq!(
         texts,
         vec![
-            "-- NORMAL --",
+            "NORMAL",
             "src/main.rs",
             "[+]",
+            "\u{2502}",
             "E1",
             "W2",
+            "\u{2502}",
             "main +1 -2",
-            "rust",
-            "1:1",
+            "lsp: rust-analyzer",
+            "2.0k",
+            "1 char",
+            "utf-8 \u{2502} rust",
+            " 42% \u{2502}   1:1  ",
         ]
+    );
+}
+
+#[test]
+fn file_sizes_switch_units_above_1024() {
+    for (bytes, expected) in [
+        (512, "512b"),
+        (1024, "1024b"),
+        (1025, "1.0k"),
+        (1024 * 1024, "1024.0k"),
+    ] {
+        let mut status = info("a.txt");
+        status.file_size = Some(bytes);
+        let segments = build_segments(&status, true, &StatusBarConfig::default());
+        let size = segments
+            .iter()
+            .find(|segment| segment.id == SegmentId::FileSize)
+            .expect("file size");
+        assert_eq!(size.text, expected);
+    }
+}
+
+#[test]
+fn empty_files_have_no_size_segment() {
+    let mut status = info("a.txt");
+    status.file_size = Some(0);
+    let segments = build_segments(&status, true, &StatusBarConfig::default());
+    assert!(!segments
+        .iter()
+        .any(|segment| segment.id == SegmentId::FileSize));
+}
+
+#[test]
+fn position_pads_short_numbers_and_keeps_a_trailing_margin() {
+    assert_eq!(position_texts(&info("a.txt")), vec!["   1:1  "]);
+}
+
+#[test]
+fn long_positions_keep_their_full_text() {
+    let mut status = info("a.txt");
+    status.row = 110;
+    status.col = 110;
+    status.virtcol = 110;
+    assert_eq!(position_texts(&status), vec![" 111:111 "]);
+}
+
+#[test]
+fn position_style_carries_the_mode() {
+    let mut status = info("a.txt");
+    status.mode_kind = ModeKind::Insert;
+    let config = StatusBarConfig {
+        color_modes: true,
+        ..StatusBarConfig::default()
+    };
+    let segments = build_segments(&status, true, &config);
+    let position = segments
+        .iter()
+        .find(|segment| segment.id == SegmentId::Position)
+        .expect("position");
+    assert_eq!(
+        position.style,
+        super::super::SegmentStyle::Position(ModeKind::Insert)
+    );
+}
+
+#[test]
+fn two_digit_columns_do_not_widen_the_position() {
+    let mut status = info("a.txt");
+    status.row = 110;
+    let one_digit = position_texts(&status);
+    status.col = 9;
+    status.virtcol = 9;
+    let two_digits = position_texts(&status);
+    assert_eq!(
+        crate::text::display_width(&one_digit[0]),
+        crate::text::display_width(&two_digits[0])
     );
 }
 
@@ -75,7 +168,7 @@ fn visual_and_recording_states_add_transient_elements() {
         ..StatusBarConfig::default()
     };
     let texts = line_texts(&status, 120, &config);
-    assert!(texts.contains(&"-- VISUAL --".to_string()));
+    assert!(texts.contains(&"VISUAL".to_string()));
     assert!(texts.contains(&"3 lines".to_string()));
     assert!(texts.contains(&"recording @q".to_string()));
 }
@@ -137,7 +230,7 @@ fn disabling_colors_keeps_labels_without_badges() {
         .iter()
         .find(|segment| segment.id == SegmentId::Mode)
         .expect("mode");
-    assert_eq!(mode.text, "-- NORMAL --");
+    assert_eq!(mode.text, "NORMAL");
     assert_eq!(mode.padding, 0);
 }
 
@@ -149,7 +242,7 @@ fn element_lists_control_order_and_visibility() {
         ..StatusBarConfig::default()
     };
     let texts = line_texts(&info("a.txt"), 80, &config);
-    assert_eq!(texts, vec!["a.txt", "-- NORMAL --", "1:1"]);
+    assert_eq!(texts, vec!["a.txt", "NORMAL", "   1:1  "]);
 }
 
 #[test]
@@ -163,6 +256,20 @@ fn workspace_diagnostics_are_a_separate_element() {
     config.left.push(SegmentId::WorkspaceDiagnostics);
     let texts = line_texts(&status, 120, &config);
     assert!(texts.contains(&"workspace E2".to_string()));
+}
+
+#[test]
+fn a_single_diagnostic_count_is_wrapped_by_pipes() {
+    let counts = diagnostics(&[("E1", super::super::DiagnosticSeverity::Error)]);
+    let mut status = info("a.txt");
+    status.diagnostics = &counts;
+    let config = StatusBarConfig {
+        left: Vec::new(),
+        right: vec![SegmentId::Diagnostics],
+        ..StatusBarConfig::default()
+    };
+    let texts = line_texts(&status, 80, &config);
+    assert_eq!(texts, vec!["\u{2502}", "E1", "\u{2502}"]);
 }
 
 #[test]
@@ -187,12 +294,25 @@ fn diagnostic_counts_use_foreground_styles() {
 }
 
 #[test]
+fn encoding_shows_alone_when_there_is_no_filetype() {
+    let mut status = info("a.txt");
+    status.encoding = Some("utf-8");
+    let config = StatusBarConfig {
+        left: Vec::new(),
+        right: vec![SegmentId::FileType],
+        ..StatusBarConfig::default()
+    };
+    let texts = line_texts(&status, 80, &config);
+    assert_eq!(texts, vec!["utf-8"]);
+}
+
+#[test]
 fn insert_mode_shows_the_insert_badge() {
     let mut status = info("src/main.rs");
     status.mode = "INSERT";
     status.mode_kind = ModeKind::Insert;
     let texts = line_texts(&status, 80, &StatusBarConfig::default());
-    assert_eq!(texts.first().map(String::as_str), Some("-- INSERT --"));
+    assert_eq!(texts.first().map(String::as_str), Some("INSERT"));
 }
 
 #[test]
@@ -242,7 +362,7 @@ fn plugin_segments_follow_the_configured_element_order() {
         ..StatusBarConfig::default()
     };
     let texts = line_texts(&status, 80, &config);
-    assert_eq!(texts, vec!["a.txt", "index", "-- NORMAL --", "1:1"]);
+    assert_eq!(texts, vec!["a.txt", "index", "NORMAL", "   1:1  "]);
 }
 
 #[test]

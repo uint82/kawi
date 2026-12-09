@@ -166,10 +166,12 @@ impl Theme {
         let base = self.status.clone();
         match style {
             SegmentStyle::Default => base,
-            SegmentStyle::Mode(kind) => self
+            SegmentStyle::Mode(kind) => mode_colors(self, kind),
+            SegmentStyle::Position(kind) => self
                 .statusline
-                .mode(kind)
-                .unwrap_or_else(|| default_mode_colors(self, kind)),
+                .position
+                .clone()
+                .unwrap_or_else(|| mode_colors(self, kind)),
             SegmentStyle::Modified => self
                 .statusline
                 .modified
@@ -214,10 +216,16 @@ impl Theme {
             SegmentStyle::Encoding => self.statusline.encoding.clone().unwrap_or(base),
             SegmentStyle::Eol => self.statusline.eol.clone().unwrap_or(base),
             SegmentStyle::Percent => self.statusline.percent.clone().unwrap_or(base),
-            SegmentStyle::Position => self.statusline.position.clone().unwrap_or(base),
             SegmentStyle::Plugin(style) => self.decoration_colors(style),
         }
     }
+}
+
+fn mode_colors(theme: &Theme, kind: ModeKind) -> MatchColors {
+    theme
+        .statusline
+        .mode(kind)
+        .unwrap_or_else(|| default_mode_colors(theme, kind))
 }
 
 fn badge(theme: &Theme, background: Color) -> MatchColors {
