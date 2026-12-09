@@ -18,6 +18,30 @@ fn gruvbox_dark_matches_user_neovim() {
 }
 
 #[test]
+fn gruvbox_dark_statusline_modes_match_user_neovim() {
+    let theme = Theme::named("gruvbox-dark").expect("theme");
+    let dark = rgb(29, 29, 29);
+    let cream = rgb(255, 244, 210);
+    let blue = rgb(131, 165, 152);
+    let pink = rgb(211, 134, 155);
+    let green = rgb(142, 192, 124);
+    for (colors, foreground, background) in [
+        (&theme.statusline.mode_normal, cream, dark),
+        (&theme.statusline.mode_insert, dark, blue),
+        (&theme.statusline.mode_replace, dark, blue),
+        (&theme.statusline.mode_visual, dark, pink),
+        (&theme.statusline.mode_command, dark, green),
+        (&theme.statusline.mode_search, dark, green),
+    ] {
+        let colors = colors.as_ref().expect("status line mode color");
+        assert_eq!(
+            (colors.foreground, colors.background),
+            (foreground, background)
+        );
+    }
+}
+
+#[test]
 fn gruvbox_special_key_matches_user_neovim() {
     let dark = Theme::named("gruvbox-dark").expect("theme");
     assert_eq!(dark.special_key, rgb(168, 153, 132));
