@@ -72,6 +72,10 @@ background = "#8ec07c"
 foreground = "#1d1d1d"
 background = "#8ec07c"
 
+[statusline.selection]
+foreground = "#EBDBB2"
+background = "#282828"
+
 [palette]
 bg = "#282828"
 fg = "#ebdbb2"

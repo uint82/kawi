@@ -42,6 +42,18 @@ fn gruvbox_dark_statusline_modes_match_user_neovim() {
 }
 
 #[test]
+fn gruvbox_dark_statusline_selection_matches_user_neovim() {
+    let theme = Theme::named("gruvbox-dark").expect("theme");
+    let colors = theme
+        .statusline
+        .selection
+        .as_ref()
+        .expect("selection color");
+    assert_eq!(colors.foreground, rgb(235, 219, 178));
+    assert_eq!(colors.background, rgb(40, 40, 40));
+}
+
+#[test]
 fn gruvbox_special_key_matches_user_neovim() {
     let dark = Theme::named("gruvbox-dark").expect("theme");
     assert_eq!(dark.special_key, rgb(168, 153, 132));
