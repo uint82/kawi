@@ -89,7 +89,6 @@ impl App {
                 git,
                 filetype: pane.filetype,
                 file_size: pane.file_size,
-                search_count: pane.search_count.as_deref(),
                 indent: pane.indent.as_deref(),
                 encoding: pane.encoding,
                 eol: pane.eol,

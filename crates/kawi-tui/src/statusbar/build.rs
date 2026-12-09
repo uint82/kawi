@@ -16,7 +16,6 @@ const READONLY_PRIORITY: u8 = 175;
 const DIAGNOSTICS_PRIORITY: u8 = 170;
 const WORKSPACE_DIAGNOSTICS_PRIORITY: u8 = 165;
 const GIT_PRIORITY: u8 = 160;
-const SEARCH_COUNT_PRIORITY: u8 = 158;
 const LSP_PRIORITY: u8 = 150;
 const DEBUG_PRIORITY: u8 = 148;
 const PLUGIN_PRIORITY: u8 = 155;
@@ -213,7 +212,6 @@ fn segment_text(
         SegmentId::Lsp => info.lsp.map(str::to_string),
         SegmentId::Debug => info.debug.map(str::to_string),
         SegmentId::Selection => info.selection.map(str::to_string),
-        SegmentId::SearchCount => info.search_count.map(str::to_string),
         SegmentId::Macro => info
             .macro_recording
             .map(|register| format!("recording @{register}")),
@@ -322,7 +320,6 @@ fn segment_spec(id: SegmentId, info: &StatusInfo<'_>, config: &StatusBarConfig) 
         SegmentId::Mode | SegmentId::Position => (REQUIRED_PRIORITY, false, 0),
         SegmentId::File => (FILE_PRIORITY, true, FILE_MIN_WIDTH),
         SegmentId::Selection => (SELECTION_PRIORITY, false, 0),
-        SegmentId::SearchCount => (SEARCH_COUNT_PRIORITY, false, 0),
         SegmentId::Macro => (MACRO_PRIORITY, false, 0),
         SegmentId::Modified => (MODIFIED_PRIORITY, false, 0),
         SegmentId::ReadOnly => (READONLY_PRIORITY, false, 0),
@@ -371,10 +368,8 @@ fn segment_style(id: SegmentId, info: &StatusInfo<'_>, config: &StatusBarConfig)
         SegmentId::Eol => SegmentStyle::Eol,
         SegmentId::Percent => SegmentStyle::Percent,
         SegmentId::Position => SegmentStyle::Position(info.mode_kind),
-        SegmentId::File
-        | SegmentId::FileSize
-        | SegmentId::SearchCount
-        | SegmentId::Plugins
-        | SegmentId::Separators => SegmentStyle::Default,
+        SegmentId::File | SegmentId::FileSize | SegmentId::Plugins | SegmentId::Separators => {
+            SegmentStyle::Default
+        }
     }
 }

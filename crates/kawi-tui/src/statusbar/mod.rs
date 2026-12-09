@@ -71,7 +71,6 @@ pub struct StatusInfo<'a> {
     pub git: Option<GitStatusInfo<'a>>,
     pub filetype: Option<&'a str>,
     pub file_size: Option<usize>,
-    pub search_count: Option<&'a str>,
     pub indent: Option<&'a str>,
     pub encoding: Option<&'a str>,
     pub eol: Option<&'a str>,

@@ -45,7 +45,6 @@ fn default_layout_contains_the_documented_elements() {
     status.selection = Some("1 char");
     status.percent = Some("42%");
     status.file_size = Some(2048);
-    status.search_count = Some("[2/16]");
     let texts = line_texts(&status, 120, &StatusBarConfig::default());
     assert_eq!(
         texts,
@@ -60,7 +59,6 @@ fn default_layout_contains_the_documented_elements() {
             "main +1 -2",
             "lsp: rust-analyzer",
             "2.0k",
-            "[2/16]",
             "1 char",
             "utf-8 \u{2502} rust",
             " 42% \u{2502}   1:1  ",

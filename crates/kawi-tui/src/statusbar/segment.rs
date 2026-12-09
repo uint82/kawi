@@ -21,7 +21,6 @@ const DEFAULT_RIGHT: &[SegmentId] = &[
     SegmentId::Plugins,
     SegmentId::Lsp,
     SegmentId::FileSize,
-    SegmentId::SearchCount,
     SegmentId::Selection,
     SegmentId::FileType,
     SegmentId::Position,
@@ -87,7 +86,6 @@ pub enum SegmentId {
     Lsp,
     Debug,
     Selection,
-    SearchCount,
     Macro,
     FileType,
     FileSize,
@@ -103,7 +101,7 @@ pub enum SegmentId {
 }
 
 impl SegmentId {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 19] = [
         Self::Mode,
         Self::File,
         Self::Modified,
@@ -114,7 +112,6 @@ impl SegmentId {
         Self::Lsp,
         Self::Debug,
         Self::Selection,
-        Self::SearchCount,
         Self::Macro,
         Self::FileType,
         Self::FileSize,
@@ -138,7 +135,6 @@ impl SegmentId {
             Self::Lsp => "lsp",
             Self::Debug => "debug",
             Self::Selection => "selection",
-            Self::SearchCount => "search_count",
             Self::Macro => "macro",
             Self::FileType => "filetype",
             Self::FileSize => "file_size",

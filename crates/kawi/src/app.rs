@@ -918,7 +918,6 @@ impl App {
             git: self.git_status.display(),
             filetype: None,
             file_size: None,
-            search_count: None,
             indent: None,
             encoding: None,
             eol: None,

@@ -261,7 +261,7 @@ Available elements:
 - `mode`, `file`, `modified`, `readonly`
 - `diagnostics`, `workspace_diagnostics`
 - `git`, `lsp`
-- `selection`, `search_count`, `macro`
+- `selection`, `macro`
 - `filetype`, `file_size`, `indent`, `encoding`, `eol`
 - `percent`, `position`, `plugins`
 
