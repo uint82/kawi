@@ -273,7 +273,8 @@ fn position_text(info: &StatusInfo<'_>) -> String {
     } else {
         format!("{line}:{col}-{virtcol}")
     };
-    let position = format!("{position:>POSITION_MIN_WIDTH$} ");
+    // Two trailing cells keep the position from hugging the screen edge.
+    let position = format!("{position:>POSITION_MIN_WIDTH$}  ");
     match info.percent {
         Some(percent) => format!("{percent} {SEPARATOR} {position}"),
         None => position,
