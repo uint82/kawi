@@ -42,8 +42,10 @@ fn default_layout_contains_the_documented_elements() {
             "-- NORMAL --",
             "src/main.rs",
             "[+]",
-            "| E1",
-            "W2 |",
+            "|",
+            "E1",
+            "W2",
+            "|",
             "main +1 -2",
             "lsp: rust-analyzer",
             "utf-8 | rust",
@@ -180,7 +182,7 @@ fn a_single_diagnostic_count_is_wrapped_by_pipes() {
         ..StatusBarConfig::default()
     };
     let texts = line_texts(&status, 80, &config);
-    assert_eq!(texts, vec!["| E1 |"]);
+    assert_eq!(texts, vec!["|", "E1", "|"]);
 }
 
 #[test]

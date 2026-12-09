@@ -93,6 +93,9 @@ pub enum SegmentId {
     Percent,
     Position,
     Plugins,
+    /// Pipe between status groups. Deliberately absent from [`SegmentId::ALL`]:
+    /// it is emitted by groups like diagnostics, not configured by users.
+    Separators,
 }
 
 impl SegmentId {
@@ -137,6 +140,7 @@ impl SegmentId {
             Self::Percent => "percent",
             Self::Position => "position",
             Self::Plugins => "plugins",
+            Self::Separators => "separators",
         }
     }
 

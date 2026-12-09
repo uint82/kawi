@@ -14,6 +14,7 @@ const GIT_PRIORITY: u8 = 160;
 const LSP_PRIORITY: u8 = 150;
 const DEBUG_PRIORITY: u8 = 148;
 const PLUGIN_PRIORITY: u8 = 155;
+const SEPARATOR_PRIORITY: u8 = DIAGNOSTICS_PRIORITY.saturating_sub(1);
 const PERCENT_PRIORITY: u8 = 140;
 const FILETYPE_PRIORITY: u8 = 130;
 const INDENT_PRIORITY: u8 = 120;
@@ -145,11 +146,11 @@ fn push_diagnostic_segments(
     config: &StatusBarConfig,
     section: Section,
 ) {
-    if !active {
+    if !active || info.diagnostics.is_empty() {
         return;
     }
-    let last = info.diagnostics.len().saturating_sub(1);
-    for (index, count) in info.diagnostics.iter().enumerate() {
+    push_separator(segments, section);
+    for count in info.diagnostics {
         let style = if config.color_modes {
             SegmentStyle::DiagnosticText(count.severity)
         } else {
@@ -158,7 +159,7 @@ fn push_diagnostic_segments(
         segments.push(Segment {
             id: SegmentId::Diagnostics,
             icon: None,
-            text: wrapped_count_text(&count.text, index == 0, index == last),
+            text: count.text.clone(),
             style,
             priority: DIAGNOSTICS_PRIORITY,
             section,
@@ -167,20 +168,25 @@ fn push_diagnostic_segments(
             padding: 0,
         });
     }
+    push_separator(segments, section);
 }
 
-// The pipes ride on the outermost counts because pruning drops segments from
-// the end; a pipe as its own segment could be orphaned from its counts.
-fn wrapped_count_text(text: &str, first: bool, last: bool) -> String {
-    let mut wrapped = String::with_capacity(text.len().saturating_add(4));
-    if first {
-        wrapped.push_str("| ");
-    }
-    wrapped.push_str(text);
-    if last {
-        wrapped.push_str(" |");
-    }
-    wrapped
+// Separators are their own segments so they stay neutral instead of
+// inheriting the severity color of whichever count they touch. Their lower
+// priority makes them the first to go when the line gets tight, which beats
+// leaving a pipe guarding nothing.
+fn push_separator(segments: &mut Vec<Segment>, section: Section) {
+    segments.push(Segment {
+        id: SegmentId::Separators,
+        icon: None,
+        text: "|".to_string(),
+        style: SegmentStyle::Default,
+        priority: SEPARATOR_PRIORITY,
+        section,
+        flex: false,
+        min_width: 0,
+        padding: 0,
+    });
 }
 
 fn segment_text(
@@ -209,7 +215,7 @@ fn segment_text(
         SegmentId::Eol => info.eol.map(str::to_string),
         SegmentId::Percent => info.percent.map(str::to_string),
         SegmentId::Position => active.then(|| position_text(info)),
-        SegmentId::Plugins => None,
+        SegmentId::Plugins | SegmentId::Separators => None,
     }
 }
 
@@ -299,6 +305,7 @@ fn segment_spec(id: SegmentId, info: &StatusInfo<'_>, config: &StatusBarConfig) 
         SegmentId::Encoding => (ENCODING_PRIORITY, false, 0),
         SegmentId::Eol => (EOL_PRIORITY, false, 0),
         SegmentId::Plugins => (PLUGIN_PRIORITY, false, 0),
+        SegmentId::Separators => (SEPARATOR_PRIORITY, false, 0),
     };
     SegmentSpec {
         style,
@@ -331,6 +338,6 @@ fn segment_style(id: SegmentId, info: &StatusInfo<'_>, config: &StatusBarConfig)
         SegmentId::Eol => SegmentStyle::Eol,
         SegmentId::Percent => SegmentStyle::Percent,
         SegmentId::Position => SegmentStyle::Position,
-        SegmentId::File | SegmentId::Plugins => SegmentStyle::Default,
+        SegmentId::File | SegmentId::Plugins | SegmentId::Separators => SegmentStyle::Default,
     }
 }
