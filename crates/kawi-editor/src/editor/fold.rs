@@ -137,6 +137,14 @@ impl Editor {
             .copied()
     }
 
+    // Screen rows past the last line still belong to the last line, the way a
+    // click in the empty space below a file lands at its end in Vim.
+    pub fn buffer_row_at_screen_clamped(&self, screen_row: usize) -> Option<usize> {
+        self.visible_rows(self.visible_top(), screen_row.saturating_add(1))
+            .last()
+            .copied()
+    }
+
     pub fn fold_marker(&self, row: usize) -> char {
         if self.fold_column_width() == 0 {
             return ' ';
