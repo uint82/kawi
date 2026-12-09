@@ -344,7 +344,7 @@ fn segment_style(id: SegmentId, info: &StatusInfo<'_>, config: &StatusBarConfig)
         SegmentId::Encoding => SegmentStyle::Encoding,
         SegmentId::Eol => SegmentStyle::Eol,
         SegmentId::Percent => SegmentStyle::Percent,
-        SegmentId::Position => SegmentStyle::Position,
+        SegmentId::Position => SegmentStyle::Position(info.mode_kind),
         SegmentId::File | SegmentId::Plugins | SegmentId::Separators => SegmentStyle::Default,
     }
 }

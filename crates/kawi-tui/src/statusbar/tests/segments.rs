@@ -79,6 +79,25 @@ fn long_positions_keep_their_full_text() {
 }
 
 #[test]
+fn position_style_carries_the_mode() {
+    let mut status = info("a.txt");
+    status.mode_kind = ModeKind::Insert;
+    let config = StatusBarConfig {
+        color_modes: true,
+        ..StatusBarConfig::default()
+    };
+    let segments = build_segments(&status, true, &config);
+    let position = segments
+        .iter()
+        .find(|segment| segment.id == SegmentId::Position)
+        .expect("position");
+    assert_eq!(
+        position.style,
+        super::super::SegmentStyle::Position(ModeKind::Insert)
+    );
+}
+
+#[test]
 fn two_digit_columns_do_not_widen_the_position() {
     let mut status = info("a.txt");
     status.row = 110;

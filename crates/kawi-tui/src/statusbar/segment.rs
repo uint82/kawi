@@ -174,7 +174,7 @@ pub enum SegmentStyle {
     Encoding,
     Eol,
     Percent,
-    Position,
+    Position(ModeKind),
     Plugin(DecorationStyle),
 }
 
