@@ -179,7 +179,7 @@ fn push_separator(segments: &mut Vec<Segment>, section: Section) {
     segments.push(Segment {
         id: SegmentId::Separators,
         icon: None,
-        text: "|".to_string(),
+        text: "\u{2502}".to_string(),
         style: SegmentStyle::Default,
         priority: SEPARATOR_PRIORITY,
         section,
