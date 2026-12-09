@@ -61,8 +61,8 @@ foreground = "#1d1d1d"
 background = "#83a598"
 
 [statusline.mode.visual]
-foreground = "#1d1d1d"
-background = "#d3869b"
+foreground = "#EBDBB2"
+background = "#282828"
 
 [statusline.mode.command]
 foreground = "#1d1d1d"
