@@ -5,7 +5,7 @@ use super::*;
 fn gruvbox_dark_selection_and_status() {
     let theme = Theme::named("gruvbox-dark").expect("theme");
     assert_eq!(theme.selection.background, rgb(102, 92, 84));
-    assert_eq!(theme.status.background, rgb(80, 73, 69));
+    assert_eq!(theme.status.background, rgb(57, 57, 57));
 }
 
 #[test]
@@ -50,7 +50,23 @@ fn gruvbox_dark_statusline_selection_matches_user_neovim() {
         .as_ref()
         .expect("selection color");
     assert_eq!(colors.foreground, rgb(235, 219, 178));
-    assert_eq!(colors.background, rgb(80, 73, 69));
+    assert_eq!(colors.background, rgb(57, 57, 57));
+}
+
+#[test]
+fn gruvbox_dark_statusline_segments_share_the_surface() {
+    let theme = Theme::named("gruvbox-dark").expect("theme");
+    let surface = rgb(57, 57, 57);
+    for colors in [
+        &theme.statusline.modified,
+        &theme.statusline.readonly,
+        &theme.statusline.git,
+        &theme.statusline.lsp,
+        &theme.statusline.macro_recording,
+        &theme.statusline.selection,
+    ] {
+        assert_eq!(colors.as_ref().expect("segment color").background, surface);
+    }
 }
 
 #[test]
