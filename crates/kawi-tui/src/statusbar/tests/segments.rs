@@ -48,9 +48,9 @@ fn default_layout_contains_the_documented_elements() {
             "\u{2502}",
             "main +1 -2",
             "lsp: rust-analyzer",
-            "utf-8 | rust",
+            "utf-8 \u{2502} rust",
             "1 char",
-            "42% | 1:1",
+            "42% \u{2502} 1:1",
         ]
     );
 }

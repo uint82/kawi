@@ -3,6 +3,7 @@ use super::segment::{
 };
 use super::{GitStatusInfo, PluginSegment, StatusInfo};
 
+const SEPARATOR: &str = "\u{2502}";
 const FILE_PRIORITY: u8 = 200;
 const SELECTION_PRIORITY: u8 = 190;
 const MACRO_PRIORITY: u8 = 185;
@@ -179,7 +180,7 @@ fn push_separator(segments: &mut Vec<Segment>, section: Section) {
     segments.push(Segment {
         id: SegmentId::Separators,
         icon: None,
-        text: "\u{2502}".to_string(),
+        text: SEPARATOR.to_string(),
         style: SegmentStyle::Default,
         priority: SEPARATOR_PRIORITY,
         section,
@@ -271,14 +272,14 @@ fn position_text(info: &StatusInfo<'_>) -> String {
         format!("{line}:{col}-{virtcol}")
     };
     match info.percent {
-        Some(percent) => format!("{percent} | {position}"),
+        Some(percent) => format!("{percent} {SEPARATOR} {position}"),
         None => position,
     }
 }
 
 fn filetype_text(info: &StatusInfo<'_>) -> Option<String> {
     match (info.encoding, info.filetype) {
-        (Some(encoding), Some(filetype)) => Some(format!("{encoding} | {filetype}")),
+        (Some(encoding), Some(filetype)) => Some(format!("{encoding} {SEPARATOR} {filetype}")),
         (Some(encoding), None) => Some(encoding.to_string()),
         (None, Some(filetype)) => Some(filetype.to_string()),
         (None, None) => None,
