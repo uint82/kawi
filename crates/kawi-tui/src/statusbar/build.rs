@@ -275,12 +275,13 @@ fn position_text(info: &StatusInfo<'_>) -> String {
     } else {
         format!("{line:>POSITION_LINE_WIDTH$}:{col}-{virtcol}")
     };
-    // One cell of margin before the screen edge.
+    // One cell of margin on each side of the block.
     let position = format!("{position} ");
-    match info.percent {
+    let text = match info.percent {
         Some(percent) => format!("{percent} {SEPARATOR} {position}"),
         None => position,
-    }
+    };
+    format!(" {text}")
 }
 
 fn filetype_text(info: &StatusInfo<'_>) -> Option<String> {

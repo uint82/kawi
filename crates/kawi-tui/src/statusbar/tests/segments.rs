@@ -59,14 +59,14 @@ fn default_layout_contains_the_documented_elements() {
             "lsp: rust-analyzer",
             "utf-8 \u{2502} rust",
             "1 char",
-            "42% \u{2502}   1:1  ",
+            " 42% \u{2502}   1:1  ",
         ]
     );
 }
 
 #[test]
 fn position_pads_short_numbers_and_keeps_a_trailing_margin() {
-    assert_eq!(position_texts(&info("a.txt")), vec!["  1:1  "]);
+    assert_eq!(position_texts(&info("a.txt")), vec!["   1:1  "]);
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn long_positions_keep_their_full_text() {
     status.row = 110;
     status.col = 110;
     status.virtcol = 110;
-    assert_eq!(position_texts(&status), vec!["111:111 "]);
+    assert_eq!(position_texts(&status), vec![" 111:111 "]);
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn element_lists_control_order_and_visibility() {
         ..StatusBarConfig::default()
     };
     let texts = line_texts(&info("a.txt"), 80, &config);
-    assert_eq!(texts, vec!["a.txt", "NORMAL", "  1:1  "]);
+    assert_eq!(texts, vec!["a.txt", "NORMAL", "   1:1  "]);
 }
 
 #[test]
@@ -331,7 +331,7 @@ fn plugin_segments_follow_the_configured_element_order() {
         ..StatusBarConfig::default()
     };
     let texts = line_texts(&status, 80, &config);
-    assert_eq!(texts, vec!["a.txt", "index", "NORMAL", "  1:1  "]);
+    assert_eq!(texts, vec!["a.txt", "index", "NORMAL", "   1:1  "]);
 }
 
 #[test]
