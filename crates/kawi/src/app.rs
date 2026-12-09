@@ -1145,7 +1145,7 @@ impl App {
             .min(rect.height.saturating_sub(2));
         let row = self
             .editor
-            .buffer_row_at_screen(local_row)
+            .buffer_row_at_screen_clamped(local_row)
             .unwrap_or_else(|| self.editor.view_top());
         let screen_col = column.saturating_sub(rect.x);
         let col = self.editor.buffer_col_at_screen(row, screen_col);
@@ -2915,6 +2915,14 @@ mod tests {
         app.handle_mouse(drag(8, 1)).expect("drag");
         assert_eq!(app.editor_mode(), Mode::Visual);
         assert_eq!(app.editor_selection(), Some(((0, 0), (1, 3))));
+    }
+
+    #[test]
+    fn dragging_below_the_buffer_stays_on_the_last_line() {
+        let mut app = App::new(Buffer::from_string("abc\ndef"), Flavor::Vim);
+        app.handle_mouse(press(0, 0)).expect("press");
+        app.handle_mouse(drag(0, 10)).expect("drag");
+        assert_eq!(app.cursor_position(), (1, 0));
     }
 
     #[test]

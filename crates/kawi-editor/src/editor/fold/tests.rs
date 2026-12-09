@@ -85,6 +85,12 @@ fn display_and_screen_rows_follow_folds() {
 }
 
 #[test]
+fn clamped_screen_rows_stay_on_the_last_visible_line() {
+    let editor = editor("one\ntwo\nthree\n");
+    assert_eq!(editor.buffer_row_at_screen_clamped(99), Some(2));
+}
+
+#[test]
 fn manual_visual_fold_collapses_the_selection() {
     let mut editor = editor("one\ntwo\nthree\nfour\nfive\n");
     editor.apply(Action::JumpTo(1, 0));
