@@ -50,7 +50,7 @@ fn gruvbox_dark_statusline_selection_matches_user_neovim() {
         .as_ref()
         .expect("selection color");
     assert_eq!(colors.foreground, rgb(235, 219, 178));
-    assert_eq!(colors.background, rgb(40, 40, 40));
+    assert_eq!(colors.background, rgb(80, 73, 69));
 }
 
 #[test]
