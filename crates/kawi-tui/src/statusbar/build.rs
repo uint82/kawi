@@ -4,8 +4,10 @@ use super::segment::{
 use super::{GitStatusInfo, PluginSegment, StatusInfo};
 
 const SEPARATOR: &str = "\u{2502}";
-// Keeps short positions from shifting the right side as the numbers grow.
-const POSITION_MIN_WIDTH: usize = 5;
+// Line right aligned in three, column left aligned in two: the column's spare
+// cell absorbs a second digit before the field has to grow.
+const POSITION_LINE_WIDTH: usize = 3;
+const POSITION_COLUMN_WIDTH: usize = 2;
 const FILE_PRIORITY: u8 = 200;
 const SELECTION_PRIORITY: u8 = 190;
 const MACRO_PRIORITY: u8 = 185;
@@ -269,12 +271,12 @@ fn position_text(info: &StatusInfo<'_>) -> String {
     };
     let virtcol = info.virtcol.saturating_add(1);
     let position = if col == virtcol {
-        format!("{line}:{col}")
+        format!("{line:>POSITION_LINE_WIDTH$}:{col:<POSITION_COLUMN_WIDTH$}")
     } else {
-        format!("{line}:{col}-{virtcol}")
+        format!("{line:>POSITION_LINE_WIDTH$}:{col}-{virtcol}")
     };
-    // Two trailing cells keep the position from hugging the screen edge.
-    let position = format!("{position:>POSITION_MIN_WIDTH$}  ");
+    // One cell of margin before the screen edge.
+    let position = format!("{position} ");
     match info.percent {
         Some(percent) => format!("{percent} {SEPARATOR} {position}"),
         None => position,

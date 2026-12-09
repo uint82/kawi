@@ -75,7 +75,21 @@ fn long_positions_keep_their_full_text() {
     status.row = 110;
     status.col = 110;
     status.virtcol = 110;
-    assert_eq!(position_texts(&status), vec!["111:111  "]);
+    assert_eq!(position_texts(&status), vec!["111:111 "]);
+}
+
+#[test]
+fn two_digit_columns_do_not_widen_the_position() {
+    let mut status = info("a.txt");
+    status.row = 110;
+    let one_digit = position_texts(&status);
+    status.col = 9;
+    status.virtcol = 9;
+    let two_digits = position_texts(&status);
+    assert_eq!(
+        crate::text::display_width(&one_digit[0]),
+        crate::text::display_width(&two_digits[0])
+    );
 }
 
 #[test]
