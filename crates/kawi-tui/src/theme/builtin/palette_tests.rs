@@ -26,7 +26,7 @@ fn gruvbox_dark_statusline_modes_match_user_neovim() {
     let pink = rgb(211, 134, 155);
     let green = rgb(142, 192, 124);
     for (colors, foreground, background) in [
-        (&theme.statusline.mode_normal, cream, dark),
+        (&theme.statusline.mode_normal, cream, rgb(40, 40, 40)),
         (&theme.statusline.mode_insert, dark, blue),
         (&theme.statusline.mode_replace, dark, blue),
         (&theme.statusline.mode_visual, dark, pink),

@@ -48,11 +48,9 @@ warning = "#fabd2f"
 information = "#83a598"
 hint = "#8ec07c"
 
-# Mode accents copied from the user's Neovim lualine theme. Search shares the
-# command colors because in Vim it is the command line wearing a disguise.
 [statusline.mode.normal]
 foreground = "#fff4d2"
-background = "#1d1d1d"
+background = "#282828"
 
 [statusline.mode.insert]
 foreground = "#1d1d1d"
