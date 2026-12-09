@@ -56,7 +56,6 @@ pub struct StatusInfo<'a> {
     pub dirty: bool,
     pub readonly: bool,
     pub row: usize,
-    pub line_count: usize,
     pub col: usize,
     pub virtcol: usize,
     pub line_empty: bool,

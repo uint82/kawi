@@ -4,6 +4,8 @@ use super::segment::{
 use super::{GitStatusInfo, PluginSegment, StatusInfo};
 
 const SEPARATOR: &str = "\u{2502}";
+// Keeps short positions from shifting the right side as the numbers grow.
+const POSITION_MIN_WIDTH: usize = 5;
 const FILE_PRIORITY: u8 = 200;
 const SELECTION_PRIORITY: u8 = 190;
 const MACRO_PRIORITY: u8 = 185;
@@ -266,22 +268,16 @@ fn position_text(info: &StatusInfo<'_>) -> String {
         info.col.saturating_add(1)
     };
     let virtcol = info.virtcol.saturating_add(1);
-    let width = digit_count(info.line_count);
     let position = if col == virtcol {
-        format!("{line:>width$}:{col:>width$}")
+        format!("{line}:{col}")
     } else {
-        format!("{line:>width$}:{col:>width$}-{virtcol:>width$}")
+        format!("{line}:{col}-{virtcol}")
     };
+    let position = format!("{position:>POSITION_MIN_WIDTH$} ");
     match info.percent {
         Some(percent) => format!("{percent} {SEPARATOR} {position}"),
         None => position,
     }
-}
-
-fn digit_count(value: usize) -> usize {
-    value
-        .checked_ilog10()
-        .map_or(1, |digits| digits as usize + 1)
 }
 
 fn filetype_text(info: &StatusInfo<'_>) -> Option<String> {

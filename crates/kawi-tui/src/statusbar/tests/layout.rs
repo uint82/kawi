@@ -88,7 +88,9 @@ fn rendered_width_never_exceeds_the_bar() {
 fn position_and_mode_survive_at_their_minimum() {
     let config = StatusBarConfig::default();
     let status = info("a.txt");
-    for width in 5..=200 {
+    // The padded position field sets the floor: mode, a separator, and six
+    // cells for the position.
+    for width in 8..=200 {
         let segments = build_segments(&status, true, &config);
         let line = layout(&segments, width, &config.separator);
         let ids = ids(&line);

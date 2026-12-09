@@ -903,7 +903,6 @@ impl App {
             dirty: self.editor.is_dirty(),
             readonly: self.editor.current_buffer_is_readonly(),
             row: self.editor.row(),
-            line_count: self.editor.line_count(),
             col: self.editor.col(),
             virtcol: self.editor.virtcol(),
             line_empty: !self.editor.mode().is_insert() && self.editor.cursor_line_empty(),

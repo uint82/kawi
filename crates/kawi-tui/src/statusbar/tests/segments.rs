@@ -14,6 +14,15 @@ fn line_texts(status: &StatusInfo<'_>, width: usize, config: &StatusBarConfig) -
         .collect()
 }
 
+fn position_texts(status: &StatusInfo<'_>) -> Vec<String> {
+    let config = StatusBarConfig {
+        left: Vec::new(),
+        right: vec![SegmentId::Position],
+        ..StatusBarConfig::default()
+    };
+    line_texts(status, 80, &config)
+}
+
 #[test]
 fn default_layout_contains_the_documented_elements() {
     let counts = diagnostics(&[
@@ -50,9 +59,23 @@ fn default_layout_contains_the_documented_elements() {
             "lsp: rust-analyzer",
             "utf-8 \u{2502} rust",
             "1 char",
-            "42% \u{2502} 1:1",
+            "42% \u{2502}   1:1 ",
         ]
     );
+}
+
+#[test]
+fn position_pads_short_numbers_and_keeps_a_trailing_margin() {
+    assert_eq!(position_texts(&info("a.txt")), vec!["  1:1 "]);
+}
+
+#[test]
+fn long_positions_keep_their_full_text() {
+    let mut status = info("a.txt");
+    status.row = 110;
+    status.col = 110;
+    status.virtcol = 110;
+    assert_eq!(position_texts(&status), vec!["111:111 "]);
 }
 
 #[test]
@@ -155,7 +178,7 @@ fn element_lists_control_order_and_visibility() {
         ..StatusBarConfig::default()
     };
     let texts = line_texts(&info("a.txt"), 80, &config);
-    assert_eq!(texts, vec!["a.txt", "-- NORMAL --", "1:1"]);
+    assert_eq!(texts, vec!["a.txt", "-- NORMAL --", "  1:1 "]);
 }
 
 #[test]
@@ -169,22 +192,6 @@ fn workspace_diagnostics_are_a_separate_element() {
     config.left.push(SegmentId::WorkspaceDiagnostics);
     let texts = line_texts(&status, 120, &config);
     assert!(texts.contains(&"workspace E2".to_string()));
-}
-
-#[test]
-fn position_pads_numbers_to_the_line_count_width() {
-    let mut status = info("a.txt");
-    status.line_count = 1000;
-    status.row = 9;
-    status.col = 9;
-    status.virtcol = 9;
-    let config = StatusBarConfig {
-        left: Vec::new(),
-        right: vec![SegmentId::Position],
-        ..StatusBarConfig::default()
-    };
-    let texts = line_texts(&status, 80, &config);
-    assert_eq!(texts, vec!["  10:  10"]);
 }
 
 #[test]
@@ -291,7 +298,7 @@ fn plugin_segments_follow_the_configured_element_order() {
         ..StatusBarConfig::default()
     };
     let texts = line_texts(&status, 80, &config);
-    assert_eq!(texts, vec!["a.txt", "index", "-- NORMAL --", "1:1"]);
+    assert_eq!(texts, vec!["a.txt", "index", "-- NORMAL --", "  1:1 "]);
 }
 
 #[test]
