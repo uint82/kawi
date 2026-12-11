@@ -1228,6 +1228,48 @@ fn requests_will_delete_before_removing_the_file() {
 }
 
 #[test]
+fn deleting_a_file_keeps_other_documents_synced() {
+    assert_document_survives_delete("delete_keeps_others", "src/lib.rs", "src/main.rs");
+}
+
+#[test]
+fn deleting_a_sibling_with_a_shared_prefix_keeps_the_document() {
+    assert_document_survives_delete("delete_prefix_sibling", "src/a.rs", "src/ab.rs");
+}
+
+fn assert_document_survives_delete(name: &str, kept: &str, deleted: &str) {
+    let root = temp_project(name);
+    let kept = root.join(kept);
+    let deleted = root.join(deleted);
+    let service = start_file_operations(&root);
+    assert!(service.open(&kept, "kept\n"));
+    assert!(service.open(&deleted, "deleted\n"));
+    wait_for_ready(&service);
+    assert!(service.did_delete_files(std::slice::from_ref(&deleted)));
+    wait_for_log_prefix(&service, "didDelete:");
+    assert!(service.change(&kept, "kept changed\n"));
+    wait_for_log_prefix(&service, "change:");
+    drop(service);
+    fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn deleting_a_directory_forgets_documents_under_it() {
+    let root = temp_project("file_op_delete_dir");
+    let nested = root.join("src/main.rs");
+    let service = start_file_operations(&root);
+    assert!(service.open(&nested, "nested\n"));
+    wait_for_ready(&service);
+    wait_for_log_prefix(&service, "open:");
+    assert!(service.did_delete_files(&[root.join("src")]));
+    wait_for_log_prefix(&service, "didDelete:");
+    assert!(service.open(&nested, "reopened\n"));
+    wait_for_log_prefix(&service, "open:");
+    drop(service);
+    fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
 fn falls_back_to_close_and_open_without_file_operation_support() {
     let root = temp_project("file_op_fallback");
     let old = root.join("src/main.rs");
