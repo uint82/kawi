@@ -951,16 +951,17 @@ impl Buffer {
     }
 
     pub fn paste_after(&mut self, row: usize, col: usize, text: &str) -> (usize, usize) {
-        if !text.is_empty() {
-            self.touch();
-        }
         let text = line_ending::normalize(text);
         let fragments: Vec<&str> = text.split('\n').collect();
-        match fragments.as_slice() {
+        let position = match fragments.as_slice() {
             [first] => self.paste_single(row, col, first),
             [first, rest @ ..] => self.paste_multiple(row, col, first, rest),
             [] => (row, col),
+        };
+        if !text.is_empty() {
+            self.touch();
         }
+        position
     }
 
     fn paste_single(&mut self, row: usize, col: usize, fragment: &str) -> (usize, usize) {
@@ -973,16 +974,17 @@ impl Buffer {
     }
 
     pub fn paste_before(&mut self, row: usize, col: usize, text: &str) -> (usize, usize) {
-        if !text.is_empty() {
-            self.touch();
-        }
         let text = line_ending::normalize(text);
         let fragments: Vec<&str> = text.split('\n').collect();
-        match fragments.as_slice() {
+        let position = match fragments.as_slice() {
             [first] => self.paste_single_before(row, col, first),
             [first, rest @ ..] => self.paste_multiple_before(row, col, first, rest),
             [] => (row, col),
+        };
+        if !text.is_empty() {
+            self.touch();
         }
+        position
     }
 
     fn paste_single_before(&mut self, row: usize, col: usize, fragment: &str) -> (usize, usize) {
@@ -1952,6 +1954,46 @@ mod tests {
         let mut b = Buffer::from_string("ab");
         assert_eq!(b.paste_after(0, 0, ""), (0, 0));
         assert_eq!(b.line(0).as_deref(), Some("ab"));
+    }
+
+    #[test]
+    fn paste_after_journals_its_edit_under_the_new_revision() {
+        let mut b = Buffer::from_string("ab\n");
+        let revision = b.revision();
+        b.paste_after(0, 0, "x");
+        assert_eq!(b.revision(), revision.wrapping_add(1));
+        assert_eq!(
+            b.text_edits_since(revision).expect("edits"),
+            vec![TextEdit {
+                start: 1,
+                end: 1,
+                text: "x".to_string(),
+            }]
+        );
+    }
+
+    #[test]
+    fn paste_before_journals_its_edit_under_the_new_revision() {
+        let mut b = Buffer::from_string("ab\n");
+        let revision = b.revision();
+        b.paste_before(0, 1, "x");
+        assert_eq!(b.revision(), revision.wrapping_add(1));
+        assert_eq!(
+            b.text_edits_since(revision).expect("edits"),
+            vec![TextEdit {
+                start: 1,
+                end: 1,
+                text: "x".to_string(),
+            }]
+        );
+    }
+
+    #[test]
+    fn empty_paste_keeps_the_revision() {
+        let mut b = Buffer::from_string("ab\n");
+        let revision = b.revision();
+        b.paste_after(0, 0, "");
+        assert_eq!(b.revision(), revision);
     }
 
     #[test]
