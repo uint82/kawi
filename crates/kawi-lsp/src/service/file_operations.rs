@@ -35,11 +35,16 @@ impl Manager {
                 support.did_delete_files
             });
         }
-        let removed: Vec<(PathBuf, Document)> = std::mem::take(&mut self.documents)
-            .into_iter()
-            .filter(|(path, _)| files.iter().any(|target| is_under(path, target)))
+        let removed: Vec<PathBuf> = self
+            .documents
+            .keys()
+            .filter(|path| files.iter().any(|target| is_under(path, target)))
+            .cloned()
             .collect();
-        for (path, document) in removed {
+        for path in removed {
+            let Some(document) = self.documents.remove(&path) else {
+                continue;
+            };
             for key in &document.clients {
                 let Some(client) = self.clients.get_mut(key) else {
                     continue;
