@@ -135,7 +135,7 @@ fn write_line_number(
 fn draw_highlights(out: &mut Surface, frame: &Frame, view: &PreviewView<'_, '_>) -> Result<()> {
     let text_width = view.rect.width.saturating_sub(view.gutter_width);
     let top = view.preview.first_line.saturating_add(view.first);
-    let mut viewport = Viewport::new(view.rect.height, text_width);
+    let mut viewport = Viewport::new(view.rect.height, view.rect.width);
     viewport.place_top(top, view.preview.total_lines.max(1));
     let span_view = SpanView {
         window: view.lines,
@@ -210,6 +210,7 @@ mod tests {
     use crate::frame::CursorStyle;
     use crate::statusbar::StatusBarConfig;
     use crate::theme::Theme;
+    use kawi_syntax::{registry, SyntaxSpan};
 
     fn preview(
         lines: &[String],
@@ -294,6 +295,36 @@ mod tests {
             let style = out.cell(x, 1).expect("placeholder cell").style();
             assert_eq!(style.foreground(), theme.special_key);
         }
+    }
+
+    #[test]
+    fn syntax_spans_reach_the_last_text_column() {
+        let theme = Theme::default();
+        let lines = vec!["012345678901234567890123456789".to_string()];
+        let highlight = registry().index_of("keyword").expect("keyword capture");
+        let spans = [SyntaxSpan {
+            row: 0,
+            start: 0,
+            end: 30,
+            highlight,
+        }];
+        let mut preview = preview(&lines, 0, None);
+        preview.syntax_spans = &spans;
+        let rect = Rect::new(0, 0, 16, 2);
+        let mut out = Surface::new(16, 2, theme.base.foreground, theme.base.background);
+        draw(&mut out, &theme, &preview, rect);
+        let expected = theme
+            .syntax
+            .style(highlight)
+            .and_then(|style| style.foreground)
+            .expect("keyword color");
+        assert_eq!(
+            out.cell(15, 1)
+                .expect("last text cell")
+                .style()
+                .foreground(),
+            expected
+        );
     }
 
     #[test]
