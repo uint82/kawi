@@ -6,6 +6,9 @@ use std::fmt;
 pub enum RequestId {
     Number(i64),
     String(String),
+    /// A response id the server could not resolve. Never sent by us, and it
+    /// matches no pending request, so the response is ignored downstream.
+    Null,
 }
 
 impl RequestId {
@@ -17,6 +20,7 @@ impl RequestId {
         match self {
             Self::Number(number) => Value::from(*number),
             Self::String(text) => Value::from(text.clone()),
+            Self::Null => Value::Null,
         }
     }
 
@@ -27,7 +31,8 @@ impl RequestId {
                 .map(Self::Number)
                 .map_or_else(|| bail!("request id is not an integer"), Ok),
             Value::String(text) => Ok(Self::String(text)),
-            _ => bail!("request id must be a number or string"),
+            Value::Null => Ok(Self::Null),
+            _ => bail!("request id must be a number, string, or null"),
         }
     }
 }
@@ -37,6 +42,7 @@ impl fmt::Display for RequestId {
         match self {
             Self::Number(number) => write!(formatter, "{number}"),
             Self::String(text) => write!(formatter, "{text}"),
+            Self::Null => write!(formatter, "null"),
         }
     }
 }
@@ -262,6 +268,21 @@ mod tests {
                 result: Ok(Value::Null),
             }
         );
+    }
+
+    #[test]
+    fn parses_a_response_with_a_null_id() {
+        let message = Message::parse(json!({
+            "jsonrpc": "2.0",
+            "id": null,
+            "error": {"code": -32700, "message": "parse error"}
+        }))
+        .expect("response");
+        let Message::Response { id, result } = message else {
+            panic!("not a response");
+        };
+        assert_eq!(id, RequestId::Null);
+        assert_eq!(result, Err(ResponseError::new(-32700, "parse error")));
     }
 
     #[test]
