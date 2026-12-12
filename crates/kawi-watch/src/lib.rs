@@ -169,13 +169,16 @@ fn sync_watches(
     for path in watched.difference(parents) {
         let _ = watcher.unwatch(path);
     }
-    let missing: Vec<PathBuf> = parents.difference(watched).cloned().collect();
-    for path in missing {
-        if path.is_dir() && watcher.watch(&path, RecursiveMode::NonRecursive).is_ok() {
-            watched.insert(path);
+    watched.retain(|path| parents.contains(path));
+    // Rewatch every path on purpose: notify drops the kernel watch when a
+    // watched directory is deleted, so an entry in `watched` can be stale.
+    // Watching an already-watched path is idempotent, and this re-arms it
+    // once the directory comes back.
+    for path in parents {
+        if path.is_dir() && watcher.watch(path, RecursiveMode::NonRecursive).is_ok() {
+            watched.insert(path.clone());
         }
     }
-    watched.retain(|path| parents.contains(path));
 }
 
 fn interesting(kind: &EventKind) -> bool {
