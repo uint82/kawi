@@ -279,7 +279,7 @@ fn symbol_capabilities_event(
     SymbolCapabilitiesEvent {
         server: key.server.clone(),
         document: provider_enabled(capabilities.document_symbol_provider.as_ref()),
-        workspace: capabilities.workspace_symbol_provider.is_some(),
+        workspace: provider_enabled(capabilities.workspace_symbol_provider.as_ref()),
         resolve: workspace_symbol_resolve(capabilities.workspace_symbol_provider.as_ref()),
     }
 }
@@ -324,7 +324,7 @@ fn request_support(capabilities: &lsp_types::ServerCapabilities) -> RequestSuppo
             ops.did_delete.as_ref()
         }),
         document_symbols: provider_enabled(capabilities.document_symbol_provider.as_ref()),
-        workspace_symbols: capabilities.workspace_symbol_provider.is_some(),
+        workspace_symbols: provider_enabled(capabilities.workspace_symbol_provider.as_ref()),
         workspace_symbol_resolve: workspace_symbol_resolve(
             capabilities.workspace_symbol_provider.as_ref(),
         ),
@@ -775,6 +775,28 @@ mod tests {
         assert!(support.definition);
         assert!(support.references);
         assert!(!support.hover);
+    }
+
+    #[test]
+    fn disabled_workspace_symbols_are_not_supported() {
+        let capabilities = lsp_types::ServerCapabilities {
+            workspace_symbol_provider: Some(lsp_types::OneOf::Left(false)),
+            ..lsp_types::ServerCapabilities::default()
+        };
+        assert!(!request_support(&capabilities).workspace_symbols);
+    }
+
+    #[test]
+    fn disabled_workspace_symbols_are_not_advertised() {
+        let capabilities = lsp_types::ServerCapabilities {
+            workspace_symbol_provider: Some(lsp_types::OneOf::Left(false)),
+            ..lsp_types::ServerCapabilities::default()
+        };
+        let key = ClientKey {
+            server: "fake".to_string(),
+            root: std::path::PathBuf::from("/tmp"),
+        };
+        assert!(!symbol_capabilities_event(&key, &capabilities).workspace);
     }
 
     #[test]
