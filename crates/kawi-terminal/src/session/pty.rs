@@ -1,6 +1,7 @@
 use std::io::{self, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::thread::JoinHandle;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use portable_pty::{native_pty_system, Child, MasterPty, PtyPair};
@@ -12,6 +13,8 @@ use super::wake::Wake;
 use super::PtyEvent;
 
 const READ_QUEUE: usize = 256;
+const READER_JOIN_GRACE: Duration = Duration::from_millis(200);
+const JOIN_POLL: Duration = Duration::from_millis(10);
 
 pub(super) struct PtySession {
     events: Option<Receiver<PtyEvent>>,
@@ -114,9 +117,24 @@ impl PtySession {
             self.child.kill_group();
         }
         if let Some(reader) = self.reader.take() {
-            let _ = reader.join();
+            join_or_detach(reader, READER_JOIN_GRACE);
         }
     }
+}
+
+// A process that left the shell's process group can keep the pty slave open,
+// so the reader may stay blocked in read() with no EOF in sight. Give up after
+// the grace period and let the thread clean itself up once the pty finally
+// closes; hanging the UI on it helps nobody.
+fn join_or_detach(reader: JoinHandle<()>, grace: Duration) {
+    let deadline = Instant::now() + grace;
+    while !reader.is_finished() {
+        if Instant::now() >= deadline {
+            return;
+        }
+        thread::sleep(JOIN_POLL);
+    }
+    let _ = reader.join();
 }
 
 fn open_endpoints(
@@ -143,4 +161,21 @@ fn start_reader(
     reader::spawn(reader, sender, wake)
         .inspect_err(|_| child::kill_now(child))
         .context("spawn terminal reader")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn join_or_detach_returns_while_the_reader_is_blocked() {
+        let (release, blocked) = mpsc::channel::<()>();
+        let reader = thread::spawn(move || {
+            let _ = blocked.recv();
+        });
+        let start = Instant::now();
+        join_or_detach(reader, Duration::from_millis(50));
+        assert!(start.elapsed() < Duration::from_secs(2));
+        let _ = release.send(());
+    }
 }
