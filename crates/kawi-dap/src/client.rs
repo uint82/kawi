@@ -63,9 +63,11 @@ impl Client {
         let stdout = child.stdout.take().context("debug adapter stdout")?;
         let stderr = child.stderr.take().context("debug adapter stderr")?;
         let (writer, writer_rx) = mpsc::channel();
-        spawn_writer(generation, stdin, writer_rx, input.clone())?;
-        spawn_reader(generation, stdout, input.clone())?;
-        spawn_stderr(generation, stderr, input)?;
+        let pipes = spawn_writer(generation, stdin, writer_rx, input.clone())
+            .and_then(|()| spawn_reader(generation, stdout, input.clone()))
+            .and_then(|()| spawn_stderr(generation, stderr, input));
+        // Child has no kill-on-drop, so a failed pipe spawn would leak the adapter.
+        terminate_on_error(&mut child, pipes)?;
         Ok(Self {
             process: child,
             writer,
@@ -79,6 +81,13 @@ impl Client {
     pub(crate) fn terminate(&mut self) {
         kawi_process::terminate(&mut self.process);
     }
+}
+
+fn terminate_on_error<T>(child: &mut Child, result: Result<T>) -> Result<T> {
+    if result.is_err() {
+        kawi_process::terminate(child);
+    }
+    result
 }
 
 fn spawn_writer(
@@ -228,11 +237,35 @@ fn send_input(input: &Sender<ServiceInput>, event: ClientEvent) {
 mod tests {
     use super::*;
 
+    fn spawn_sleeper() -> Child {
+        let mut command = Command::new("sleep");
+        command.arg("30");
+        kawi_process::configure(&mut command);
+        command.spawn().expect("spawn sleep")
+    }
+
     #[test]
     fn truncates_long_log_lines_at_a_character_boundary() {
         let line = "𝄞".repeat(MAX_LOG_LINE);
         let truncated = truncate_log(&line);
         assert!(truncated.len() <= MAX_LOG_LINE);
         assert!(truncated.is_char_boundary(truncated.len()));
+    }
+
+    #[test]
+    fn terminates_the_child_when_setup_fails() {
+        let mut child = spawn_sleeper();
+        let result: Result<()> =
+            terminate_on_error(&mut child, Err(anyhow::anyhow!("pipe spawn failed")));
+        assert!(result.is_err());
+        assert!(child.try_wait().expect("wait").is_some());
+    }
+
+    #[test]
+    fn keeps_the_child_when_setup_succeeds() {
+        let mut child = spawn_sleeper();
+        terminate_on_error(&mut child, Ok(())).expect("setup");
+        assert!(child.try_wait().expect("wait").is_none());
+        kawi_process::terminate(&mut child);
     }
 }
