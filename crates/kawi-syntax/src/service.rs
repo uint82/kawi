@@ -177,6 +177,9 @@ fn can_merge(queued: &Queued, request: &SyntaxRequest) -> bool {
         && current.key.language == request.key.language
         && !current.edits.is_empty()
         && current.key.revision == request.base_revision
+        // Empty edits only describe the text when nothing changed; otherwise
+        // the edit trail is incomplete (e.g. the buffer trimmed its history).
+        && (!request.edits.is_empty() || request.key.revision == current.key.revision)
 }
 
 fn merge_request(queued: &mut Queued, generation: u64, request: SyntaxRequest) {
@@ -425,6 +428,16 @@ mod tests {
             request: edit_request(1, 0, "a", Vec::new()),
         };
         let next = edit_request(2, 1, "ab", vec![insertion(1, "b")]);
+        assert!(!can_merge(&queued, &next));
+    }
+
+    #[test]
+    fn queued_requests_with_a_text_change_and_no_edits_do_not_merge() {
+        let queued = Queued {
+            generation: 1,
+            request: edit_request(1, 0, "a", vec![insertion(0, "a")]),
+        };
+        let next = edit_request(2, 1, "different text", Vec::new());
         assert!(!can_merge(&queued, &next));
     }
 
