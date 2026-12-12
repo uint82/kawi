@@ -78,6 +78,28 @@ fn debounce_waits_for_a_quiet_period() {
     );
 }
 
+fn watch_service(clock: &Arc<ManualClock>) -> WatchService {
+    let (wake, _wake_rx) = mpsc::channel();
+    let options = WatchOptions::with_clock(
+        Duration::from_millis(25),
+        Duration::from_millis(1),
+        clock.clone(),
+    );
+    WatchService::with_options(wake, options).expect("service")
+}
+
+fn wait_for_path(service: &WatchService, clock: &ManualClock, path: &Path) -> bool {
+    let deadline = Instant::now() + EVENT_TIMEOUT;
+    while Instant::now() < deadline {
+        if service.try_recv_paths().iter().any(|event| event == path) {
+            return true;
+        }
+        clock.advance(Duration::from_millis(25));
+        thread::yield_now();
+    }
+    false
+}
+
 #[test]
 fn watcher_reports_writes_and_renames() {
     let dir = temp_dir("events");
@@ -85,27 +107,37 @@ fn watcher_reports_writes_and_renames() {
     let temp = dir.join("a.tmp");
     fs::write(&path, "alpha\n").expect("write");
     let clock = Arc::new(ManualClock::new(Instant::now()));
-    let (wake, _wake_rx) = mpsc::channel();
-    let options = WatchOptions::with_clock(
-        Duration::from_millis(25),
-        Duration::from_millis(1),
-        clock.clone(),
-    );
-    let service = WatchService::with_options(wake, options).expect("service");
+    let service = watch_service(&clock);
     service.watch_directories_and_wait([dir.as_path()]);
     fs::write(&temp, "beta\n").expect("temp");
     fs::rename(&temp, &path).expect("rename");
-    let deadline = Instant::now() + EVENT_TIMEOUT;
-    let mut seen = false;
-    while Instant::now() < deadline {
-        if service.try_recv_paths().iter().any(|event| event == &path) {
-            seen = true;
-            break;
-        }
-        clock.advance(Duration::from_millis(25));
-        thread::yield_now();
-    }
-    assert!(seen, "rename target was not reported");
+    assert!(
+        wait_for_path(&service, &clock, &path),
+        "rename target was not reported"
+    );
+    drop(service);
+    fs::remove_dir_all(dir).expect("cleanup");
+}
+
+#[test]
+fn rewatches_a_directory_after_it_is_recreated() {
+    let dir = temp_dir("recreate");
+    let clock = Arc::new(ManualClock::new(Instant::now()));
+    let service = watch_service(&clock);
+    service.watch_directories_and_wait([dir.as_path()]);
+    fs::remove_dir_all(&dir).expect("remove");
+    assert!(
+        wait_for_path(&service, &clock, &dir),
+        "delete was not reported"
+    );
+    fs::create_dir_all(&dir).expect("recreate");
+    service.watch_directories_and_wait([dir.as_path()]);
+    let path = dir.join("a.txt");
+    fs::write(&path, "alpha\n").expect("write");
+    assert!(
+        wait_for_path(&service, &clock, &path),
+        "recreated directory was not watched"
+    );
     drop(service);
     fs::remove_dir_all(dir).expect("cleanup");
 }
