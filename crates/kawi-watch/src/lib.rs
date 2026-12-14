@@ -148,7 +148,7 @@ fn run_worker(
         let now = options.clock.now();
         let timeout = debounce.wait_timeout(now, options.tick);
         match events.recv_timeout(timeout) {
-            Ok(paths) => debounce.push(paths, options.clock.now()),
+            Ok(paths) => debounce.push(changed_paths(paths, &watched), options.clock.now()),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -187,4 +187,22 @@ fn interesting(kind: &EventKind) -> bool {
         EventKind::Access(_) => false,
         _ => true,
     }
+}
+
+// An inotify queue overflow arrives as a path-less event: notify knows events
+// were lost but not which ones. Rescanning the watched directories is the only
+// way to recover, and it is rare enough that a read_dir per watch is fine.
+fn changed_paths(paths: Vec<PathBuf>, watched: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
+    if !paths.is_empty() {
+        return paths;
+    }
+    let mut paths = Vec::new();
+    for directory in watched {
+        paths.push(directory.clone());
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            continue;
+        };
+        paths.extend(entries.filter_map(|entry| entry.ok().map(|entry| entry.path())));
+    }
+    paths
 }
