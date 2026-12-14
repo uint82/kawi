@@ -85,7 +85,11 @@ pub fn fuzzy_score(query: &str, candidate: &str) -> Option<i32> {
 
 fn score(needle: &str, haystack: &str, mut positions: Option<&mut Vec<usize>>) -> Option<i32> {
     let haystack_chars: Vec<char> = haystack.chars().collect();
-    let basename_start = haystack.rfind('/').map_or(0, |index| index + 1);
+    let basename = haystack.rsplit_once('/').map_or(haystack, |(_, name)| name);
+    // Char index, not bytes: positions below index into haystack_chars.
+    let basename_start = haystack_chars
+        .len()
+        .saturating_sub(basename.chars().count());
     let mut score = 0;
     let mut position = 0;
     let mut previous = None;
@@ -117,7 +121,7 @@ fn score(needle: &str, haystack: &str, mut positions: Option<&mut Vec<usize>>) -
     if haystack.starts_with(needle) {
         score += 30;
     }
-    if haystack[basename_start..].starts_with(needle) {
+    if basename.starts_with(needle) {
         score += 20;
     }
     Some(score - (haystack_chars.len() / 10) as i32)
@@ -188,6 +192,13 @@ mod tests {
     fn basename_matches_rank_above_path_matches() {
         let basename = fuzzy_score("lib", "crates/kawi/lib.rs").expect("basename");
         let path = fuzzy_score("lib", "lib/crates/kawi.rs").expect("path");
+        assert!(basename > path);
+    }
+
+    #[test]
+    fn basename_matches_rank_above_path_matches_with_multibyte_directories() {
+        let basename = fuzzy_score("lib", "ééé/lib.rs").expect("basename");
+        let path = fuzzy_score("lib", "lib/ééé.rs").expect("path");
         assert!(basename > path);
     }
 
