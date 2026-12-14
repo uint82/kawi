@@ -232,9 +232,7 @@ pub fn scan_in_range(
     let from = from_byte.min(total);
     let limit = end_byte.min(total);
     let needle = query.text.as_bytes();
-    let window_end = limit
-        .saturating_add(needle.len().saturating_sub(1))
-        .min(total);
+    let window_end = aligned_window_end(slice, limit, needle.len());
     let whole_word = query.whole_word;
     scan_chunks(
         window_chunks(slice, from, window_end),
@@ -310,7 +308,7 @@ pub fn last_in_range(
     let limit = end_byte.min(total);
     let needle = query.text.as_bytes();
     let overlap = needle.len().saturating_sub(1);
-    let window_end = limit.saturating_add(overlap).min(total);
+    let window_end = aligned_window_end(slice, limit, needle.len());
     let chunks: Vec<(usize, &str)> = window_chunks(slice, from, window_end).collect();
     let mut follow: Vec<u8> = Vec::new();
     for (offset, text) in chunks.iter().rev() {
@@ -348,6 +346,16 @@ fn last_start_in_chunk(
         from = hit.saturating_add(1);
     }
     found
+}
+
+// The window may extend past `limit` by up to a needle's worth of bytes so a
+// match starting just before it is still found. Pure byte math can land inside
+// a multibyte char, so round down to the last boundary RopeSlice will slice at.
+fn aligned_window_end(slice: &RopeSlice, limit: usize, needle_len: usize) -> usize {
+    let end = limit
+        .saturating_add(needle_len.saturating_sub(1))
+        .min(slice.len_bytes());
+    slice.char_to_byte(slice.byte_to_char(end))
 }
 
 fn window_chunks<'a>(
@@ -709,6 +717,27 @@ mod tests {
         });
         assert!(!completed);
         assert_eq!(seen, vec![0]);
+    }
+
+    #[test]
+    fn scan_stops_the_window_at_a_char_boundary() {
+        let buffer = buffer_of("ab\néx\n");
+        let slice = buffer.rope_slice();
+        let query = Query::new("ab", false, false);
+        let mut hits = Vec::new();
+        scan_in_range(&slice, &query, 0, 3, |hit| {
+            hits.push(hit);
+            true
+        });
+        assert_eq!(hits, vec![0]);
+    }
+
+    #[test]
+    fn last_in_range_stops_the_window_at_a_char_boundary() {
+        let buffer = buffer_of("ab\néx\n");
+        let slice = buffer.rope_slice();
+        let query = Query::new("ab", false, false);
+        assert_eq!(last_in_range(&slice, &query, 0, 3), Some(0));
     }
 
     #[test]
