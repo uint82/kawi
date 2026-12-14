@@ -130,12 +130,12 @@ impl Manager {
                 Ok(Some(edit)) => merge_edit(&mut pending.edit, edit),
                 Ok(None) => {}
                 Err(message) => {
-                    self.fail_file_operation(request, message);
+                    self.fail_pending_file_operation(request, pending, message);
                     return;
                 }
             },
             Err(error) => {
-                self.fail_file_operation(request, error.message);
+                self.fail_pending_file_operation(request, pending, error.message);
                 return;
             }
         }
@@ -155,6 +155,15 @@ impl Manager {
         let Some(pending) = self.pending_file_operations.remove(&request) else {
             return;
         };
+        self.fail_pending_file_operation(request, pending, message);
+    }
+
+    fn fail_pending_file_operation(
+        &mut self,
+        request: u64,
+        pending: PendingFileOperation,
+        message: String,
+    ) {
         self.pending_replies
             .retain(|_, reply| reply.request != request);
         self.emit(LspEvent::FileOperation(FileOperationEvent {

@@ -44,6 +44,8 @@ fn main() -> Result<()> {
     let workspace_diagnostics =
         std::env::var("FAKE_LSP_WORKSPACE_DIAGNOSTICS").is_ok_and(|value| value == "1");
     let file_operations = std::env::var("FAKE_LSP_FILE_OPERATIONS").is_ok_and(|value| value == "1");
+    let file_operation_error =
+        std::env::var("FAKE_LSP_FILE_OPERATION_ERROR").is_ok_and(|value| value == "1");
     let symbol_providers = std::env::var("FAKE_LSP_SYMBOL_PROVIDERS")
         .is_ok_and(|value| value == "1")
         || std::env::var("FAKE_LSP_SYMBOL_PROVIDERS").is_err();
@@ -191,6 +193,14 @@ fn main() -> Result<()> {
                 }
                 "workspaceSymbol/resolve" => {
                     handle_workspace_symbol_resolve(&mut writer, id, params, symbol_line_offset)?
+                }
+                "workspace/willRenameFiles" | "workspace/willDeleteFiles"
+                    if file_operation_error =>
+                {
+                    send(
+                        &mut writer,
+                        Message::error(id, ResponseError::new(-32603, "file operation refused")),
+                    )?;
                 }
                 "workspace/willRenameFiles" => handle_will_rename(&mut writer, id, params)?,
                 "workspace/willDeleteFiles" => {

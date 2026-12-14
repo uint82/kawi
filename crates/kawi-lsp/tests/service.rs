@@ -66,18 +66,31 @@ fn rename_config(root: &Path, rename_mode: &str, rename_delay: u64) -> PathBuf {
     path
 }
 
-fn file_operations_config(root: &Path) -> PathBuf {
+fn file_operations_config(root: &Path, fail: bool) -> PathBuf {
     let path = root.join("languages.toml");
     let command = escape_toml(FAKE_SERVER);
+    let failure = if fail {
+        "FAKE_LSP_FILE_OPERATION_ERROR = \"1\"\n"
+    } else {
+        ""
+    };
     let text = format!(
-        "[server.fake]\ncommand = \"{command}\"\nargs = []\n\n[server.fake.env]\nFAKE_LSP_SYNC = \"full\"\nFAKE_LSP_FILE_OPERATIONS = \"1\"\n\n[[language]]\nname = \"rust\"\nlanguage_id = \"rust\"\nextensions = [\"rs\"]\nroot_markers = [\"Cargo.toml\"]\nservers = [\"fake\"]\n"
+        "[server.fake]\ncommand = \"{command}\"\nargs = []\n\n[server.fake.env]\nFAKE_LSP_SYNC = \"full\"\nFAKE_LSP_FILE_OPERATIONS = \"1\"\n{failure}\n[[language]]\nname = \"rust\"\nlanguage_id = \"rust\"\nextensions = [\"rs\"]\nroot_markers = [\"Cargo.toml\"]\nservers = [\"fake\"]\n"
     );
     fs::write(&path, text).expect("config");
     path
 }
 
 fn start_file_operations(root: &Path) -> LspService {
-    let languages = Languages::load(&file_operations_config(root));
+    start_file_operations_with(root, false)
+}
+
+fn start_failing_file_operations(root: &Path) -> LspService {
+    start_file_operations_with(root, true)
+}
+
+fn start_file_operations_with(root: &Path, fail: bool) -> LspService {
+    let languages = Languages::load(&file_operations_config(root, fail));
     let (wake, _wake_rx) = mpsc::channel();
     LspService::with_initialize_timeout(languages, wake, Duration::from_secs(5)).expect("service")
 }
@@ -1265,6 +1278,29 @@ fn deleting_a_directory_forgets_documents_under_it() {
     wait_for_log_prefix(&service, "didDelete:");
     assert!(service.open(&nested, "reopened\n"));
     wait_for_log_prefix(&service, "open:");
+    drop(service);
+    fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn reports_file_operation_errors() {
+    let root = temp_project("file_op_error");
+    let old = root.join("src/main.rs");
+    let new = root.join("src/renamed.rs");
+    fs::write(&old, "fn main() {}\n").expect("source");
+    let service = start_failing_file_operations(&root);
+    assert!(service.open(&old, "fn main() {}\n"));
+    wait_for_ready(&service);
+    let request = service.will_rename_files(&[(old, new)]);
+    let event = wait_for(
+        &service,
+        |event| matches!(event, LspEvent::FileOperation(event) if event.request == request),
+    );
+    let LspEvent::FileOperation(event) = event else {
+        panic!("unexpected file operation event");
+    };
+    assert_eq!(event.error.as_deref(), Some("file operation refused"));
+    assert!(event.edit.is_none());
     drop(service);
     fs::remove_dir_all(root).expect("cleanup");
 }
