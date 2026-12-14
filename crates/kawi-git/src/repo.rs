@@ -466,17 +466,13 @@ mod tests {
         assert_eq!(index_text(&dir, "foo bar.txt"), "a\nB\n");
     }
 
-    #[cfg(unix)]
-    fn non_utf8_name() -> std::ffi::OsString {
-        use std::os::unix::ffi::OsStringExt;
-        std::ffi::OsString::from_vec(b"caf\xe9.txt".to_vec())
-    }
-
     #[test]
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "macos")))]
+    // TODO: enable on macOS when the filesystem accepts non-UTF-8 names.
     fn non_utf8_path_has_no_git_file() {
+        use std::os::unix::ffi::OsStringExt;
         let dir = repo("non_utf8");
-        let path = dir.join(non_utf8_name());
+        let path = dir.join(std::ffi::OsString::from_vec(b"caf\xe9.txt".to_vec()));
         write(&path, "a\n");
         commit_all(&dir);
         assert!(load(&path).unwrap().is_none());
