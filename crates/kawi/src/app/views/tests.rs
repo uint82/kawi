@@ -152,3 +152,58 @@ fn sync_loads_a_newly_opened_file() {
     assert_eq!(reopened.editor.fold_marker(1), '+');
     fs::remove_dir_all(dir).unwrap();
 }
+
+fn folded_file(name: &str) -> (PathBuf, PathBuf, FileViewStore) {
+    let dir = temp_dir(name);
+    let file = write_file(&dir, "alpha.txt", "one\ntwo\nthree\nfour\nfive\n");
+    let store = store(&dir);
+    let mut source = open_app(&file);
+    create_manual_fold(&mut source);
+    source.attach_file_views(store.clone());
+    source.save_file_views().unwrap();
+    (dir, file, store)
+}
+
+#[test]
+fn pending_buffers_restore_their_view_once_loaded() {
+    let (dir, file, store) = folded_file("pending_retry");
+    let mut reopened = App::new(Buffer::from_string(""), Flavor::Vim);
+    reopened.attach_file_views(store);
+    let number = reopened.editor.add_file_placeholder(file.to_str().unwrap());
+    reopened.load_file_views();
+    assert!(reopened.editor.is_buffer_pending(number));
+    assert!(reopened
+        .editor
+        .replace_parked_buffer(number, Buffer::open(file.to_str().unwrap()).unwrap()));
+    assert!(reopened.editor.buffer_select(number));
+    reopened.sync_file_view();
+    assert_eq!(reopened.editor.visible_rows(0, 10), vec![0, 1, 4]);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn pending_buffers_keep_their_view_at_exit() {
+    let (dir, file, store) = folded_file("pending_keep");
+    let mut reopened = App::new(Buffer::from_string(""), Flavor::Vim);
+    reopened.attach_file_views(store.clone());
+    reopened.editor.add_file_placeholder(file.to_str().unwrap());
+    reopened.load_file_views();
+    reopened.save_file_views().unwrap();
+    assert!(store.load(&file).is_some());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn unvisited_buffers_keep_their_view_at_exit() {
+    let (dir, file, store) = folded_file("unvisited_keep");
+    let mut reopened = App::new(Buffer::from_string(""), Flavor::Vim);
+    reopened.attach_file_views(store.clone());
+    let number = reopened.editor.add_file_placeholder(file.to_str().unwrap());
+    reopened.load_file_views();
+    assert!(reopened
+        .editor
+        .replace_parked_buffer(number, Buffer::open(file.to_str().unwrap()).unwrap()));
+    reopened.save_file_views().unwrap();
+    assert!(store.load(&file).is_some());
+    fs::remove_dir_all(dir).unwrap();
+}
