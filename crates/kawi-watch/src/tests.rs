@@ -141,3 +141,30 @@ fn rewatches_a_directory_after_it_is_recreated() {
     drop(service);
     fs::remove_dir_all(dir).expect("cleanup");
 }
+
+#[test]
+fn an_empty_event_batch_rescans_the_watched_directories() {
+    let dir = temp_dir("rescan");
+    fs::write(dir.join("a.txt"), "a\n").expect("write");
+    let paths = changed_paths(Vec::new(), &BTreeSet::from([dir.clone()]));
+    assert!(paths.contains(&dir));
+    assert!(paths.contains(&dir.join("a.txt")));
+    fs::remove_dir_all(dir).expect("cleanup");
+}
+
+#[test]
+fn a_path_event_batch_is_passed_through() {
+    let paths = vec![PathBuf::from("a.txt")];
+    let watched = BTreeSet::from([PathBuf::from("dir")]);
+    assert_eq!(changed_paths(paths.clone(), &watched), paths);
+}
+
+#[test]
+fn rescan_reports_a_missing_watched_directory() {
+    let dir = temp_dir("rescan_missing");
+    fs::remove_dir_all(&dir).expect("remove");
+    assert_eq!(
+        changed_paths(Vec::new(), &BTreeSet::from([dir.clone()])),
+        vec![dir]
+    );
+}
