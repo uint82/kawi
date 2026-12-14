@@ -16,13 +16,17 @@ const PASTE_DISABLE: &str = "\x1b[?2004l";
 pub struct TerminalGuard;
 
 pub fn init() -> Result<TerminalGuard> {
+    // The guard exists before the first fallible step so a partial init still
+    // restores the terminal on the way out. Cleanup is best-effort, so undoing
+    // steps that never ran is harmless.
+    let guard = TerminalGuard;
     enable_raw()?;
     enter_screen()?;
     apply_initial_style()?;
     enable_mouse()?;
     enable_bracketed_paste()?;
     enable_focus_change()?;
-    Ok(TerminalGuard)
+    Ok(guard)
 }
 
 pub fn size() -> Result<(u16, u16)> {
