@@ -52,7 +52,7 @@ fn block_spans(
             continue;
         };
         let to = if ragged {
-            char_count(text)
+            display::screen_len(text, view.tabstop)
         } else {
             right.saturating_add(1)
         };

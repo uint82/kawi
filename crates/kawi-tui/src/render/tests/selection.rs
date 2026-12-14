@@ -267,3 +267,43 @@ fn block_selection_pads_short_rows() {
     assert_eq!(spans[0].text, "ab  ");
     assert_eq!(spans[1].text, "abcd");
 }
+
+#[test]
+fn ragged_block_selection_covers_a_tab_expanded_row() {
+    let lines = lines_of("\tab");
+    let spans = spans_of(
+        &lines,
+        0,
+        Some(Selection::Block {
+            top: 0,
+            left: 0,
+            bottom: 0,
+            right: 0,
+            ragged: true,
+        }),
+        &viewport(),
+        None,
+    );
+    assert_eq!(spans.len(), 1);
+    assert_eq!(spans[0].text, "        ab");
+}
+
+#[test]
+fn ragged_block_selection_covers_wide_characters() {
+    let lines = lines_of("中a");
+    let spans = spans_of(
+        &lines,
+        0,
+        Some(Selection::Block {
+            top: 0,
+            left: 0,
+            bottom: 0,
+            right: 0,
+            ragged: true,
+        }),
+        &viewport(),
+        None,
+    );
+    assert_eq!(spans.len(), 1);
+    assert_eq!(spans[0].text, "中a");
+}
