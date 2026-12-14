@@ -50,7 +50,7 @@ fn main() -> Result<()> {
     if run_utility(&args)? {
         return Ok(());
     }
-    if args.iter().any(|arg| is_wait_flag(arg)) {
+    if wait_editor_requested(&args) {
         return run_wait_editor(&args);
     }
     let load_plugins = !has_no_plugins(&args);
@@ -115,19 +115,21 @@ fn run_utility(args: &[String]) -> Result<bool> {
 }
 
 fn has_no_plugins(args: &[String]) -> bool {
-    for arg in args {
-        if arg == "--" {
-            break;
-        }
-        if arg == "--no-plugins" {
-            return true;
-        }
-    }
-    false
+    any_before_separator(args, |arg| arg == "--no-plugins")
+}
+
+fn any_before_separator(args: &[String], predicate: impl Fn(&str) -> bool) -> bool {
+    args.iter()
+        .take_while(|arg| arg.as_str() != "--")
+        .any(|arg| predicate(arg))
 }
 
 fn is_wait_flag(arg: &str) -> bool {
     arg == "--git-editor" || arg == "--wait"
+}
+
+fn wait_editor_requested(args: &[String]) -> bool {
+    any_before_separator(args, is_wait_flag)
 }
 
 fn run_wait_editor(args: &[String]) -> Result<()> {
@@ -322,5 +324,22 @@ mod tests {
             parse_cli(vec!["--".to_string(), "--no-plugins".to_string()]),
             Some("--no-plugins".to_string())
         );
+    }
+
+    #[test]
+    fn separator_hides_wait_flags() {
+        assert!(!wait_editor_requested(&[
+            "--".to_string(),
+            "--wait".to_string(),
+            "notes.txt".to_string()
+        ]));
+    }
+
+    #[test]
+    fn wait_flag_before_the_separator_is_seen() {
+        assert!(wait_editor_requested(&[
+            "--wait".to_string(),
+            "notes.txt".to_string()
+        ]));
     }
 }
