@@ -58,7 +58,9 @@ pub fn slice_screen_into(
         if start >= to {
             break;
         }
-        if grapheme.text() == "\t" {
+        if grapheme.text() == "\t" || start < from {
+            // A grapheme cut by the left edge can only be blank padding:
+            // terminals have no way to draw half a wide glyph.
             let count = end.min(to).saturating_sub(start.max(from));
             push_spaces(out, count);
             visible = visible.saturating_add(count);
@@ -149,6 +151,17 @@ mod tests {
         assert_eq!(screen_col(line, 3, 8), 1);
         assert_eq!(screen_col(line, 4, 8), 2);
         assert_eq!(screen_len(line, 8), 3);
+    }
+
+    #[test]
+    fn slice_screen_pads_a_wide_grapheme_cut_by_the_left_edge() {
+        assert_eq!(slice_screen("中ab", 1, 3, 8), " a");
+    }
+
+    #[test]
+    fn slice_screen_pads_a_cluster_cut_by_the_left_edge() {
+        let line = format!("x{FAMILY}y");
+        assert_eq!(slice_screen(&line, 2, 4, 8), " y");
     }
 
     #[test]
