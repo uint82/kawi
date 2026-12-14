@@ -26,6 +26,9 @@ pub fn load(path: &Path) -> Result<Option<GitFile>> {
         return Ok(None);
     };
     let relpath = relative_path(&root, &path)?;
+    let Some(relpath) = relpath else {
+        return Ok(None);
+    };
     let entry = index_entry(&root, &relpath)?;
     let Some(entry) = entry else {
         if is_ignored(&root, &relpath)? {
@@ -134,15 +137,21 @@ fn find_root(path: &Path) -> Result<Option<PathBuf>> {
     Ok(Some(root))
 }
 
-fn relative_path(root: &Path, path: &Path) -> Result<String> {
+fn relative_path(root: &Path, path: &Path) -> Result<Option<String>> {
     let relative = path
         .strip_prefix(root)
         .with_context(|| format!("{} is outside {}", path.display(), root.display()))?;
-    Ok(relative
-        .components()
-        .map(|component| component.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/"))
+    // Git paths are bytes. A name that is not UTF-8 cannot round-trip through
+    // the String-based editor, and a lossy name would address the wrong file,
+    // so report no git file instead.
+    let mut parts = Vec::new();
+    for component in relative.components() {
+        let Some(part) = component.as_os_str().to_str() else {
+            return Ok(None);
+        };
+        parts.push(part);
+    }
+    Ok(Some(parts.join("/")))
 }
 
 struct IndexEntry {
@@ -455,6 +464,28 @@ mod tests {
         let base = file.base.clone();
         stage(&mut file, &base, &buffer, false);
         assert_eq!(index_text(&dir, "foo bar.txt"), "a\nB\n");
+    }
+
+    #[test]
+    #[cfg(all(unix, not(target_os = "macos")))]
+    // TODO: enable on macOS when the filesystem accepts non-UTF-8 names.
+    fn non_utf8_path_has_no_git_file() {
+        use std::os::unix::ffi::OsStringExt;
+        let dir = repo("non_utf8");
+        let path = dir.join(std::ffi::OsString::from_vec(b"caf\xe9.txt".to_vec()));
+        write(&path, "a\n");
+        commit_all(&dir);
+        assert!(load(&path).unwrap().is_none());
+    }
+
+    #[test]
+    fn tracked_utf8_path_keeps_its_name() {
+        let dir = repo("utf8_name");
+        let path = dir.join("café.txt");
+        write(&path, "a\n");
+        commit_all(&dir);
+        let file = load(&path).unwrap().unwrap();
+        assert_eq!(file.relpath, "café.txt");
     }
 
     #[test]
