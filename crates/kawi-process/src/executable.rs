@@ -93,6 +93,9 @@ fn elf32_interpreter(file: &mut std::fs::File) -> Option<PathBuf> {
 }
 
 #[cfg(unix)]
+const MAX_INTERPRETER_BYTES: usize = 4096;
+
+#[cfg(unix)]
 fn read_interpreter(
     file: &mut std::fs::File,
     phoff: u64,
@@ -102,10 +105,19 @@ fn read_interpreter(
 ) -> Option<PathBuf> {
     use std::io::{Read, Seek, SeekFrom};
     const PT_INTERP: u32 = 3;
+    // The last field we read ends at byte 40 in ELF64 program headers (filesz)
+    // and at byte 20 in ELF32 ones (p_offset is 4, p_filesz is 16).
+    let required = match offset_size {
+        8 => 40,
+        _ => 20,
+    };
+    if usize::from(phentsize) < required {
+        return None;
+    }
     let mut entry = vec![0u8; phentsize as usize];
-    for index in 0..phnum as u64 {
-        file.seek(SeekFrom::Start(phoff + index * phentsize as u64))
-            .ok()?;
+    for index in 0..u64::from(phnum) {
+        let entry_start = phoff.checked_add(index.checked_mul(u64::from(phentsize))?)?;
+        file.seek(SeekFrom::Start(entry_start)).ok()?;
         file.read_exact(&mut entry).ok()?;
         let kind = u32::from_le_bytes(entry[0..4].try_into().ok()?);
         if kind != PT_INTERP {
@@ -121,7 +133,11 @@ fn read_interpreter(
                 u64::from(u32::from_le_bytes(entry[16..20].try_into().ok()?)),
             ),
         };
-        let mut bytes = vec![0u8; usize::try_from(size).ok()?];
+        let size = usize::try_from(size).ok()?;
+        if size > MAX_INTERPRETER_BYTES {
+            return None;
+        }
+        let mut bytes = vec![0u8; size];
         file.seek(SeekFrom::Start(offset)).ok()?;
         file.read_exact(&mut bytes).ok()?;
         let text = bytes.split(|byte| *byte == 0).next()?;
@@ -203,6 +219,66 @@ mod tests {
         let file = dir.join("server");
         executable(&file);
         assert_eq!(find_executable_in("./server", &dir), Some(file));
+    }
+
+    #[cfg(unix)]
+    fn elf64_file(phoff: u64, phentsize: u16, phnum: u16, program_headers: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![0u8; 64];
+        bytes[..4].copy_from_slice(b"\x7fELF");
+        bytes[4] = 2;
+        bytes[5] = 1;
+        bytes[6] = 1;
+        bytes[32..40].copy_from_slice(&phoff.to_le_bytes());
+        bytes[54..56].copy_from_slice(&phentsize.to_le_bytes());
+        bytes[56..58].copy_from_slice(&phnum.to_le_bytes());
+        bytes.extend_from_slice(program_headers);
+        bytes
+    }
+
+    #[cfg(unix)]
+    fn write_elf(dir: &Path, bytes: &[u8]) -> PathBuf {
+        let path = dir.join("server");
+        fs::write(&path, bytes).expect("write elf");
+        path
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn reads_a_valid_interpreter() {
+        let dir = temp_dir("elf_interp");
+        let interp = "/lib64/ld-linux-x86-64.so.2";
+        let mut header = [0u8; 56];
+        header[0..4].copy_from_slice(&3u32.to_le_bytes());
+        header[8..16].copy_from_slice(&120u64.to_le_bytes());
+        header[32..40].copy_from_slice(&(interp.len() as u64 + 1).to_le_bytes());
+        let mut bytes = elf64_file(64, 56, 1, &header);
+        assert_eq!(bytes.len(), 120);
+        bytes.extend_from_slice(interp.as_bytes());
+        bytes.push(0);
+        let file = write_elf(&dir, &bytes);
+        assert_eq!(executable_interpreter(&file), Some(PathBuf::from(interp)));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn ignores_a_program_header_entry_that_is_too_small() {
+        let dir = temp_dir("elf_small");
+        let file = write_elf(&dir, &elf64_file(64, 2, 1, &[0u8; 2]));
+        assert_eq!(executable_interpreter(&file), None);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn ignores_an_interpreter_larger_than_a_path() {
+        let dir = temp_dir("elf_huge");
+        let mut header = [0u8; 56];
+        header[0..4].copy_from_slice(&3u32.to_le_bytes());
+        header[32..40].copy_from_slice(&u64::MAX.to_le_bytes());
+        let file = write_elf(&dir, &elf64_file(64, 56, 1, &header));
+        assert_eq!(executable_interpreter(&file), None);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
