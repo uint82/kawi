@@ -49,6 +49,11 @@ impl App {
     }
 
     fn load_file_view(&mut self, number: usize) -> bool {
+        // A pending buffer is still empty on disk's behalf, so hashing it would
+        // reject the stored folds. Retry once it has been loaded.
+        if self.editor.is_buffer_pending(number) {
+            return false;
+        }
         let Some(store) = self.file_views.clone() else {
             return false;
         };
@@ -76,12 +81,18 @@ impl App {
         let Some(store) = self.file_views.clone() else {
             return Ok(());
         };
-        let Some((path, _)) = self.buffer_view_key(number) else {
+        let Some(key) = self.buffer_view_key(number) else {
             return Ok(());
         };
+        // A parked buffer that never synced its view still holds the stored
+        // folds; writing its empty state would delete them.
+        if !self.loaded_views.contains(&key) && self.editor.buffer_number() != number {
+            return Ok(());
+        }
+        let path = Path::new(&key.0);
         match self.fold_view(number) {
-            Some(folds) => store.save(Path::new(&path), &folds),
-            None => store.remove(Path::new(&path)),
+            Some(folds) => store.save(path, &folds),
+            None => store.remove(path),
         }
     }
 
