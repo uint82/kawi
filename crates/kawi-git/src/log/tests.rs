@@ -78,6 +78,19 @@ fn streams_commits_newest_first() {
 }
 
 #[test]
+fn keeps_every_commit_after_an_empty_subject() {
+    let dir = repo("empty_subject");
+    commit(&dir, "a.txt", "one");
+    fs::write(dir.join("b.txt"), "two").unwrap();
+    git(&dir, &["add", "b.txt"]);
+    git(&dir, &["commit", "-q", "--allow-empty-message", "-m", ""]);
+    commit(&dir, "c.txt", "three");
+    let entries = collect(start(&dir, LogOptions::default()));
+    assert_eq!(entries.len(), 3);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn filters_logs_and_follows_files() {
     let dir = repo("filters");
     commit(&dir, "a.txt", "first");

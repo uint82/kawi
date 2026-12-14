@@ -118,7 +118,11 @@ fn read_stream(
             Ok(0) => break,
             Ok(_) => {
                 let token = buffer.strip_suffix(&[0]).unwrap_or(&buffer);
-                if token.is_empty() {
+                // The -z record terminator NUL follows the \x1e of the last
+                // field, so it arrives as an empty token between records.
+                // Inside a record an empty token is a real field value,
+                // for example an empty subject.
+                if token.is_empty() && pending.is_empty() {
                     continue;
                 }
                 pending.push(token.to_vec());
