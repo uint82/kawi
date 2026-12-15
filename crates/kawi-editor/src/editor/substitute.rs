@@ -295,7 +295,7 @@ impl Editor {
                 continue;
             }
             let chosen: Vec<(usize, usize)> = if settings.all {
-                spans
+                non_overlapping_spans(spans)
             } else {
                 spans.into_iter().take(1).collect()
             };
@@ -371,6 +371,20 @@ impl Editor {
 pub(super) struct SubstitutedLine {
     pub text: String,
     pub inserted: Vec<(usize, usize)>,
+}
+
+// The matcher reports every hit, including overlapping ones (aa on aaa gives
+// starts 0 and 1). Substitution walks the line left to right, so keep only the
+// first of each overlapping run; the rest would start before the previous
+// replacement ended.
+fn non_overlapping_spans(spans: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+    let mut chosen: Vec<(usize, usize)> = Vec::with_capacity(spans.len());
+    for span in spans {
+        if chosen.last().is_none_or(|(_, end)| span.0 >= *end) {
+            chosen.push(span);
+        }
+    }
+    chosen
 }
 
 pub(super) fn substitute_line(
@@ -532,6 +546,20 @@ mod tests {
             Ok(Some("3 substitutions on 1 line".to_string()))
         );
         assert_eq!(lines(&editor), ["X X X"]);
+    }
+
+    #[test]
+    fn global_substitution_skips_overlapping_matches() {
+        let mut editor = editor_with("aaa\n");
+        run(&mut editor, "s/aa/X/g").expect("substitute");
+        assert_eq!(lines(&editor), ["Xa"]);
+    }
+
+    #[test]
+    fn global_substitution_continues_after_a_long_overlap() {
+        let mut editor = editor_with("ababa\n");
+        run(&mut editor, "s/aba/X/g").expect("substitute");
+        assert_eq!(lines(&editor), ["Xba"]);
     }
 
     #[test]
