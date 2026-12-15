@@ -131,7 +131,12 @@ impl DirectoryFs for FakeFs {
 
     fn create_dir(&mut self, path: &Path) -> io::Result<()> {
         self.record(Call::CreateDirectory(path.to_path_buf()))?;
-        self.paths.insert(path.to_path_buf(), true);
+        for ancestor in path.ancestors() {
+            if ancestor.as_os_str().is_empty() || self.paths.contains_key(ancestor) {
+                break;
+            }
+            self.paths.insert(ancestor.to_path_buf(), true);
+        }
         Ok(())
     }
 

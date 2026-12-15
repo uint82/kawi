@@ -29,6 +29,19 @@ fn executor_rolls_back_the_first_failure() {
 }
 
 #[test]
+fn executor_rolls_back_directories_created_as_parents() {
+    let mut fs = FakeFs::new(&[("/project", true)]).fail_at(1);
+    let plan = plan(vec![
+        Operation::CreateDirectory(PathBuf::from("/project/a/b")),
+        Operation::CreateFile(PathBuf::from("/project/c.txt")),
+    ]);
+    let outcome = execute(&plan, &mut fs);
+    assert!(outcome.error.is_some());
+    assert!(outcome.rollback_errors.is_empty());
+    assert!(!fs.exists(std::path::Path::new("/project/a")));
+}
+
+#[test]
 fn executor_reports_each_operation_kind() {
     let mut fs = FakeFs::new(&[("/project/a.txt", false)]);
     let plan = plan(vec![
