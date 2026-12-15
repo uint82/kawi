@@ -1,4 +1,4 @@
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +18,7 @@ pub(crate) enum LockState {
 #[derive(Debug)]
 pub(crate) struct Lock {
     path: PathBuf,
+    file: Option<File>,
     owned: bool,
 }
 
@@ -26,12 +27,17 @@ impl Lock {
         if !self.owned {
             return;
         }
-        let _ = fs::remove_file(&self.path);
         self.owned = false;
+        let _ = remove_lock(&self.path);
+        self.file.take();
     }
 
     pub(crate) fn keep(&mut self) {
         self.owned = false;
+        if let Some(file) = self.file.take() {
+            // The lock lives exactly as long as the descriptor does.
+            std::mem::forget(file);
+        }
     }
 }
 
@@ -44,39 +50,63 @@ impl Drop for Lock {
 pub(crate) fn acquire(directory: &Path) -> Result<LockState> {
     let path = directory.join(LOCK_NAME);
     for _ in 0..3 {
-        match create(&path) {
-            Ok(Some(())) => {
-                return Ok(LockState::Acquired(Lock { path, owned: true }));
-            }
-            Ok(None) => {}
-            Err(error) => return Err(error),
+        let mut file = open(&path)?;
+        if !try_lock(&file)? {
+            return Ok(LockState::Busy(read_owner(&path)?.unwrap_or_default()));
         }
-        let Some(owner) = read_owner(&path)? else {
-            remove_lock(&path)?;
+        if !is_current(&file, &path) {
+            // A previous owner unlinked the file between our open and lock.
             continue;
-        };
-        if is_alive(owner) {
-            return Ok(LockState::Busy(owner));
         }
-        remove_lock(&path)?;
+        write_owner(&mut file)?;
+        return Ok(LockState::Acquired(Lock {
+            path,
+            file: Some(file),
+            owned: true,
+        }));
     }
     anyhow::bail!("could not acquire the workspace recovery lock")
 }
 
-fn create(path: &Path) -> Result<Option<()>> {
+fn open(path: &Path) -> Result<File> {
     let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
+    options.read(true).write(true).create(true);
     apply_mode(&mut options);
-    let mut file = match options.open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(None),
-        Err(error) => return Err(error).with_context(|| format!("create {}", path.display())),
-    };
-    writeln!(file, "{}", std::process::id())
-        .with_context(|| format!("write {}", path.display()))?;
-    file.sync_all()
-        .with_context(|| format!("sync {}", path.display()))?;
-    Ok(Some(()))
+    options
+        .open(path)
+        .with_context(|| format!("open {}", path.display()))
+}
+
+fn try_lock(file: &File) -> Result<bool> {
+    match file.try_lock() {
+        Ok(()) => Ok(true),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(false),
+        Err(std::fs::TryLockError::Error(error)) => {
+            Err(error).context("lock the workspace recovery lock")
+        }
+    }
+}
+
+fn write_owner(file: &mut File) -> Result<()> {
+    file.set_len(0).context("truncate the recovery lock")?;
+    writeln!(file, "{}", std::process::id()).context("write the recovery lock")?;
+    file.sync_all().context("sync the recovery lock")
+}
+
+// The pid is only a label for the busy message; ownership comes from the
+// OS lock, so a stale or empty label must not decide anything.
+#[cfg(unix)]
+fn is_current(file: &File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (file.metadata(), fs::metadata(path)) {
+        (Ok(locked), Ok(linked)) => locked.dev() == linked.dev() && locked.ino() == linked.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn is_current(_file: &File, _path: &Path) -> bool {
+    true
 }
 
 fn read_owner(path: &Path) -> Result<Option<u32>> {
@@ -102,20 +132,6 @@ fn apply_mode(options: &mut OpenOptions) {
 
 #[cfg(not(unix))]
 fn apply_mode(_options: &mut OpenOptions) {}
-
-#[cfg(unix)]
-pub(crate) fn is_alive(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-    let result = unsafe { libc::kill(pid as libc::pid_t, 0) };
-    result == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
-}
-
-#[cfg(not(unix))]
-pub(crate) fn is_alive(pid: u32) -> bool {
-    pid != 0
-}
 
 #[cfg(test)]
 mod tests {
@@ -181,9 +197,37 @@ mod tests {
     }
 
     #[test]
-    fn the_current_process_is_alive() {
-        assert!(is_alive(std::process::id()));
-        assert!(!is_alive(0));
+    fn an_unlabeled_lock_is_busy_not_stale() {
+        let dir = temp_dir("unlabeled");
+        let path = dir.join(LOCK_NAME);
+        let holder = open(&path).unwrap();
+        assert!(try_lock(&holder).unwrap());
+        match acquire(&dir).unwrap() {
+            LockState::Busy(_) => {}
+            LockState::Acquired(_) => panic!("expected a busy lock"),
+        }
+        drop(holder);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_lock_file_still_on_disk_is_current() {
+        let dir = temp_dir("current");
+        let path = dir.join(LOCK_NAME);
+        let file = open(&path).unwrap();
+        assert!(is_current(&file, &path));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_lock_file_replaced_on_disk_is_not_current() {
+        let dir = temp_dir("replaced");
+        let path = dir.join(LOCK_NAME);
+        let file = open(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        let _replacement = open(&path).unwrap();
+        assert!(!is_current(&file, &path));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
