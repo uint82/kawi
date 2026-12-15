@@ -107,13 +107,7 @@ impl<'a, F: DirectoryFs> Execution<'a, F> {
         match operation {
             Operation::Rename { from, to, force } => self.rename(index, from, to, *force)?,
             Operation::Copy { from, to } => self.copy(index, from, to)?,
-            Operation::CreateDirectory(path) => {
-                self.fs.create_dir(path)?;
-                self.undo.push(Undo::Remove {
-                    path: path.clone(),
-                    kind: Removal::Directory,
-                });
-            }
+            Operation::CreateDirectory(path) => self.create_directory(path)?,
             Operation::CreateFile(path) => {
                 self.fs.create_file(path)?;
                 self.undo.push(Undo::Remove {
@@ -124,6 +118,29 @@ impl<'a, F: DirectoryFs> Execution<'a, F> {
             Operation::Trash(_) => self.stage_delete(index)?,
         }
         Ok(())
+    }
+
+    fn create_directory(&mut self, path: &Path) -> io::Result<()> {
+        for dir in self.missing_directories(path) {
+            self.fs.create_dir(&dir)?;
+            self.undo.push(Undo::Remove {
+                path: dir,
+                kind: Removal::Directory,
+            });
+        }
+        Ok(())
+    }
+
+    // The fs layer uses create_dir_all, so create each missing level on its own
+    // and record it; a rollback then removes exactly what this operation made.
+    fn missing_directories(&self, path: &Path) -> Vec<PathBuf> {
+        let mut missing: Vec<PathBuf> = path
+            .ancestors()
+            .take_while(|ancestor| ancestor.parent().is_some() && !self.fs.exists(ancestor))
+            .map(Path::to_path_buf)
+            .collect();
+        missing.reverse();
+        missing
     }
 
     fn rename(&mut self, operation: usize, from: &Path, to: &Path, force: bool) -> io::Result<()> {
