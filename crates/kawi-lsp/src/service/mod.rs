@@ -37,6 +37,7 @@ mod position;
 mod pull_diagnostics;
 mod rename;
 mod request;
+mod show_message;
 mod shutdown;
 mod signature_help;
 mod symbols;
@@ -433,6 +434,18 @@ pub struct FormattingEvent {
     pub edit: WorkspaceEdit,
 }
 
+// The server is holding its breath until `show_message_reply` answers.
+// Actions carry display titles only; the full items stay in the manager,
+// which is where the request id also lives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShowMessageRequestEvent {
+    pub request: u64,
+    pub server: String,
+    pub level: MessageLevel,
+    pub message: String,
+    pub actions: Vec<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FormattingSettings {
     pub tab_size: u32,
@@ -476,6 +489,7 @@ pub enum LspEvent {
         level: MessageLevel,
         message: String,
     },
+    ShowMessageRequest(ShowMessageRequestEvent),
     Log {
         server: String,
         message: String,
@@ -786,6 +800,10 @@ impl LspService {
         })
     }
 
+    pub fn show_message_reply(&self, request: u64, action: Option<usize>) -> bool {
+        self.send(Command::ShowMessageReply { request, action })
+    }
+
     pub fn cancel(&self, request: u64) {
         let _ = self.send(Command::Cancel { request });
     }
@@ -941,6 +959,10 @@ pub(crate) enum Command {
     WatchedFiles {
         files: Vec<(PathBuf, WatchedFileChange)>,
     },
+    ShowMessageReply {
+        request: u64,
+        action: Option<usize>,
+    },
     Cancel {
         request: u64,
     },
@@ -979,6 +1001,8 @@ struct Manager {
     pending_symbol_resolves: HashMap<u64, symbols::PendingSymbolResolve>,
     symbol_resolve_items: HashMap<u64, symbols::StoredWorkspaceSymbol>,
     pending_colors: HashMap<u64, colors::PendingColors>,
+    pending_show_messages: HashMap<u64, show_message::PendingShowMessage>,
+    next_show_message_request: u64,
     next_symbol_item: u64,
     pending_commands: HashMap<RequestId, ClientKey>,
     pull_diagnostics: pull_diagnostics::PullDiagnostics,

@@ -34,6 +34,8 @@ impl Manager {
             pending_symbol_resolves: HashMap::new(),
             symbol_resolve_items: HashMap::new(),
             pending_colors: HashMap::new(),
+            pending_show_messages: HashMap::new(),
+            next_show_message_request: 0,
             next_symbol_item: 0,
             pending_commands: HashMap::new(),
             pull_diagnostics: pull_diagnostics::PullDiagnostics::default(),
@@ -218,6 +220,9 @@ impl Manager {
                 arguments,
             } => self.execute_command(path, server, command, arguments),
             Command::WorkspaceDiagnostics => self.request_workspace_diagnostics(),
+            Command::ShowMessageReply { request, action } => {
+                self.reply_show_message_request(request, action)
+            }
             Command::WatchedFiles { files } => self.did_change_watched_files(&files),
             Command::Cancel { request } => self.cancel_request(request),
             Command::Lifecycle {

@@ -6,10 +6,11 @@ use crate::workspace::file_uri;
 use crate::ServerConfig;
 use lsp_types::{
     ClientCapabilities, FailureHandlingKind, GeneralClientCapabilities, InitializeParams,
-    InitializeResult, PositionEncodingKind, PrepareSupportDefaultBehavior,
-    PublishDiagnosticsClientCapabilities, RenameClientCapabilities, RenameOptions,
-    TextDocumentClientCapabilities, TextDocumentSyncCapability, TextDocumentSyncSaveOptions,
-    WindowClientCapabilities, WorkspaceClientCapabilities, WorkspaceEditClientCapabilities,
+    InitializeResult, MessageActionItemCapabilities, PositionEncodingKind,
+    PrepareSupportDefaultBehavior, PublishDiagnosticsClientCapabilities, RenameClientCapabilities,
+    RenameOptions, ShowMessageRequestClientCapabilities, TextDocumentClientCapabilities,
+    TextDocumentSyncCapability, TextDocumentSyncSaveOptions, WindowClientCapabilities,
+    WorkspaceClientCapabilities, WorkspaceEditClientCapabilities,
     WorkspaceFileOperationsClientCapabilities, WorkspaceFolder,
 };
 use serde_json::Value;
@@ -505,6 +506,13 @@ fn initialize_capabilities() -> ClientCapabilities {
         }),
         window: Some(WindowClientCapabilities {
             work_done_progress: Some(true),
+            // True because the reply is the item as received, extra
+            // properties and all. Advertising it would be a lie otherwise.
+            show_message: Some(ShowMessageRequestClientCapabilities {
+                message_action_item: Some(MessageActionItemCapabilities {
+                    additional_properties_support: Some(true),
+                }),
+            }),
             ..WindowClientCapabilities::default()
         }),
         text_document: Some(TextDocumentClientCapabilities {
