@@ -88,6 +88,7 @@ mod restore;
 mod retarget;
 mod save;
 mod save_all;
+mod show_message;
 mod signature;
 mod signcolumn;
 mod snippet;
@@ -224,6 +225,7 @@ pub struct App {
     diagnostic_popup: Option<diagnostic_popup::DiagnosticPopup>,
     help: Option<help::HelpSession>,
     code_actions: Option<code_action::CodeActionSession>,
+    message_prompt: Option<show_message::ShowMessageSession>,
     git: Option<GitSession>,
     git_path: Option<PathBuf>,
     git_load: Option<kawi_git::FileLoadService>,
@@ -363,6 +365,7 @@ impl App {
             diagnostic_popup: None,
             help: None,
             code_actions: None,
+            message_prompt: None,
             git: None,
             git_path: None,
             git_load: None,
@@ -985,6 +988,12 @@ impl App {
         if let Some(event) = self.lsp.take_code_actions() {
             self.handle_code_action_event(event);
         }
+        // Taken only into a free slot. A queued request that jumped the
+        // gun would put its text on the message row over the prompt the
+        // user is actually looking at.
+        if self.message_prompt.is_none() {
+            self.activate_next_show_message();
+        }
         self.handle_formatting_result();
         self.sync_rename();
         self.handle_file_operation_result();
@@ -1062,6 +1071,7 @@ impl App {
             || self.completion.is_some()
             || self.snippet_choices.is_some()
             || self.code_actions.is_some()
+            || self.message_prompt.is_some()
             || self.signature.is_some()
             || self.conflict.is_some()
         {
@@ -1225,6 +1235,7 @@ impl App {
             || self.completion.is_some()
             || self.snippet_choices.is_some()
             || self.code_actions.is_some()
+            || self.message_prompt.is_some()
             || self.diagnostic_popup.is_some()
             || self.hover.is_some()
             || self.conflict.is_some()
@@ -1357,6 +1368,9 @@ impl App {
         }
         if self.code_actions.is_some() {
             return self.handle_code_action_key(key);
+        }
+        if self.message_prompt.is_some() {
+            return self.handle_message_prompt_key(key);
         }
         if self.snippet_choices.is_some() && self.handle_snippet_choice_key(key) {
             return Ok(false);
@@ -1961,6 +1975,9 @@ impl App {
         }
         if self.code_actions.take().is_some() {
             self.lsp.cancel_code_actions();
+        }
+        if let Some(session) = self.message_prompt.take() {
+            self.answer_show_message(&session, None);
         }
         self.hover = None;
         self.diagnostic_popup = None;

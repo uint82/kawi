@@ -15,12 +15,12 @@ use kawi_lsp::{
     CompletionTrigger, CursorPosition, Diagnostic, DiagnosticMode, DiagnosticsEvent,
     FileOperationEvent, FormatterConfig, FormattingEvent, FormattingSettings, LanguageWarning,
     Languages, LspCommand, LspEvent, LspService, MessageLevel, ProgressEvent, RenameEvent,
-    RenameReady, ServerState, SignatureHelpEvent, SignatureTrigger, StatusEvent, WatchedFileChange,
-    WorkspaceDiagnosticState,
+    RenameReady, ServerState, ShowMessageRequestEvent, SignatureHelpEvent, SignatureTrigger,
+    StatusEvent, WatchedFileChange, WorkspaceDiagnosticState,
 };
 use kawi_syntax::LanguageId;
 use kawi_tui::frame::DiagnosticSpan;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
@@ -63,6 +63,10 @@ pub struct LspUi {
     file_operation: Option<FileOperationEvent>,
     symbols: symbols::LspSymbols,
     pending_change: Option<PendingChange>,
+    // Servers can stack requests while a prompt is open. They wait here in
+    // arrival order; the app takes one at a time so the message row always
+    // names the question actually on screen.
+    show_message_requests: VecDeque<ShowMessageRequestEvent>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +90,7 @@ impl LspUi {
         self.delete_files = false;
         self.file_operation = None;
         self.pending_change = None;
+        self.show_message_requests.clear();
         let languages = Languages::load(path);
         self.languages_path = Some(path.to_path_buf());
         let warnings = languages.warnings().to_vec();
@@ -235,6 +240,7 @@ impl LspUi {
 
     pub fn detach(&mut self) -> bool {
         self.pending_change = None;
+        self.show_message_requests.clear();
         self.text.cancel_all(self.service.as_ref());
         self.colors.reset(self.service.as_ref());
         self.close_current();
@@ -431,6 +437,16 @@ impl LspUi {
 
     pub fn take_code_actions(&mut self) -> Option<CodeActionEvent> {
         self.text.take_code_actions()
+    }
+
+    pub fn take_show_message_request(&mut self) -> Option<ShowMessageRequestEvent> {
+        self.show_message_requests.pop_front()
+    }
+
+    pub fn show_message_reply(&mut self, request: u64, action: Option<usize>) -> bool {
+        self.service
+            .as_ref()
+            .is_some_and(|service| service.show_message_reply(request, action))
     }
 
     pub fn take_formatting(&mut self) -> Option<FormattingEvent> {
@@ -835,7 +851,7 @@ impl LspUi {
         service.close(path);
     }
 
-    fn apply_event(&mut self, event: LspEvent) -> bool {
+    pub(super) fn apply_event(&mut self, event: LspEvent) -> bool {
         match event {
             LspEvent::Status(status) => {
                 self.apply_status(status);
@@ -985,6 +1001,10 @@ impl LspUi {
                 self.message = Some(format_message(&server, level, &message));
                 true
             }
+            LspEvent::ShowMessageRequest(event) => {
+                self.show_message_requests.push_back(event);
+                true
+            }
             LspEvent::Log { .. } => false,
         }
     }
@@ -1113,7 +1133,7 @@ fn format_status(server: &str, state: ServerState, message: Option<&String>) -> 
     }
 }
 
-fn format_message(server: &str, level: MessageLevel, message: &str) -> String {
+pub(super) fn format_message(server: &str, level: MessageLevel, message: &str) -> String {
     let message = one_line(message);
     match level {
         MessageLevel::Error => format!("{server}: E: {message}"),
