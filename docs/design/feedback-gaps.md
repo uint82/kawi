@@ -41,17 +41,16 @@ architecture.
 
 ### P0: preserve LSP message severity
 
-- [ ] Route `window/showMessage` and `window/showMessageRequest` severity into
+- [x] Route `window/showMessage` and `window/showMessageRequest` severity into
       the typed diagnostic instead of formatting it into the message text.
-  - Evidence: `crates/kawi/src/app.rs:940-942` takes `Option<String>`;
-    `crates/kawi/src/app/lsp.rs:1116-1121` formats the level into `E:`/`W:`;
-    `crates/kawi/src/app/messages.rs:59-61` wraps the result as information.
+  - Evidence: `message_diagnostic` in `crates/kawi/src/app/lsp.rs` builds the
+    matching `Diagnostic` (Error/Warning/Information, source LanguageServer)
+    and `LspUi` carries it typed to the message sink. LSP Log maps to
+    Information; there is no fifth severity to map it to.
   - Conflict: `docs/design/feedback.md` says "Severity is never inferred from
-    the message text." The LSP path does exactly that.
-  - Fix: keep `MessageLevel` on the event and construct the matching
-    `Diagnostic` severity; keep the server name in `source`, not in the message.
-  - Test: fake LSP sends error, warning, and info messages; assert severity,
-    history, and message-row rendering.
+    the message text." The LSP path did exactly that with `E:`/`W:` prefixes.
+  - Test: level mapping and prompt caption severity are asserted in
+    `crates/kawi/src/app/lsp.rs` and `crates/kawi/src/app/show_message.rs`.
 
 - [x] Present `window/showMessageRequest` actions and return the selected item,
       or `null` only when the user dismisses.

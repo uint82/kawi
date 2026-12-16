@@ -54,7 +54,7 @@ pub struct LspUi {
     rename_edit: Option<RenameEvent>,
     rename_error: Option<u64>,
     display: Option<String>,
-    message: Option<String>,
+    message: Option<AppDiagnostic>,
     formatting_failure: Option<(u64, String)>,
     diagnostic_updates: Vec<DiagnosticUpdate>,
     completion_capabilities: BTreeMap<String, CompletionCapabilitiesEvent>,
@@ -102,7 +102,7 @@ impl LspUi {
             Err(error) => {
                 self.languages = Some(languages);
                 self.service = None;
-                self.message = Some(format!("lsp: {error}"));
+                self.message = Some(AppDiagnostic::information(format!("lsp: {error}")));
             }
         }
         self.update_display();
@@ -774,7 +774,7 @@ impl LspUi {
         self.diagnostics.spans(window, rows)
     }
 
-    pub fn take_message(&mut self) -> Option<String> {
+    pub fn take_message(&mut self) -> Option<AppDiagnostic> {
         self.message.take()
     }
 
@@ -973,11 +973,11 @@ impl LspUi {
                     self.rename_request = None;
                     self.rename_ready = None;
                     self.rename_error = Some(request);
-                    self.message = Some(message);
+                    self.message = Some(AppDiagnostic::information(message));
                     return true;
                 }
                 if self.navigation.apply_error(request) {
-                    self.message = Some(message);
+                    self.message = Some(AppDiagnostic::information(message));
                     return true;
                 }
                 let formatting = self.text.formatting_pending(request);
@@ -986,7 +986,7 @@ impl LspUi {
                         if formatting {
                             self.formatting_failure = Some((request, message.clone()));
                         }
-                        self.message = Some(message);
+                        self.message = Some(AppDiagnostic::information(message));
                         true
                     }
                     Some(TextFailure::Silent) => true,
@@ -998,7 +998,7 @@ impl LspUi {
                 level,
                 message,
             } => {
-                self.message = Some(format_message(&server, level, &message));
+                self.message = Some(message_diagnostic(&server, level, &message));
                 true
             }
             LspEvent::ShowMessageRequest(event) => {
@@ -1133,13 +1133,20 @@ fn format_status(server: &str, state: ServerState, message: Option<&String>) -> 
     }
 }
 
-pub(super) fn format_message(server: &str, level: MessageLevel, message: &str) -> String {
-    let message = one_line(message);
-    match level {
-        MessageLevel::Error => format!("{server}: E: {message}"),
-        MessageLevel::Warning => format!("{server}: W: {message}"),
-        MessageLevel::Info | MessageLevel::Log => format!("{server}: {message}"),
-    }
+// LSP Log has no Diagnostic counterpart. It lands as information rather
+// than growing a fifth severity for messages nobody is meant to act on.
+pub(super) fn message_diagnostic(
+    server: &str,
+    level: MessageLevel,
+    message: &str,
+) -> AppDiagnostic {
+    let text = format!("{server}: {}", one_line(message));
+    let diagnostic = match level {
+        MessageLevel::Error => AppDiagnostic::error(text),
+        MessageLevel::Warning => AppDiagnostic::warning(text),
+        MessageLevel::Info | MessageLevel::Log => AppDiagnostic::information(text),
+    };
+    diagnostic.with_source(DiagnosticSource::LanguageServer)
 }
 
 pub(super) fn one_line(text: &str) -> String {
@@ -1242,8 +1249,58 @@ mod tests {
             message: "failed".to_string(),
         }));
         assert_eq!(ui.take_rename_error(), Some(5));
-        assert_eq!(ui.take_message().as_deref(), Some("failed"));
+        assert_eq!(ui.take_message().expect("message").render(), "failed");
         assert!(ui.rename_request.is_none());
+    }
+
+    #[test]
+    fn error_messages_keep_their_severity() {
+        let diagnostic = message_diagnostic("fake", MessageLevel::Error, "boom");
+        assert_eq!(
+            diagnostic.severity(),
+            kawi_tui::frame::MessageSeverity::Error
+        );
+        assert_eq!(diagnostic.render(), "fake: boom");
+    }
+
+    #[test]
+    fn warning_messages_keep_their_severity() {
+        let diagnostic = message_diagnostic("fake", MessageLevel::Warning, "careful");
+        assert_eq!(
+            diagnostic.severity(),
+            kawi_tui::frame::MessageSeverity::Warning
+        );
+        assert_eq!(diagnostic.render(), "fake: careful");
+    }
+
+    #[test]
+    fn info_messages_stay_information() {
+        let diagnostic = message_diagnostic("fake", MessageLevel::Info, "note");
+        assert_eq!(
+            diagnostic.severity(),
+            kawi_tui::frame::MessageSeverity::Information
+        );
+    }
+
+    #[test]
+    fn log_messages_stay_information() {
+        let diagnostic = message_diagnostic("fake", MessageLevel::Log, "trace");
+        assert_eq!(
+            diagnostic.severity(),
+            kawi_tui::frame::MessageSeverity::Information
+        );
+    }
+
+    #[test]
+    fn server_messages_carry_the_language_server_source() {
+        let diagnostic = message_diagnostic("fake", MessageLevel::Info, "note");
+        assert_eq!(diagnostic.source(), DiagnosticSource::LanguageServer);
+    }
+
+    #[test]
+    fn server_message_text_is_flattened_to_one_line() {
+        let diagnostic = message_diagnostic("fake", MessageLevel::Info, "a\nb");
+        assert_eq!(diagnostic.render(), "fake: a b");
     }
 
     #[test]
