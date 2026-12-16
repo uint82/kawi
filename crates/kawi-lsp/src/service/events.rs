@@ -98,6 +98,7 @@ impl Manager {
         self.pull_diagnostics.fail_client(key);
         self.workspace_diagnostics.fail_client(key);
         self.pending_commands.retain(|_, client| client != key);
+        self.drop_show_messages_for(key);
         if detach_documents {
             for document in self.documents.values_mut() {
                 document.clients.retain(|candidate| candidate != key);

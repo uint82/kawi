@@ -53,16 +53,17 @@ architecture.
   - Test: fake LSP sends error, warning, and info messages; assert severity,
     history, and message-row rendering.
 
-- [ ] Present `window/showMessageRequest` actions and return the selected item,
+- [x] Present `window/showMessageRequest` actions and return the selected item,
       or `null` only when the user dismisses.
-  - Evidence: `crates/kawi-lsp/src/service/request.rs:43-48` always responds
-    `null`; `:166-172` drops `ShowMessageRequestParams.actions`.
+  - Evidence: `crates/kawi-lsp/src/service/show_message.rs` holds the request
+    pending, emits `LspEvent::ShowMessageRequest`, and replies with the
+    selected item (extra properties intact) or `null` on dismissal. Requests
+    without actions show the message and reply `null` at once.
   - Comparison: Neovim prompts with `vim.ui.select` when actions exist
-    (`runtime/lua/vim/lsp/handlers.lua`, `RSC['window/showMessageRequest']`).
-  - Fix: show the actions in a picker or prompt; return the selected
-    `MessageActionItem`; preserve the request severity.
-  - Test: fake server sends two actions; assert the selected response and the
-    dismissal response.
+    (`runtime/lua/vim/lsp/handlers.lua`, `RSC['window/showMessageRequest']`);
+    Helix uses its select component the same way.
+  - Test: fake server sends two actions; the selected and dismissal responses
+    are asserted in `crates/kawi-lsp/tests/service.rs`.
 
 ### P0: preserve diagnostic data for code actions
 

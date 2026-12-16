@@ -15,6 +15,20 @@ impl Manager {
         method: String,
         params: Option<Value>,
     ) {
+        // With actions this waits for the user, so there is no response to
+        // send here. The reply goes out from reply_show_message_request.
+        if method == "window/showMessageRequest" {
+            match parse_params::<ShowMessageRequestParams>(params) {
+                Ok(params) => self.start_show_message_request(&key, id, params),
+                Err(error) => {
+                    let response = invalid_params(id, error);
+                    if let Some(client) = self.clients.get(&key) {
+                        client.client.send(response);
+                    }
+                }
+            }
+            return;
+        }
         let response = match method.as_str() {
             "window/workDoneProgress/create" => {
                 parse_params::<lsp_types::WorkDoneProgressCreateParams>(params)
@@ -38,12 +52,6 @@ impl Manager {
                 serde_json::to_value(self.workspace_folders(&key)).unwrap_or(Value::Null),
             ),
             "client/registerCapability" | "client/unregisterCapability" => {
-                Message::response(id.clone(), Value::Null)
-            }
-            "window/showMessageRequest" => {
-                if let Ok(params) = parse_params::<ShowMessageRequestParams>(params) {
-                    self.emit_message(&key, params);
-                }
                 Message::response(id.clone(), Value::Null)
             }
             _ => Message::error(id, ResponseError::method_not_found(&method)),
@@ -172,7 +180,7 @@ impl From<ShowMessageRequestParams> for UiMessage {
     }
 }
 
-fn message_level(typ: MessageType) -> MessageLevel {
+pub(super) fn message_level(typ: MessageType) -> MessageLevel {
     if typ == MessageType::ERROR {
         MessageLevel::Error
     } else if typ == MessageType::WARNING {

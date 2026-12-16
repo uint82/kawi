@@ -1,7 +1,7 @@
 use kawi_lsp::{
     CompletionTrigger, CursorPosition, DiagnosticMode, DiagnosticOrigin, DiagnosticSeverity,
-    FileOperationKind, FormattingSettings, Languages, LspEvent, LspService, ProgressEvent,
-    ServerState, SignatureTrigger, SymbolKind, WorkspaceDiagnosticState,
+    FileOperationKind, FormattingSettings, Languages, LspEvent, LspService, MessageLevel,
+    ProgressEvent, ServerState, SignatureTrigger, SymbolKind, WorkspaceDiagnosticState,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1572,6 +1572,87 @@ fn reports_when_no_lifecycle_targets_match() {
         panic!("unexpected event");
     };
     assert_eq!(message, "no language servers to start for missing");
+    drop(service);
+    fs::remove_dir_all(root).expect("cleanup");
+}
+
+fn start_show_message(root: &Path, mode: &str) -> LspService {
+    let path = root.join("languages.toml");
+    let command = escape_toml(FAKE_SERVER);
+    let text = format!(
+        "[server.fake]\ncommand = \"{command}\"\nargs = []\n\n[server.fake.env]\nFAKE_LSP_SYNC = \"full\"\nFAKE_LSP_SHOW_MESSAGE_REQUEST = \"{mode}\"\n[[language]]\nname = \"rust\"\nlanguage_id = \"rust\"\nextensions = [\"rs\"]\nroot_markers = [\"Cargo.toml\"]\nservers = [\"fake\"]\n"
+    );
+    fs::write(&path, text).expect("config");
+    let languages = Languages::load(&path);
+    let (wake, _wake_rx) = mpsc::channel();
+    LspService::with_initialize_timeout(languages, wake, Duration::from_secs(5)).expect("service")
+}
+
+#[test]
+fn show_message_request_replies_with_the_selected_action() {
+    let root = temp_project("show_message_pick");
+    let service = start_show_message(&root, "actions");
+    let file = root.join("src/main.rs");
+    assert!(service.open(&file, "fn main() {}\n"));
+    let event = wait_for(&service, |event| {
+        matches!(event, LspEvent::ShowMessageRequest(_))
+    });
+    let LspEvent::ShowMessageRequest(request) = event else {
+        panic!("unexpected event");
+    };
+    assert_eq!(request.server, "fake");
+    assert_eq!(request.level, MessageLevel::Info);
+    assert_eq!(request.message, "Import the build?");
+    assert_eq!(request.actions, ["Import build", "Not now"]);
+    assert!(service.show_message_reply(request.request, Some(1)));
+    let reply = wait_for_log_prefix(&service, "response:1006:");
+    let LspEvent::Log { message, .. } = reply else {
+        panic!("unexpected event");
+    };
+    assert!(message.contains("\"title\":\"Not now\""), "{message}");
+    drop(service);
+    fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn dismissed_show_message_request_replies_null() {
+    let root = temp_project("show_message_dismiss");
+    let service = start_show_message(&root, "actions");
+    let file = root.join("src/main.rs");
+    assert!(service.open(&file, "fn main() {}\n"));
+    let event = wait_for(&service, |event| {
+        matches!(event, LspEvent::ShowMessageRequest(_))
+    });
+    let LspEvent::ShowMessageRequest(request) = event else {
+        panic!("unexpected event");
+    };
+    assert!(service.show_message_reply(request.request, None));
+    wait_for_log(&service, "response:1006:null");
+    drop(service);
+    fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn show_message_request_without_actions_shows_the_message_and_replies_null() {
+    let root = temp_project("show_message_none");
+    let service = start_show_message(&root, "none");
+    let file = root.join("src/main.rs");
+    assert!(service.open(&file, "fn main() {}\n"));
+    let event = wait_for(&service, |event| {
+        matches!(
+            event,
+            LspEvent::Message { message, level, .. }
+                if message == "Heads up" && *level == MessageLevel::Warning
+        )
+    });
+    assert!(matches!(event, LspEvent::Message { .. }));
+    wait_for_log(&service, "response:1006:null");
+    while let Some(event) = service.try_recv() {
+        assert!(
+            !matches!(event, LspEvent::ShowMessageRequest(_)),
+            "unexpected prompt: {event:?}"
+        );
+    }
     drop(service);
     fs::remove_dir_all(root).expect("cleanup");
 }

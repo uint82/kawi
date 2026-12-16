@@ -12,6 +12,7 @@ const REQUEST_CONFIG: i64 = 1002;
 const REQUEST_REGISTER: i64 = 1003;
 const REQUEST_FOLDERS: i64 = 1004;
 const REQUEST_REFRESH: i64 = 1005;
+const REQUEST_SHOW_MESSAGE: i64 = 1006;
 const TRIGGER_FOR_INCOMPLETE_COMPLETIONS: i64 = 3;
 
 fn main() -> Result<()> {
@@ -72,6 +73,7 @@ fn main() -> Result<()> {
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(0);
     let ignore_shutdown = std::env::var("FAKE_LSP_IGNORE_SHUTDOWN").is_ok_and(|value| value == "1");
+    let show_message = std::env::var("FAKE_LSP_SHOW_MESSAGE_REQUEST").ok();
     let symbol_settings = SymbolSettings {
         mode: &symbol_mode,
         delay: symbol_delay,
@@ -231,7 +233,12 @@ fn main() -> Result<()> {
             },
             Message::Notification { method, params } => match method.as_str() {
                 "initialized" => {
-                    send_requests(&mut writer, &mut pending, refresh_diagnostics)?;
+                    send_requests(
+                        &mut writer,
+                        &mut pending,
+                        refresh_diagnostics,
+                        show_message.as_deref(),
+                    )?;
                     send_progress(&mut writer)?;
                     send_log(&mut writer, "ready")?;
                 }
@@ -293,6 +300,9 @@ fn valid_response(number: i64, text: &str) -> bool {
         REQUEST_REGISTER => text.ends_with(":null"),
         REQUEST_FOLDERS => text.contains("file://") && text.ends_with(']'),
         REQUEST_REFRESH => text.ends_with(":null"),
+        REQUEST_SHOW_MESSAGE => {
+            text.ends_with(":null") || text.contains("Import build") || text.contains("Not now")
+        }
         _ => true,
     }
 }
@@ -301,6 +311,7 @@ fn send_requests(
     writer: &mut impl io::Write,
     pending: &mut HashSet<i64>,
     refresh_diagnostics: bool,
+    show_message: Option<&str>,
 ) -> Result<()> {
     let mut requests = vec![
         REQUEST_PROGRESS,
@@ -310,6 +321,9 @@ fn send_requests(
     ];
     if refresh_diagnostics {
         requests.push(REQUEST_REFRESH);
+    }
+    if show_message.is_some() {
+        requests.push(REQUEST_SHOW_MESSAGE);
     }
     for id in requests {
         pending.insert(id);
@@ -353,6 +367,28 @@ fn send_requests(
                 RequestId::Number(REQUEST_REFRESH),
                 "workspace/diagnostic/refresh",
                 None,
+            ),
+        )?;
+    }
+    if let Some(mode) = show_message {
+        let params = if mode == "none" {
+            json!({"type": 2, "message": "Heads up"})
+        } else {
+            json!({
+                "type": 3,
+                "message": "Import the build?",
+                "actions": [
+                    {"title": "Import build", "command": "import"},
+                    {"title": "Not now"}
+                ]
+            })
+        };
+        send(
+            writer,
+            Message::request(
+                RequestId::Number(REQUEST_SHOW_MESSAGE),
+                "window/showMessageRequest",
+                Some(params),
             ),
         )?;
     }
