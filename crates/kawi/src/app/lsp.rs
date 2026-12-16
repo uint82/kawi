@@ -1202,6 +1202,7 @@ mod tests {
                 code_description: None,
                 tags: Vec::new(),
                 related: Vec::new(),
+                data: None,
             }],
         };
         assert!(ui.apply_event(LspEvent::Diagnostics(event)));

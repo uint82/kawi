@@ -20,7 +20,42 @@ fn lsp_diagnostic(line: u32, message: &str, severity: DiagnosticSeverity) -> Dia
         code_description: None,
         tags: Vec::new(),
         related: Vec::new(),
+        data: None,
     }
+}
+
+#[test]
+fn data_survives_the_problem_store_round_trip() {
+    let mut diagnostic = lsp_diagnostic(0, "unused", DiagnosticSeverity::Warning);
+    diagnostic.data = Some(serde_json::json!({"fix": "remove-import"}));
+    let problem = Problem::from_lsp(
+        "lsp:ruff".to_string(),
+        Path::new("/tmp/main.py"),
+        diagnostic,
+    );
+    assert_eq!(
+        problem.to_diagnostic().data,
+        Some(serde_json::json!({"fix": "remove-import"}))
+    );
+}
+
+#[test]
+fn related_information_survives_the_problem_store_round_trip() {
+    let mut diagnostic = lsp_diagnostic(0, "unused", DiagnosticSeverity::Warning);
+    diagnostic.related = vec![DiagnosticRelatedInformation {
+        path: PathBuf::from("/tmp/main.py"),
+        line: 2,
+        message: "defined here".to_string(),
+    }];
+    let problem = Problem::from_lsp(
+        "lsp:ruff".to_string(),
+        Path::new("/tmp/main.py"),
+        diagnostic,
+    );
+    let restored = problem.to_diagnostic();
+    assert_eq!(restored.related.len(), 1);
+    assert_eq!(restored.related[0].line, 2);
+    assert_eq!(restored.related[0].message, "defined here");
 }
 
 fn pull_event(

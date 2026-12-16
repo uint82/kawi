@@ -124,6 +124,7 @@ mod tests {
             provider: Some("rustc".to_string()),
             tags: Vec::new(),
             related: Vec::new(),
+            data: None,
         }
     }
 

@@ -272,6 +272,7 @@ fn plugin_problem(
         provider: Some(plugin.to_string()),
         tags: Vec::new(),
         related: Vec::new(),
+        data: None,
     })
 }
 

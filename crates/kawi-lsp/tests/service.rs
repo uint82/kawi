@@ -1656,3 +1656,55 @@ fn show_message_request_without_actions_shows_the_message_and_replies_null() {
     drop(service);
     fs::remove_dir_all(root).expect("cleanup");
 }
+
+fn start_diagnostic_data(root: &Path) -> LspService {
+    let path = root.join("languages.toml");
+    let command = escape_toml(FAKE_SERVER);
+    let text = format!(
+        "[server.fake]\ncommand = \"{command}\"\nargs = []\n\n[server.fake.env]\nFAKE_LSP_SYNC = \"full\"\nFAKE_LSP_DIAGNOSTIC_DATA = \"1\"\n[[language]]\nname = \"rust\"\nlanguage_id = \"rust\"\nextensions = [\"rs\"]\nroot_markers = [\"Cargo.toml\"]\nservers = [\"fake\"]\n"
+    );
+    fs::write(&path, text).expect("config");
+    let languages = Languages::load(&path);
+    let (wake, _wake_rx) = mpsc::channel();
+    LspService::with_initialize_timeout(languages, wake, Duration::from_secs(5)).expect("service")
+}
+
+#[test]
+fn diagnostic_data_round_trips_into_the_code_action_context() {
+    let root = temp_project("diagnostic_data");
+    let service = start_diagnostic_data(&root);
+    let file = root.join("src/main.rs");
+    assert!(service.open(&file, "fn main() {}\n"));
+    let event = wait_for(&service, |event| {
+        matches!(
+            event,
+            LspEvent::Diagnostics(diagnostics)
+                if diagnostics.diagnostics[0].message == "open-diagnostic"
+        )
+    });
+    let LspEvent::Diagnostics(event) = event else {
+        panic!("unexpected event");
+    };
+    let diagnostic = event.diagnostics[0].clone();
+    assert_eq!(
+        diagnostic
+            .data
+            .as_ref()
+            .and_then(|data| data.get("fix"))
+            .and_then(|fix| fix.as_str()),
+        Some("remove-import")
+    );
+    let start = CursorPosition { line: 0, column: 0 };
+    let end = CursorPosition { line: 0, column: 1 };
+    service.code_actions(&file, (start, end), vec![diagnostic]);
+    let log = wait_for_log_prefix(&service, "code-action-context:");
+    let LspEvent::Log { message, .. } = log else {
+        panic!("unexpected event");
+    };
+    assert!(message.contains("\"fix\":\"remove-import\""), "{message}");
+    assert!(message.contains("https://example.com/F401"), "{message}");
+    assert!(message.contains("\"tags\":[1]"), "{message}");
+    assert!(message.contains("defined here"), "{message}");
+    drop(service);
+    fs::remove_dir_all(root).expect("cleanup");
+}

@@ -24,6 +24,7 @@ fn problem(
         provider: None,
         tags: Vec::<ProblemTag>::new(),
         related: Vec::new(),
+        data: None,
     }
 }
 

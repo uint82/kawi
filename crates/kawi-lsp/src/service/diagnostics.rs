@@ -50,6 +50,10 @@ pub struct Diagnostic {
     pub code_description: Option<String>,
     pub tags: Vec<DiagnosticTag>,
     pub related: Vec<DiagnosticRelatedInformation>,
+    // Opaque to us by design. The spec calls it preserved, not interpreted:
+    // the server wrote it, the server reads it back in the next code action
+    // request, and anything we add or strip in between breaks that loop.
+    pub data: Option<Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -180,6 +184,7 @@ fn convert_diagnostic(
             .iter()
             .filter_map(related_information)
             .collect(),
+        data: diagnostic.data.clone(),
     }
 }
 
@@ -253,6 +258,19 @@ mod tests {
         assert_eq!(converted.related[0].path, PathBuf::from("/tmp/related.rs"));
         assert_eq!(converted.related[0].line, 3);
         assert_eq!(converted.related[0].message, "related");
+    }
+
+    #[test]
+    fn data_is_kept_verbatim_for_the_code_action_round_trip() {
+        let text = Rope::from_str("a\n");
+        let lines = LineIndex::new(&text);
+        let mut value = diagnostic(Range::new(Position::new(0, 0), Position::new(0, 1)));
+        value.data = Some(serde_json::json!({"fix": {"kind": "remove", "line": 0}}));
+        let converted = convert_diagnostic(&value, &lines, &PositionEncodingKind::UTF16);
+        assert_eq!(
+            converted.data,
+            Some(serde_json::json!({"fix": {"kind": "remove", "line": 0}}))
+        );
     }
 
     #[test]

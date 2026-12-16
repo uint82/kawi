@@ -72,6 +72,7 @@ pub(crate) fn diagnostic(line: u32, severity: DiagnosticSeverity, message: &str)
         code_description: None,
         tags: Vec::new(),
         related: Vec::new(),
+        data: None,
     }
 }
 
