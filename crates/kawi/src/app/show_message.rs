@@ -2,7 +2,7 @@ use crossterm::event::KeyEvent;
 
 use kawi_lsp::ShowMessageRequestEvent;
 
-use super::lsp::format_message;
+use super::lsp::message_diagnostic;
 use super::lsp_menu::{menu_key, MenuKey, MenuSelection};
 use super::App;
 
@@ -51,7 +51,11 @@ impl App {
     // the pane. Splitting them keeps the completion renderer untouched:
     // a server prompt is a menu with a caption, not a new widget.
     pub(super) fn activate_show_message(&mut self, event: ShowMessageRequestEvent) {
-        self.show_message(format_message(&event.server, event.level, &event.message));
+        self.show_diagnostic(message_diagnostic(
+            &event.server,
+            event.level,
+            &event.message,
+        ));
         self.message_prompt = Some(ShowMessageSession::new(event));
     }
 
@@ -169,6 +173,19 @@ mod tests {
                 .as_ref()
                 .map(|session| session.event.request),
             Some(2)
+        );
+    }
+
+    #[test]
+    fn prompt_caption_keeps_the_request_severity() {
+        let mut app = App::new(Buffer::from_string("one\n"), Flavor::Vim);
+        let mut event = event(1);
+        event.level = MessageLevel::Error;
+        app.activate_show_message(event);
+        assert_eq!(app.last_message(), Some("fake: Import the build?"));
+        assert_eq!(
+            app.last_message_severity(),
+            kawi_tui::frame::MessageSeverity::Error
         );
     }
 

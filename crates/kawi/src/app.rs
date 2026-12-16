@@ -949,8 +949,8 @@ impl App {
         }
         self.apply_diagnostic_updates();
         self.update_signcolumn_width();
-        if let Some(message) = self.lsp.take_message() {
-            self.show_message(message);
+        if let Some(diagnostic) = self.lsp.take_message() {
+            self.show_diagnostic(diagnostic);
         }
         if let Some(result) = self.lsp.take_location() {
             self.handle_location_result(result);
