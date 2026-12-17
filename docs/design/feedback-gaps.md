@@ -91,17 +91,16 @@ architecture.
 
 ### P1: apply severity filtering consistently
 
-- [ ] Apply the configured severity filter to underlines and sign-column signs
+- [x] Apply the configured severity filter to underlines and sign-column signs
       as well as virtual text.
-  - Evidence: `crates/kawi/src/app/diagnostic_ui.rs:209-227` returns all
-    spans; `:253` filters only virtual text;
-    `crates/kawi/src/app/signcolumn.rs:85-97` applies no severity filter.
-  - Comparison: Neovim supports per-handler severity filters; Helix and Zed
-    expose global filters.
-  - Fix: apply `diagnostic_virtual_severity` to spans and signs, or add
-    separate filters if the surfaces should differ.
+  - Evidence: `severity_shown` in `crates/kawi/src/app/diagnostic_ui.rs` is the
+    single gate; spans (both paths), line severities/signs, and the
+    sign-column visibility check all consult it.
+  - Comparison: Zed exposes one global `diagnostics_max_severity` for editor
+    display; Helix and Neovim offer per-surface filters. One gate matches the
+    existing option name and keeps the surfaces from drifting apart.
   - Test: a hint diagnostic is hidden from underlines and signs when the filter
-    is warning.
+    is warning; a warning at the boundary still shows.
 
 ### P1: align defaults with peers
 
@@ -118,12 +117,11 @@ architecture.
     signs on.
   - Test: default options match the documented policy.
 
-- [ ] Fix the `diagnostic_virtual_severity` docs/code mismatch.
-  - Evidence: `docs/help/diagnostics.md:29` says the default is `warning`;
-    `crates/kawi/src/app/diagnostic_ui.rs:143-144` defaults to `hint`.
-  - Fix: align the docs and the code. If `hint` is intended, update the help
-    page; if `warning` is intended, update the code and tests.
-  - Test: a test covers the option default and the help text stays in sync.
+- [x] Fix the `diagnostic_virtual_severity` docs/code mismatch.
+  - Evidence: the code default is `hint`
+    (`crates/kawi/src/app/diagnostic_ui.rs`, `DiagnosticOptions::default`);
+    `docs/help/diagnostics.md` now says `hint` and names all three surfaces
+    the filter covers.
 
 ### P2: complete LSP feedback methods
 
