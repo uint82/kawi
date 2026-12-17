@@ -251,6 +251,34 @@ fn line_severities_ignore_the_sign_column_setting() {
 }
 
 #[test]
+fn line_severities_hide_hints_below_the_filter() {
+    let dir = crate::test_support::temp_dir("line_severity_filter");
+    let path = dir.join("main.rs");
+    fs::write(&path, "one\n").unwrap();
+    let mut app = App::new(
+        Buffer::from_file(path.to_str().unwrap()).unwrap(),
+        Flavor::Vim,
+    );
+    app.handle_resize(80, 24).expect("resize");
+    app.diagnostic_options.virtual_severity = crate::app::diagnostic_ui::SeverityFilter::Warning;
+    app.problems.replace_lsp_test(
+        "fake",
+        &path,
+        vec![crate::test_support::diagnostic(
+            0,
+            kawi_lsp::DiagnosticSeverity::Hint,
+            "hint",
+        )],
+    );
+    let path = app.problem_path();
+    assert_eq!(
+        app.line_diagnostic_severities(path.as_deref(), &[0]),
+        vec![None]
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn line_severities_need_a_buffer_path() {
     let app = App::new(Buffer::from_string("one\n"), Flavor::Vim);
     assert_eq!(app.line_diagnostic_severities(None, &[0]), vec![None]);

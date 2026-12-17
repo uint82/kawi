@@ -68,8 +68,12 @@ impl App {
     }
 
     fn lsp_has_signs(&self) -> bool {
-        super::lsp::editor_path(&self.editor)
-            .is_some_and(|path| self.problems.diagnostic_counts(&path).highest().is_some())
+        super::lsp::editor_path(&self.editor).is_some_and(|path| {
+            self.problems
+                .diagnostic_counts(&path)
+                .highest()
+                .is_some_and(|severity| self.severity_shown(severity))
+        })
     }
 
     fn debug_has_signs(&self) -> bool {
@@ -118,6 +122,7 @@ impl App {
             .map(|row| {
                 self.problems
                     .lsp_severity(path, *row)
+                    .filter(|severity| self.severity_shown(*severity))
                     .map(ui_diagnostic_severity)
             })
             .collect()
