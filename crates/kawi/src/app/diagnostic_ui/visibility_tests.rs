@@ -7,8 +7,12 @@ use kawi_lsp::DiagnosticSeverity;
 use std::path::{Path, PathBuf};
 
 fn app_with_error(path: &Path) -> App {
+    app_with_severity(path, DiagnosticSeverity::Error)
+}
+
+fn app_with_severity(path: &Path, severity: DiagnosticSeverity) -> App {
     let mut app = App::new(Buffer::from_string("value\n"), crate::keymap::Flavor::Vim);
-    let diagnostics = vec![diagnostic(0, DiagnosticSeverity::Error, "message")];
+    let diagnostics = vec![diagnostic(0, severity, "message")];
     app.problems
         .replace_lsp_test("fake", path, diagnostics.clone());
     app.lsp
@@ -96,4 +100,35 @@ fn queued_diagnostic_updates_show_when_insert_mode_ends() {
     assert!(app.apply_diagnostic_updates());
     assert!(has_underlines(&app, &lines, &rows));
     assert!(has_virtual_text(&app, &path));
+}
+
+#[test]
+fn warning_filter_hides_hint_underlines_on_both_span_paths() {
+    let path = PathBuf::from("/tmp/visibility_filter_hint.rs");
+    let mut app = app_with_severity(&path, DiagnosticSeverity::Hint);
+    app.diagnostic_options.virtual_severity = SeverityFilter::Warning;
+    let lines = vec!["value".to_string()];
+    let rows = [0];
+    assert!(!has_underlines(&app, &lines, &rows));
+    assert!(app
+        .diagnostic_spans_for_path(Some(&path), &lines, &rows)
+        .is_empty());
+}
+
+#[test]
+fn warning_filter_still_shows_a_warning_underline() {
+    let path = PathBuf::from("/tmp/visibility_filter_warning.rs");
+    let mut app = app_with_severity(&path, DiagnosticSeverity::Warning);
+    app.diagnostic_options.virtual_severity = SeverityFilter::Warning;
+    let lines = vec!["value".to_string()];
+    let rows = [0];
+    assert!(has_underlines(&app, &lines, &rows));
+}
+
+#[test]
+fn warning_filter_hides_hint_virtual_text() {
+    let path = PathBuf::from("/tmp/visibility_filter_virtual.rs");
+    let mut app = app_with_severity(&path, DiagnosticSeverity::Hint);
+    app.diagnostic_options.virtual_severity = SeverityFilter::Warning;
+    assert!(!has_virtual_text(&app, &path));
 }

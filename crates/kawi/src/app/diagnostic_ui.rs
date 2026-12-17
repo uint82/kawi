@@ -68,6 +68,17 @@ impl SeverityFilter {
     }
 }
 
+impl From<DiagnosticSeverity> for ProblemSeverity {
+    fn from(severity: DiagnosticSeverity) -> Self {
+        match severity {
+            DiagnosticSeverity::Error => Self::Error,
+            DiagnosticSeverity::Warning => Self::Warning,
+            DiagnosticSeverity::Information => Self::Information,
+            DiagnosticSeverity::Hint => Self::Hint,
+        }
+    }
+}
+
 impl From<SeverityFilter> for ProblemSeverity {
     fn from(filter: SeverityFilter) -> Self {
         match filter {
@@ -230,6 +241,13 @@ impl App {
         !self.diagnostics_deferred()
     }
 
+    // The one severity gate for every surface that renders a diagnostic
+    // in the buffer: virtual text, underlines, and gutter signs all ask
+    // here, so the filter cannot quietly mean different things per lane.
+    pub(super) fn severity_shown(&self, severity: ProblemSeverity) -> bool {
+        self.diagnostic_options.virtual_severity.includes(severity)
+    }
+
     pub(super) fn visible_diagnostic_spans(
         &self,
         lines: &[String],
@@ -238,7 +256,9 @@ impl App {
         if !self.diagnostics_visible() {
             return Vec::new();
         }
-        self.lsp.diagnostic_spans(lines, rows)
+        let mut spans = self.lsp.diagnostic_spans(lines, rows);
+        spans.retain(|span| self.severity_shown(span.severity.into()));
+        spans
     }
 
     pub(super) fn diagnostic_spans_for_path(
@@ -257,6 +277,7 @@ impl App {
             .problems
             .lsp_problems_for_path(path)
             .into_iter()
+            .filter(|problem| self.severity_shown(problem.severity))
             .map(Problem::to_diagnostic)
             .collect();
         spans_for(&diagnostics, lines, rows)
