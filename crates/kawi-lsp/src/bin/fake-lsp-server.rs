@@ -588,6 +588,24 @@ fn send_diagnostics(
     if let Some(version) = version {
         params["version"] = json!(version);
     }
+    // Opt-in payload for the round-trip test. Sending it unasked would
+    // change what every other test's diagnostics look like.
+    if std::env::var("FAKE_LSP_DIAGNOSTIC_DATA").is_ok_and(|value| value == "1") {
+        let diagnostic = &mut params["diagnostics"][0];
+        diagnostic["data"] = json!({"fix": "remove-import"});
+        diagnostic["codeDescription"] = json!({"href": "https://example.com/F401"});
+        diagnostic["tags"] = json!([1]);
+        diagnostic["relatedInformation"] = json!([{
+            "location": {
+                "uri": uri,
+                "range": {
+                    "start": {"line": 0, "character": 0},
+                    "end": {"line": 0, "character": 1}
+                }
+            },
+            "message": "defined here"
+        }]);
+    }
     send(
         writer,
         Message::notification("textDocument/publishDiagnostics", Some(params)),
@@ -959,6 +977,10 @@ fn handle_code_actions(
     let line = action_range["start"]["line"].as_i64().unwrap_or(0);
     let character = action_range["start"]["character"].as_i64().unwrap_or(0);
     send_log(writer, &format!("code-action:{line}:{character}"))?;
+    send_log(
+        writer,
+        &format!("code-action-context:{}", params["context"]["diagnostics"]),
+    )?;
     let result = json!([
         {
             "title": "Apply fake fix",

@@ -2,10 +2,13 @@ use super::text_requests::{PendingTextRequest, TextResponse};
 use super::*;
 use crate::text;
 use lsp_types::{
-    CodeActionOrCommand, CodeActionResponse, DiagnosticSeverity as LspSeverity, NumberOrString,
+    CodeActionOrCommand, CodeActionResponse, CodeDescription,
+    DiagnosticRelatedInformation as LspRelatedInformation, DiagnosticSeverity as LspSeverity,
+    DiagnosticTag as LspTag, NumberOrString, Uri,
 };
 use ropey::Rope;
 use serde_json::Value;
+use std::str::FromStr;
 
 impl Manager {
     pub(super) fn code_action_event(
@@ -136,12 +139,60 @@ pub(super) fn protocol_diagnostics(
             range: protocol_range(diagnostic.range, text, encoding),
             severity: Some(protocol_severity(diagnostic.severity)),
             code: diagnostic.code.as_deref().map(protocol_code),
-            code_description: None,
+            code_description: diagnostic
+                .code_description
+                .as_deref()
+                .and_then(protocol_code_description),
             source: diagnostic.source.clone(),
             message: diagnostic.message.clone(),
-            ..lsp_types::Diagnostic::default()
+            tags: protocol_tags(&diagnostic.tags),
+            related_information: protocol_related(&diagnostic.related),
+            data: diagnostic.data.clone(),
         })
         .collect()
+}
+
+// code_description is stored as plain text, so a value that no longer
+// parses as a URI is dropped instead of sending the server garbage it
+// would only reject.
+fn protocol_code_description(href: &str) -> Option<CodeDescription> {
+    Uri::from_str(href)
+        .ok()
+        .map(|uri| CodeDescription { href: uri })
+}
+
+fn protocol_tags(tags: &[DiagnosticTag]) -> Option<Vec<LspTag>> {
+    let tags: Vec<LspTag> = tags
+        .iter()
+        .map(|tag| match tag {
+            DiagnosticTag::Unnecessary => LspTag::UNNECESSARY,
+            DiagnosticTag::Deprecated => LspTag::DEPRECATED,
+        })
+        .collect();
+    (!tags.is_empty()).then_some(tags)
+}
+
+fn protocol_related(
+    related: &[DiagnosticRelatedInformation],
+) -> Option<Vec<LspRelatedInformation>> {
+    let related: Vec<LspRelatedInformation> =
+        related.iter().filter_map(protocol_related_item).collect();
+    (!related.is_empty()).then_some(related)
+}
+
+fn protocol_related_item(item: &DiagnosticRelatedInformation) -> Option<LspRelatedInformation> {
+    let uri = crate::workspace::file_uri(&item.path).ok()?;
+    let position = |line: u32| lsp_types::Position { line, character: 0 };
+    Some(LspRelatedInformation {
+        location: lsp_types::Location {
+            uri,
+            range: lsp_types::Range {
+                start: position(item.line),
+                end: position(item.line),
+            },
+        },
+        message: item.message.clone(),
+    })
 }
 
 fn protocol_code(code: &str) -> NumberOrString {
@@ -196,6 +247,7 @@ mod tests {
             code_description: None,
             tags: Vec::new(),
             related: Vec::new(),
+            data: None,
         }];
         let converted = protocol_diagnostics(&diagnostics, &text, &PositionEncodingKind::UTF16);
         assert_eq!(
@@ -208,5 +260,85 @@ mod tests {
             Some(NumberOrString::String("W1".to_string()))
         );
         assert_eq!(protocol_code("7"), NumberOrString::Number(7));
+    }
+
+    fn rich_diagnostic() -> Diagnostic {
+        Diagnostic {
+            range: DiagnosticRange {
+                start: DiagnosticPosition {
+                    line: 0,
+                    character: 0,
+                },
+                end: DiagnosticPosition {
+                    line: 0,
+                    character: 1,
+                },
+            },
+            severity: DiagnosticSeverity::Warning,
+            message: "unused import".to_string(),
+            source: Some("ruff".to_string()),
+            code: Some("F401".to_string()),
+            code_description: Some("https://example.com/f401".to_string()),
+            tags: vec![DiagnosticTag::Unnecessary],
+            related: vec![DiagnosticRelatedInformation {
+                path: PathBuf::from("/tmp/main.py"),
+                line: 2,
+                message: "defined here".to_string(),
+            }],
+            data: Some(serde_json::json!({"fix": "remove-import"})),
+        }
+    }
+
+    #[test]
+    fn data_survives_the_trip_back_to_the_server() {
+        let text = Rope::from_str("x\n");
+        let converted =
+            protocol_diagnostics(&[rich_diagnostic()], &text, &PositionEncodingKind::UTF16);
+        assert_eq!(
+            converted[0].data,
+            Some(serde_json::json!({"fix": "remove-import"}))
+        );
+    }
+
+    #[test]
+    fn code_description_tags_and_related_survive_the_trip_back() {
+        let text = Rope::from_str("x\n");
+        let converted =
+            protocol_diagnostics(&[rich_diagnostic()], &text, &PositionEncodingKind::UTF16);
+        assert_eq!(
+            converted[0]
+                .code_description
+                .as_ref()
+                .map(|d| d.href.to_string()),
+            Some("https://example.com/f401".to_string())
+        );
+        assert_eq!(converted[0].tags, Some(vec![LspTag::UNNECESSARY]));
+        let related = converted[0].related_information.as_ref().expect("related");
+        assert_eq!(related[0].message, "defined here");
+        assert_eq!(related[0].location.range.start.line, 2);
+    }
+
+    #[test]
+    fn absent_metadata_stays_absent_instead_of_becoming_empty_lists() {
+        let mut diagnostic = rich_diagnostic();
+        diagnostic.code_description = None;
+        diagnostic.tags = Vec::new();
+        diagnostic.related = Vec::new();
+        diagnostic.data = None;
+        let text = Rope::from_str("x\n");
+        let converted = protocol_diagnostics(&[diagnostic], &text, &PositionEncodingKind::UTF16);
+        assert_eq!(converted[0].code_description, None);
+        assert_eq!(converted[0].tags, None);
+        assert_eq!(converted[0].related_information, None);
+        assert_eq!(converted[0].data, None);
+    }
+
+    #[test]
+    fn an_unparseable_code_description_is_omitted_not_sent() {
+        let mut diagnostic = rich_diagnostic();
+        diagnostic.code_description = Some("not a uri".to_string());
+        let text = Rope::from_str("x\n");
+        let converted = protocol_diagnostics(&[diagnostic], &text, &PositionEncodingKind::UTF16);
+        assert_eq!(converted[0].code_description, None);
     }
 }

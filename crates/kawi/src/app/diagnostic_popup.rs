@@ -142,6 +142,7 @@ mod tests {
             code_description: None,
             tags: Vec::new(),
             related: Vec::new(),
+            data: None,
         }
     }
 
@@ -173,6 +174,7 @@ mod tests {
             provider: None,
             tags: Vec::new(),
             related: Vec::new(),
+            data: None,
         }
     }
 

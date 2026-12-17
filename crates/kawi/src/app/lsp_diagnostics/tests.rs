@@ -20,6 +20,7 @@ fn diagnostic(start: (u32, u32), end: (u32, u32), message: &str) -> Diagnostic {
         code_description: None,
         tags: Vec::new(),
         related: Vec::new(),
+        data: None,
     }
 }
 

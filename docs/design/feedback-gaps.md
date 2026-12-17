@@ -66,17 +66,17 @@ architecture.
 
 ### P0: preserve diagnostic data for code actions
 
-- [ ] Include `data`, tags, related information, and `codeDescription` in
+- [x] Include `data`, tags, related information, and `codeDescription` in
       `CodeActionContext.diagnostics`.
-  - Evidence: `crates/kawi-lsp/src/service/code_actions.rs:128-145` sets
-    `code_description: None` and leaves the remaining fields at their defaults.
+  - Evidence: `data` is carried on the LSP `Diagnostic` and on `Problem`,
+    preserved verbatim through both conversions, and `protocol_diagnostics`
+    in `crates/kawi-lsp/src/service/code_actions.rs` rebuilds all four
+    fields. `data_support` is advertised for publish diagnostics.
   - Impact: servers that attach `data` to diagnostics cannot round-trip it, so
-    some quick fixes fail.
-  - Fix: preserve the raw LSP diagnostic or add a `data` field to `Problem`;
-    populate tags, related information, and `codeDescription` when rebuilding
-    the context.
-  - Test: fake server returns a diagnostic with `data`; request code actions;
-    assert `data` is present in the context.
+    some quick fixes fail. Ruff is the known case: no `data`, no quickfixes.
+  - Test: fake server publishes a diagnostic with `data`; the code action
+    context echo is asserted in `crates/kawi-lsp/tests/service.rs`, and the
+    inbound and outbound conversions have unit tests at each layer.
 
 ### P1: make diagnostic details actionable
 

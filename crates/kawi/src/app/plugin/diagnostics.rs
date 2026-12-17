@@ -73,6 +73,7 @@ mod tests {
             provider: None,
             tags: Vec::new(),
             related: Vec::new(),
+            data: None,
         };
         let snapshot = Rope::from_str("😀abc\n");
         let summaries = summaries(&[&problem], &snapshot);
@@ -96,6 +97,7 @@ mod tests {
             provider: None,
             tags: Vec::new(),
             related: Vec::new(),
+            data: None,
         };
         let snapshot = Rope::from_str("a😀b\n");
         let summaries = summaries(&[&problem], &snapshot);

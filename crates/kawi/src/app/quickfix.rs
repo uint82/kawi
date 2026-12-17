@@ -286,6 +286,7 @@ mod tests {
                 line: 2,
                 message: "expected here".to_string(),
             }],
+            data: None,
         }
     }
 

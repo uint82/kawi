@@ -40,6 +40,7 @@ fn diagnostic(severity: LspSeverity) -> kawi_lsp::Diagnostic {
         code_description: None,
         tags: Vec::new(),
         related: Vec::new(),
+        data: None,
     }
 }
 

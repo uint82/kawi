@@ -5,6 +5,7 @@ use kawi_lsp::{
 };
 use kawi_task as task;
 use ropey::Rope;
+use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -126,6 +127,16 @@ impl From<DiagnosticRelatedInformation> for RelatedProblem {
     }
 }
 
+impl From<&RelatedProblem> for DiagnosticRelatedInformation {
+    fn from(problem: &RelatedProblem) -> Self {
+        Self {
+            path: problem.path.clone(),
+            line: zero_based(problem.line),
+            message: problem.message.clone(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Problem {
     pub(super) source: String,
@@ -141,6 +152,7 @@ pub(super) struct Problem {
     pub(super) provider: Option<String>,
     pub(super) tags: Vec<ProblemTag>,
     pub(super) related: Vec<RelatedProblem>,
+    pub(super) data: Option<Value>,
 }
 
 impl Problem {
@@ -159,6 +171,7 @@ impl Problem {
             provider: None,
             tags: Vec::new(),
             related: Vec::new(),
+            data: None,
         }
     }
 
@@ -193,6 +206,7 @@ impl Problem {
                 .into_iter()
                 .map(RelatedProblem::from)
                 .collect(),
+            data: diagnostic.data,
         }
     }
 
@@ -217,8 +231,9 @@ impl Problem {
     }
 
     // Only for consumers that need the LSP-shaped range back, such as the
-    // diagnostic span renderer. Related information is not reconstructed
-    // because nothing downstream reads it.
+    // diagnostic span renderer and the code action context. Related ranges
+    // come back as points on their line: the store keeps the line, which is
+    // all the rebuild needs.
     pub(super) fn to_diagnostic(&self) -> Diagnostic {
         Diagnostic {
             range: DiagnosticRange {
@@ -237,7 +252,12 @@ impl Problem {
             code: self.code.clone(),
             code_description: self.code_description.clone(),
             tags: self.tags.iter().copied().map(DiagnosticTag::from).collect(),
-            related: Vec::new(),
+            related: self
+                .related
+                .iter()
+                .map(DiagnosticRelatedInformation::from)
+                .collect(),
+            data: self.data.clone(),
         }
     }
 }

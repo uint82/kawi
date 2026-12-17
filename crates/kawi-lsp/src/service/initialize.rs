@@ -529,7 +529,10 @@ fn initialize_capabilities() -> ClientCapabilities {
                 }),
                 version_support: Some(true),
                 code_description_support: Some(true),
-                data_support: Some(false),
+                // The payload is kept verbatim and handed back in the next
+                // code action request. Ruff attaches one to every
+                // diagnostic and returns no quickfixes without it.
+                data_support: Some(true),
             }),
             definition: Some(lsp_types::GotoCapability {
                 dynamic_registration: Some(false),
@@ -702,7 +705,7 @@ mod tests {
         assert_eq!(diagnostics.version_support, Some(true));
         assert_eq!(diagnostics.related_information, Some(true));
         assert_eq!(diagnostics.code_description_support, Some(true));
-        assert_eq!(diagnostics.data_support, Some(false));
+        assert_eq!(diagnostics.data_support, Some(true));
         assert_eq!(
             diagnostics.tag_support.map(|support| support.value_set),
             Some(vec![
