@@ -5,7 +5,7 @@ related = ["plugins", "plugin-capabilities"]
 ---
 # Writing a WASM plugin
 
-WASM plugins run in a WebAssembly component with a versioned manifest. This guide covers creating, building, publishing, installing, running, and inspecting a Rust plugin. Plugins are experimental and the runtime is optional.
+WASM plugins run in a WebAssembly component with a versioned manifest. This guide covers creating, building, publishing, installing, running, and inspecting a Rust plugin. Plugins are experimental and the runtime is built by default.
 
 The `kawi-plugin-sdk` crate re-exports the versioned WIT bindings and a small set of helpers. The release workflow publishes version 0.13.0 on crates.io. It pins `wit-bindgen` 0.63.0. Version 0.13.0 bumps the WIT package, so rebuild components built against 0.12.0. Components must implement the exported `callback-handler.on-callback` function. The trim example and conformance suite build with that version and load the component under Wasmtime 50.0.1. A component that targets a different WIT version fails to load with the versioned import name. Other languages work if they target the component model, but only Rust has an SDK and tested template today.
 
@@ -23,13 +23,13 @@ Install the component linker required by the WASM build:
 cargo install wasm-component-ld --version 0.5.31 --locked
 ```
 
-The `wasm` feature is off by default. Enable it when you want to run, inspect, or develop plugins:
+The runtime is built by default, so a normal build can run, inspect, and develop plugins:
 
 ```sh
-cargo install --path crates/kawi --features wasm
+cargo install --path crates/kawi
 ```
 
-Without that feature, `:plugin` commands that need the runtime report that plugin support is unavailable. The component contract is frozen at `kawi:plugin@0.13.0`; do not expect new host interfaces before 1.0.
+A build with `--no-default-features` omits the runtime; `:plugin` commands that need it report that plugin support is unavailable. The component contract is frozen at `kawi:plugin@0.13.0`; do not expect new host interfaces before 1.0.
 
 The scaffold uses the crates.io SDK by default. Pass `--sdk-path` only when developing against an unreleased checkout.
 

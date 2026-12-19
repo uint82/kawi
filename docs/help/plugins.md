@@ -5,7 +5,7 @@ related = ["plugin-capabilities", "plugin-authoring", "keymaps", "configuration"
 ---
 # Plugins
 
-Plugins are an experimental escape hatch, not part of the stable editor surface. The component contract is frozen at `kawi:plugin@0.13.0`, and the runtime is optional and off by default. Build with `--features wasm` to enable it. Expect the feature to be revisited at 1.0 rather than expanded in place.
+Plugins are an experimental escape hatch, not part of the stable editor surface. The component contract is frozen at `kawi:plugin@0.13.0`, and the plugin API is Experimental. The runtime is built by default; `--no-default-features` builds Kawi without it. Expect the feature to be revisited at 1.0 rather than expanded in place.
 
 Kawi installs managed plugins from GitHub releases. A managed plugin is a WebAssembly component with a versioned manifest. Kawi verifies the release artifact, pins the resolved commit and checksum, and enables the plugin after one confirmation. There is no permission file and no per-capability prompt. Installing or updating a plugin is the trust decision.
 
@@ -61,7 +61,7 @@ On startup Kawi ignores an installed plugin that is missing from the lockfile, o
 - `:plugin disable <plugin>` keeps the plugin installed but stops loading it.
 - `:plugin enable <plugin>` loads a disabled plugin again.
 - `:plugin remove <plugin>` confirms, removes the installed directory, and removes the lockfile entry.
-- `:plugin list` shows installed and development plugins, versions, runtimes, status, source, commit, declared host APIs, and commands.
+- `:plugin list` shows installed and development plugins, versions, runtimes, API stability, status, source, commit, declared host APIs, and commands.
 - `:plugin reload` reloads manifests from disk.
 - `:plugin restart [plugin]` restarts one plugin or every plugin.
 - `:plugin logs [plugin]` shows plugin logs.

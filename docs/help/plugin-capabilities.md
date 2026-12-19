@@ -370,7 +370,7 @@ Kawi compares the declared API surface when you run `:plugin update`. Added or w
 
 ## Doctor and plugin list
 
-`:plugin list` shows each plugin's declared APIs without starting it. `kawi doctor` checks installed plugin directories, the lockfile, and development plugins. It reports missing installed directories, malformed lockfiles, and plugin manifest warnings.
+`:plugin list` shows each plugin's API stability as `experimental` and lists its declared APIs without starting it. `kawi doctor` checks installed plugin directories, the lockfile, and development plugins. It reports missing installed directories, malformed lockfiles, and plugin manifest warnings.
 
 ## Development plugins
 

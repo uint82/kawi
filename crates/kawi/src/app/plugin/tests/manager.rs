@@ -123,6 +123,21 @@ fn disable_and_enable_managed_plugin() {
 }
 
 #[test]
+fn list_marks_disabled_managed_plugins_experimental() {
+    let root = temp_dir("manager-list-api");
+    let mut app = app();
+    install(&mut app, &root);
+    app.handle_plugin_command("disable echo");
+    app.handle_plugin_command("list");
+    let lines = app.pager.as_ref().expect("pager");
+    assert!(lines.iter().any(|line| line.starts_with("echo")
+        && line.contains(" experimental ")
+        && line.contains(" disabled ")));
+    app.plugins.shutdown();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn development_plugins_are_not_managed() {
     let root = temp_dir("manager-dev");
     let mut app = app();
