@@ -10,42 +10,43 @@ use crate::app::App;
 
 impl App {
     pub(crate) fn plugin_overlay_data(&self) -> Option<OverlayData<'_>> {
-        let view = self.plugin_overlays.view()?;
-        let rect = self.plugin_overlay_rect();
-        let content_height = rect.height.saturating_sub(2).max(1);
-        let scroll = view
-            .scroll
-            .min(view.lines.len().saturating_sub(content_height));
-        let lines = view
-            .lines
-            .iter()
-            .map(markdown_line)
-            .collect::<Vec<MarkdownLine>>();
-        let panel = PanelData::plugin(
-            rect,
-            lines,
-            scroll,
-            PluginPanelView {
-                selected: view.selected,
-                title: view.title,
-                status: view.status,
-                focused: view.focus,
-            },
-        );
-        Some(OverlayData {
-            list: None,
-            panel: Some(panel),
-            key_menu: None,
-        })
+        if self.has_native_dialog_active() {
+            return None;
+        }
+        let view = self.displayed_overlay()?;
+        let rect = self.overlay_rect_for_view(&view);
+        let focused = self
+            .plugin_ui
+            .focused_overlay()
+            .is_some_and(|(_, id)| id == view.id);
+        Some(overlay_data(&view, rect, focused))
     }
 
+    #[cfg(test)]
     pub(crate) fn plugin_overlay_rect(&self) -> Rect {
-        let Some(view) = self.plugin_overlays.view() else {
+        self.displayed_overlay()
+            .map(|view| self.overlay_rect_for_view(&view))
+            .unwrap_or_else(|| Rect::new(0, 0, 0, 0))
+    }
+
+    fn displayed_overlay(&self) -> Option<OverlayView<'_>> {
+        if let Some((plugin, id)) = self.plugin_ui.focused_overlay() {
+            return self.plugin_overlays.view_for(&plugin, id);
+        }
+        self.plugin_overlays.view()
+    }
+
+    pub(crate) fn plugin_overlay_rect_for(&self, plugin: &str, id: u64) -> Rect {
+        let Some(view) = self.plugin_overlays.view_for(plugin, id) else {
             return Rect::new(0, 0, 0, 0);
         };
+        self.overlay_rect_for_view(&view)
+    }
+
+    fn overlay_rect_for_view(&self, view: &OverlayView<'_>) -> Rect {
         let area = self.window_area();
-        let (width, height) = overlay_size(&view, area);
-        self.place_overlay(area, &view, width, height)
+        let (width, height) = overlay_size(view, area);
+        self.place_overlay(area, view, width, height)
     }
 
     fn place_overlay(
@@ -73,6 +74,34 @@ impl App {
             OverlayAnchor::BottomLeft => corner(area, width, height, false, true),
             OverlayAnchor::BottomRight => corner(area, width, height, true, true),
         }
+    }
+}
+
+fn overlay_data<'a>(view: &OverlayView<'a>, rect: Rect, focused: bool) -> OverlayData<'a> {
+    let content_height = rect.height.saturating_sub(2).max(1);
+    let scroll = view
+        .scroll
+        .min(view.lines.len().saturating_sub(content_height));
+    let lines = view
+        .lines
+        .iter()
+        .map(markdown_line)
+        .collect::<Vec<MarkdownLine>>();
+    let panel = PanelData::plugin(
+        rect,
+        lines,
+        scroll,
+        PluginPanelView {
+            selected: view.selected,
+            title: view.title,
+            status: view.status,
+            focused,
+        },
+    );
+    OverlayData {
+        list: None,
+        panel: Some(panel),
+        key_menu: None,
     }
 }
 

@@ -9,11 +9,11 @@ use crate::text::{display_width, truncate_to_display_width};
 use crate::theme::{MatchColors, Theme};
 
 pub(super) fn draw_plugin_panel(out: &mut Surface, frame: &crate::frame::Frame) -> Result<()> {
-    let Some(panel) = frame.plugin_panel.as_ref() else {
-        return Ok(());
-    };
-    draw_header(out, frame.theme, panel)?;
-    draw_lines(out, frame.theme, panel)
+    for panel in frame.plugin_panels {
+        draw_header(out, frame.theme, panel)?;
+        draw_lines(out, frame.theme, panel)?;
+    }
+    Ok(())
 }
 
 fn draw_header(out: &mut Surface, theme: &Theme, panel: &PluginPanel<'_>) -> Result<()> {

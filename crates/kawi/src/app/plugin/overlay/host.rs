@@ -13,13 +13,18 @@ impl App {
         plugin: &str,
         params: Value,
     ) -> Result<Value, RpcError> {
-        if self.plugin_ui.has_prompt() {
-            return Err(RpcError::ui_busy("a plugin prompt is already active"));
-        }
         let params: OverlayOpenParams = serde_json::from_value(params).map_err(invalid_params)?;
         validate_overlay_open(&params)?;
-        let overlay = self.plugin_overlays.open(plugin, params)?;
-        let rect = self.plugin_overlay_rect();
+        let focus = params.focus;
+        let overlay = self.plugin_ui.allocate_overlay(plugin, focus)?;
+        if focus {
+            if let Err(error) = self.plugin_ui.add_overlay_focus(plugin, overlay) {
+                self.plugin_ui.release_handle(overlay);
+                return Err(error);
+            }
+        }
+        self.plugin_overlays.open_with_id(plugin, params, overlay);
+        let rect = self.plugin_overlay_rect_for(plugin, overlay);
         json_result(OverlayOpenResult {
             overlay,
             width: u32::try_from(rect.width).unwrap_or_default(),
@@ -34,7 +39,19 @@ impl App {
     ) -> Result<Value, RpcError> {
         let params: OverlayUpdateParams = serde_json::from_value(params).map_err(invalid_params)?;
         validate_overlay_update(&params)?;
+        self.plugin_ui.validate_overlay(plugin, params.overlay)?;
+        if params.focus == Some(true) {
+            self.plugin_ui.add_overlay_focus(plugin, params.overlay)?;
+        }
+        let id = params.overlay;
         self.plugin_overlays.update(plugin, params)?;
+        if self
+            .plugin_overlays
+            .view_for(plugin, id)
+            .is_some_and(|view| !view.focus)
+        {
+            self.plugin_ui.remove_overlay_focus(id);
+        }
         Ok(Value::Null)
     }
 
@@ -44,9 +61,10 @@ impl App {
         params: Value,
     ) -> Result<Value, RpcError> {
         let params: OverlayParams = serde_json::from_value(params).map_err(invalid_params)?;
-        if let Some((waiter, event)) = self.plugin_overlays.close(plugin, params.overlay)? {
-            self.respond_plugin_overlay(waiter, event);
-        }
+        self.plugin_ui.validate_overlay(plugin, params.overlay)?;
+        let effect = self.plugin_overlays.close(plugin, params.overlay)?;
+        self.plugin_ui.remove_overlay_focus(params.overlay);
+        self.finish_overlay_effect(effect);
         Ok(Value::Null)
     }
 }

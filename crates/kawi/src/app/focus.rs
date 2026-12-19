@@ -38,7 +38,7 @@ impl App {
         self.explorer.focus_editor();
         self.debug_focus = false;
         self.plugin_panel.unfocus();
-        if self.plugin_overlays.is_focused() {
+        if self.plugin_ui.focused_overlay().is_some() {
             self.close_plugin_overlay(kawi_plugin::OverlayCloseReason::FocusLost);
         }
     }
@@ -112,7 +112,7 @@ impl App {
             }
             FocusTarget::Debug => self.debug_panel_rect().is_some(),
             FocusTarget::PluginPanel => {
-                self.plugin_panel.active().is_some() && self.plugin_panel_rect().is_some()
+                self.plugin_panel.active_id().is_some() && self.plugin_panel_rect().is_some()
             }
         }
     }
@@ -135,7 +135,7 @@ impl App {
         if let Some(rect) = self.debug_panel_rect() {
             candidates.push((FocusTarget::Debug, rect));
         }
-        if self.plugin_panel.active().is_some() {
+        if self.plugin_panel.active_id().is_some() {
             if let Some(rect) = self.plugin_panel_rect() {
                 candidates.push((FocusTarget::PluginPanel, rect));
             }

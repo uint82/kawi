@@ -4,8 +4,8 @@ use crate::protocol::{
     INTERNAL_ERROR, INVALID_PARAMS, INVALID_POSITION, INVALID_REQUEST, JOB_CLOSED, JOB_LIMIT,
     JOB_NOT_FOUND, JOB_QUEUE_FULL, LAST_WINDOW, METHOD_NOT_FOUND, MODE_NOT_SUPPORTED,
     OPTION_NOT_FOUND, OVERLAY_NOT_FOUND, PANEL_NOT_FOUND, PARSE_ERROR, PLUGIN_ERROR,
-    PLUGIN_UNAVAILABLE, REQUEST_CANCELED, STALE_REVISION, TASK_LIMIT, TASK_NOT_FOUND,
-    TASK_START_FAILED, UI_BUSY, WINDOW_NOT_FOUND,
+    PLUGIN_UNAVAILABLE, PROGRESS_NOT_FOUND, REQUEST_CANCELED, STALE_REVISION, TASK_LIMIT,
+    TASK_NOT_FOUND, TASK_START_FAILED, UI_BUSY, UI_LIMIT, WINDOW_NOT_FOUND,
 };
 
 pub(super) const ERROR_TYPES: &[ApiErrorMetadata] = &[
@@ -68,6 +68,16 @@ pub(super) const ERROR_TYPES: &[ApiErrorMetadata] = &[
         name: "UI_BUSY",
         code: UI_BUSY,
         description: "Interactive UI is busy",
+    },
+    ApiErrorMetadata {
+        name: "PROGRESS_NOT_FOUND",
+        code: PROGRESS_NOT_FOUND,
+        description: "Progress not found or owned by another plugin",
+    },
+    ApiErrorMetadata {
+        name: "UI_LIMIT",
+        code: UI_LIMIT,
+        description: "Too many concurrent UI objects",
     },
     ApiErrorMetadata {
         name: "JOB_NOT_FOUND",

@@ -166,9 +166,7 @@ impl App {
             .unwrap_or_default();
         let settings_picker_menu =
             settings_picker.map(|state| picker_menu(state, &settings_picker_items, false, None));
-        let plugin_picker = self
-            .plugin_settings
-            .is_none()
+        let plugin_picker = (!self.has_native_dialog_active())
             .then(|| self.plugin_ui.picker())
             .flatten();
         let plugin_picker_items = plugin_picker
@@ -193,7 +191,6 @@ impl App {
             })
             .collect();
         let picker = settings_picker_menu
-            .or(plugin_picker_menu)
             .or_else(|| {
                 self.symbol_picker.as_ref().map(|session| {
                     let state = session.picker();
@@ -246,7 +243,8 @@ impl App {
                         preview_enabled: false,
                         preview: None,
                     })
-            });
+            })
+            .or(plugin_picker_menu);
         let replace_state = self.replace.as_ref();
         let replace_rows: Vec<String> = replace_state
             .map(|session| session.rows().to_vec())
@@ -271,11 +269,11 @@ impl App {
             matches: session.matches(),
             files: session.files(),
         });
-        let plugin_panel = self
-            .pager
-            .is_none()
-            .then(|| self.plugin_panel_view())
-            .flatten();
+        let plugin_panels = if self.pager.is_none() {
+            self.plugin_panel_views()
+        } else {
+            Vec::new()
+        };
         let debug_rows = self.debug_panel_rows();
         let debug = self.debug_panel_rect().map(|rect| DebugPanel {
             rect,
@@ -341,7 +339,7 @@ impl App {
             replace,
             explorer,
             debug,
-            plugin_panel,
+            plugin_panels: &plugin_panels,
             task,
             terminal,
             viewport: &viewport,
@@ -352,12 +350,6 @@ impl App {
                 .as_ref()
                 .and_then(|settings| settings.prompt())
                 .or_else(|| {
-                    self.plugin_settings
-                        .is_none()
-                        .then(|| self.plugin_ui.prompt())
-                        .flatten()
-                })
-                .or_else(|| {
                     self.file_ops_prompt()
                         .or_else(|| self.rename.as_ref().and_then(rename::RenameSession::prompt))
                         .or_else(|| {
@@ -365,6 +357,11 @@ impl App {
                                 .as_ref()
                                 .and_then(super::git_branch::BranchPrompt::prompt)
                         })
+                })
+                .or_else(|| {
+                    (!self.has_native_dialog_active())
+                        .then(|| self.plugin_ui.prompt())
+                        .flatten()
                 }),
             command: self.editor.command_prompt(),
             search: self.editor.search_prompt(),

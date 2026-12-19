@@ -264,7 +264,7 @@ mod tests {
             explorer: None,
             debug: None,
             task: None,
-            plugin_panel: None,
+            plugin_panels: &[],
             terminal: None,
             viewport: &viewport,
             message: None,

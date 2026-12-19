@@ -133,10 +133,7 @@ fn place_frame_cursor(out: &mut Stdout, frame: &Frame) -> Result<()> {
         .as_ref()
         .is_some_and(|explorer| explorer.focused)
         || frame.debug.as_ref().is_some_and(|debug| debug.focused)
-        || frame
-            .plugin_panel
-            .as_ref()
-            .is_some_and(|panel| panel.focused)
+        || frame.plugin_panels.iter().any(|panel| panel.focused)
     {
         execute!(out, crossterm::cursor::Hide).context("hide panel cursor")?;
         return Ok(());

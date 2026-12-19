@@ -215,15 +215,15 @@ Kawi accepts at most 16 segments and 256 bytes of text per segment. Control char
 
 ## Interactive UI
 
-`ui.prompt` enables `ui.input`, `ui.select`, and `ui.confirm`. Each call waits for a user response and returns an outcome of `text`, `selected`, `confirmed`, or `canceled`. Only one prompt can be active at a time across all plugins. A second prompt returns `-32040`.
+`ui.prompt` enables `ui.input`, `ui.select`, and `ui.confirm`. Each call waits for a user response and returns an outcome of `text`, `selected`, `confirmed`, or `canceled`. Prompts from different plugins coexist in a bounded foreground queue. Native Kawi dialogs stay above plugin requests, and only the top request receives keyboard and paste input. Canceling with `Esc` returns `canceled`.
 
-`ui.progress` enables `ui.progress_start`, `ui.progress_update`, and `ui.progress_finish`. Progress is displayed in the status area. The user cancels with `:plugin cancel` or a key binding for `plugin.cancel`; the next `ui.progress_update` returns `{"canceled": true}`. Only one progress can be active at a time across all plugins. A second progress returns `-32040`.
+`ui.progress` enables `ui.progress_start`, `ui.progress_update`, and `ui.progress_finish`. Progress is displayed in the status area. The user cancels with `:plugin cancel` or a key binding for `plugin.cancel`; the next `ui.progress_update` returns `{"canceled": true}`. Each `ui.progress_start` returns a handle, and progress items from different plugins coexist. Updating or finishing an unknown, stale, or foreign handle returns `-32041`.
 
-Prompt calls do not count against the invocation timeout. Progress calls do. Stopping a plugin clears its prompt and progress and fails a pending prompt with `-32030`.
+Prompt calls do not count against the invocation timeout. Progress calls do. Stopping a plugin clears its prompts, progress, overlays, and panels, and fails its pending prompt with `-32030`. At most 64 UI handles and 32 foreground focus entries can be active at once; exceeding either limit returns `-32042`.
 
 ## Plugin overlays
 
-`ui.overlay` enables `ui.overlay_open`, `ui.overlay_update`, `ui.overlay_wait`, and `ui.overlay_close`. An overlay is a floating text surface anchored to the cursor, the screen center, or a corner. Only one overlay can be active across all plugins. A second open returns `-32040`; an unknown or foreign overlay returns `-32061`. An active prompt or picker also blocks an overlay open with `-32040`.
+`ui.overlay` enables `ui.overlay_open`, `ui.overlay_update`, `ui.overlay_wait`, and `ui.overlay_close`. An overlay is a floating text surface anchored to the cursor, the screen center, or a corner. Multiple overlays from different plugins can coexist. An unknown, stale, or foreign overlay handle returns `-32061`. Opening or updating an overlay with `focus` enters it into the foreground focus queue; only the focused top request receives keys and paste, and native Kawi dialogs remain above it.
 
 Overlays accept at most 1000 lines, 4096 bytes per line, 1 MiB of total line text, a 256-byte title, and a 256-byte status. Width must be between 8 and 160 and defaults to 60. Height must be between 3 and 40 and defaults to the content height plus the border, capped at 12. A value outside either range returns `-32602`. Each span may set an `accent`, `info`, `success`, `warning`, `error`, or `muted` style. Control characters and terminal escapes are removed before display.
 
@@ -270,7 +270,7 @@ Overlays are removed when their plugin stops, restarts, reloads, or is disabled.
 
 ## Pickers
 
-`ui.picker` enables the blocking `ui.picker` host method and the `ui-picker` WIT interface. A picker shows a native selection list with stable IDs, optional detail text, and a deprecated marker. Kawi provides search, navigation, and cancellation. The call returns `selected` with the item ID or `canceled`. Only one prompt, picker, or overlay can be active at a time; a competing call returns `-32040`.
+`ui.picker` enables the blocking `ui.picker` host method and the `ui-picker` WIT interface. A picker shows a native selection list with stable IDs, optional detail text, and a deprecated marker. Kawi provides search, navigation, and cancellation. The call returns `selected` with the item ID or `canceled`. Pickers share the bounded foreground focus queue with prompts and focused overlay waits; a request waits until it reaches the top. Native Kawi dialogs and real input remain above queued plugin requests.
 
 A picker accepts 1 through 256 items. IDs and detail text are at most 256 and 512 bytes; labels are at most 512 bytes. The initial selection defaults to the first item. The pick suspends the invocation timeout until the user responds.
 
@@ -295,7 +295,7 @@ if let ui_picker::PickerOutcome::Selected(id) = outcome {
 
 ## Plugin panels
 
-`ui.panel` enables `ui.panel_open`, `ui.panel_update`, `ui.panel_focus`, and `ui.panel_close`. A panel is a read-only, styled text surface docked above the task panel. Only one panel can be active across all plugins. A second open returns `-32040`. A panel is removed when its plugin stops, restarts, reloads, or is disabled.
+`ui.panel` enables `ui.panel_open`, `ui.panel_update`, `ui.panel_focus`, and `ui.panel_close`. A panel is a read-only, styled text surface docked above the task panel. Each open returns a handle, and panels from different plugins coexist in the available dock area. An unknown, stale, or foreign panel handle returns `-32060`. Only one panel is focused at a time; panels never enter the foreground focus stack and do not hide active prompts or pickers. A panel is removed when its plugin stops, restarts, reloads, or is disabled.
 
 Panels accept at most 1000 lines, 4096 bytes per line, 1 MiB of total line text, a 256-byte title, and a 256-byte status. Lines render with an optional `accent`, `info`, `success`, `warning`, `error`, or `muted` style. Control characters and terminal escapes are removed before display.
 

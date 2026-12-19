@@ -1,10 +1,11 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use kawi_buffer::Buffer;
-use kawi_plugin::{OverlayCloseReason, OVERLAY_NOT_FOUND, UI_BUSY};
+use kawi_plugin::{OverlayCloseReason, OVERLAY_NOT_FOUND};
 use serde_json::json;
 
 use crate::app::App;
 use crate::keymap::Flavor;
+use kawi_picker::PickerKind;
 
 const PLUGIN: &str = "overlay";
 
@@ -85,29 +86,39 @@ fn overlay_close_queues_the_plugin_close_event() {
 }
 
 #[test]
-fn overlay_is_exclusive_and_owned_by_its_plugin() {
+fn overlays_coexist_and_are_owned_by_their_plugins() {
     let mut app = app();
-    let id = open(&mut app, false);
-    let error = app
+    let first = open(&mut app, false);
+    let second = app
         .handle_plugin_request(
             "other",
             "ui.overlay_open",
             json!({"title": "Other", "lines": []}),
         )
-        .unwrap_err();
-    assert_eq!(error.code, UI_BUSY);
+        .expect("open second overlay")
+        .get("overlay")
+        .and_then(serde_json::Value::as_u64)
+        .expect("second overlay id");
+    assert_ne!(first, second);
+    assert_eq!(app.plugin_overlays.views().count(), 2);
     let error = app
         .handle_plugin_request(
             "other",
             "ui.overlay_update",
-            json!({"overlay": id, "title": "Other"}),
+            json!({"overlay": first, "title": "Other"}),
         )
         .unwrap_err();
     assert_eq!(error.code, OVERLAY_NOT_FOUND);
+    app.handle_plugin_request(
+        PLUGIN,
+        "ui.overlay_update",
+        json!({"overlay": first, "title": "Updated"}),
+    )
+    .expect("owner update");
 }
 
 #[test]
-fn overlay_rejects_open_while_a_prompt_is_active() {
+fn focused_overlay_waits_below_a_prompt() {
     let mut app = app();
     let pending = app.handle_plugin_prompt_request(
         PLUGIN,
@@ -116,55 +127,51 @@ fn overlay_rejects_open_while_a_prompt_is_active() {
         json!({"title": "Name", "value": ""}),
     );
     assert!(pending.is_none());
+    let id = open(&mut app, true);
+    let wait = app.handle_plugin_prompt_request(
+        PLUGIN,
+        &json!(8),
+        "ui.overlay_wait",
+        json!({"overlay": id}),
+    );
+    assert!(wait.is_none());
 
-    let error = app
-        .handle_plugin_request(
-            PLUGIN,
-            "ui.overlay_open",
-            json!({"title": "Menu", "lines": []}),
-        )
-        .unwrap_err();
-    assert_eq!(error.code, UI_BUSY);
+    app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE))
+        .unwrap();
+    assert!(app.plugin_overlays.view().is_some());
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
         .unwrap();
+    assert!(!app.plugin_ui.has_prompt());
+    assert!(app.plugin_overlays.view().is_some());
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        .unwrap();
+    assert!(app.plugin_overlays.view().is_none());
 }
 
 #[test]
-fn picker_and_wait_reject_a_competing_interactive_surface() {
+fn picker_waits_behind_a_focused_overlay() {
     let mut app = app();
     let id = open(&mut app, true);
-    let error = app
-        .handle_plugin_prompt_request(
-            PLUGIN,
-            &json!(8),
-            "ui.picker",
-            json!({"title": "Pick", "items": [{"id": "a", "label": "Alpha"}]}),
-        )
-        .expect("picker error")
-        .unwrap_err();
-    assert_eq!(error.code, UI_BUSY);
-    app.handle_plugin_request(PLUGIN, "ui.overlay_close", json!({"overlay": id}))
-        .expect("close overlay");
-
     let pending = app.handle_plugin_prompt_request(
         PLUGIN,
-        &json!(9),
-        "ui.input",
-        json!({"title": "Name", "value": ""}),
+        &json!(8),
+        "ui.picker",
+        json!({"title": "Pick", "items": [{"id": "a", "label": "Alpha"}]}),
     );
     assert!(pending.is_none());
-    let error = app
-        .handle_plugin_prompt_request(
-            PLUGIN,
-            &json!(10),
-            "ui.overlay_wait",
-            json!({"overlay": id}),
-        )
-        .expect("wait error")
-        .unwrap_err();
-    assert_eq!(error.code, UI_BUSY);
+    assert!(app.plugin_ui.picker().is_none());
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
         .unwrap();
+    assert!(app.plugin_overlays.view().is_none());
+    assert!(app.plugin_ui.picker().is_some());
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        .unwrap();
+    assert!(app.plugin_ui.picker().is_none());
+    let closed = app
+        .handle_plugin_prompt_request(PLUGIN, &json!(9), "ui.overlay_wait", json!({"overlay": id}))
+        .expect("closed result")
+        .expect("closed event");
+    assert_eq!(closed["kind"], "closed");
 }
 
 #[test]
@@ -291,11 +298,153 @@ fn removing_a_closed_plugin_discards_its_queued_overlay_events() {
         json!({"title": "Other", "lines": []}),
     )
     .expect("open second overlay");
-    assert!(app.plugin_overlays.remove_plugin(PLUGIN).is_none());
+    assert!(app.plugin_overlays.remove_plugin(PLUGIN).is_empty());
     let error = app
         .handle_plugin_prompt_request(PLUGIN, &json!(5), "ui.overlay_wait", json!({"overlay": id}))
         .expect("wait error")
         .unwrap_err();
     assert_eq!(error.code, kawi_plugin::OVERLAY_NOT_FOUND);
     assert!(app.plugin_overlays.view().is_some());
+}
+
+#[test]
+fn native_picker_stays_above_plugin_requests() {
+    let mut app = app();
+    let pending = app.handle_plugin_prompt_request(
+        PLUGIN,
+        &json!(12),
+        "ui.input",
+        json!({"title": "Name", "value": ""}),
+    );
+    assert!(pending.is_none());
+    app.open_picker(PickerKind::Buffers)
+        .expect("open native picker");
+    assert!(app.picker.is_some());
+    assert!(app.plugin_ui.has_prompt());
+
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        .unwrap();
+    assert!(app.picker.is_none());
+    assert!(app.plugin_ui.has_prompt());
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        .unwrap();
+    assert!(!app.plugin_ui.has_prompt());
+}
+
+#[test]
+fn synthetic_keys_do_not_answer_plugin_requests() {
+    let mut app = app();
+    let pending = app.handle_plugin_prompt_request(
+        PLUGIN,
+        &json!(13),
+        "ui.input",
+        json!({"title": "Name", "value": ""}),
+    );
+    assert!(pending.is_none());
+    app.synthetic_input_depth += 1;
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        .unwrap();
+    app.synthetic_input_depth -= 1;
+    assert!(app.plugin_ui.has_prompt());
+}
+
+#[test]
+fn queued_overlays_release_focus_in_order() {
+    let mut app = app();
+    let first = open(&mut app, true);
+    let second = app
+        .handle_plugin_request(
+            PLUGIN,
+            "ui.overlay_open",
+            json!({"title": "Second", "focus": true, "lines": []}),
+        )
+        .expect("open second")
+        .get("overlay")
+        .and_then(serde_json::Value::as_u64)
+        .expect("second id");
+    assert_ne!(first, second);
+    assert_eq!(
+        app.plugin_ui.focused_overlay().map(|(_, id)| id),
+        Some(first)
+    );
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        .unwrap();
+    assert_eq!(
+        app.plugin_ui.focused_overlay().map(|(_, id)| id),
+        Some(second)
+    );
+    assert_eq!(app.plugin_overlays.views().count(), 1);
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        .unwrap();
+    assert!(app.plugin_ui.focused_overlay().is_none());
+}
+
+#[test]
+fn closed_overlay_wait_consumes_the_handle_once() {
+    let mut app = app();
+    let id = open(&mut app, true);
+    app.handle_plugin_request(PLUGIN, "ui.overlay_close", json!({"overlay": id}))
+        .expect("close");
+    let error = app
+        .handle_plugin_prompt_request(
+            "other",
+            &json!(14),
+            "ui.overlay_wait",
+            json!({"overlay": id}),
+        )
+        .expect("foreign wait")
+        .unwrap_err();
+    assert_eq!(error.code, OVERLAY_NOT_FOUND);
+    let closed = app
+        .handle_plugin_prompt_request(
+            PLUGIN,
+            &json!(15),
+            "ui.overlay_wait",
+            json!({"overlay": id}),
+        )
+        .expect("wait")
+        .expect("closed event");
+    assert_eq!(closed["kind"], "closed");
+    let error = app
+        .handle_plugin_prompt_request(
+            PLUGIN,
+            &json!(16),
+            "ui.overlay_wait",
+            json!({"overlay": id}),
+        )
+        .expect("stale wait")
+        .unwrap_err();
+    assert_eq!(error.code, OVERLAY_NOT_FOUND);
+}
+
+#[test]
+fn native_dialog_hides_the_plugin_overlay() {
+    let mut app = app();
+    open(&mut app, true);
+    app.open_picker(PickerKind::Buffers)
+        .expect("open native picker");
+    assert!(app.plugin_overlay_data().is_none());
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        .unwrap();
+    assert!(app.plugin_overlay_data().is_some());
+}
+
+#[test]
+fn command_mode_stays_above_a_queued_prompt() {
+    let mut app = app();
+    open(&mut app, true);
+    let pending = app.handle_plugin_prompt_request(
+        PLUGIN,
+        &json!(17),
+        "ui.input",
+        json!({"title": "Name", "value": ""}),
+    );
+    assert!(pending.is_none());
+    app.handle_key(KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE))
+        .unwrap();
+    assert!(app.editor.command_prompt().is_some());
+    app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE))
+        .unwrap();
+    assert!(app.editor.command_prompt().is_some());
+    assert!(app.plugin_ui.has_prompt());
 }

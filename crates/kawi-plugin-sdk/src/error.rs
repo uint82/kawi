@@ -12,6 +12,8 @@ pub const CAPABILITY_DENIED: i32 = -32012;
 pub const REQUEST_CANCELED: i32 = -32020;
 pub const PLUGIN_UNAVAILABLE: i32 = -32030;
 pub const UI_BUSY: i32 = -32040;
+pub const PROGRESS_NOT_FOUND: i32 = -32041;
+pub const UI_LIMIT: i32 = -32042;
 pub const JOB_NOT_FOUND: i32 = -32050;
 pub const JOB_LIMIT: i32 = -32051;
 pub const JOB_CLOSED: i32 = -32052;
@@ -42,6 +44,8 @@ pub enum ErrorKind {
     InvalidPosition,
     CapabilityDenied,
     Busy,
+    ProgressNotFound,
+    UiLimit,
     JobNotFound,
     JobLimit,
     JobClosed,
@@ -76,6 +80,8 @@ pub fn error_kind(error: &Error) -> ErrorKind {
         INVALID_POSITION => ErrorKind::InvalidPosition,
         CAPABILITY_DENIED => ErrorKind::CapabilityDenied,
         UI_BUSY => ErrorKind::Busy,
+        PROGRESS_NOT_FOUND => ErrorKind::ProgressNotFound,
+        UI_LIMIT => ErrorKind::UiLimit,
         JOB_NOT_FOUND => ErrorKind::JobNotFound,
         JOB_LIMIT => ErrorKind::JobLimit,
         JOB_CLOSED => ErrorKind::JobClosed,
@@ -119,6 +125,11 @@ mod tests {
             ErrorKind::CapabilityDenied
         );
         assert_eq!(error_kind(&error(UI_BUSY)), ErrorKind::Busy);
+        assert_eq!(
+            error_kind(&error(PROGRESS_NOT_FOUND)),
+            ErrorKind::ProgressNotFound
+        );
+        assert_eq!(error_kind(&error(UI_LIMIT)), ErrorKind::UiLimit);
         assert_eq!(error_kind(&error(JOB_NOT_FOUND)), ErrorKind::JobNotFound);
         assert_eq!(error_kind(&error(JOB_LIMIT)), ErrorKind::JobLimit);
         assert_eq!(error_kind(&error(JOB_CLOSED)), ErrorKind::JobClosed);

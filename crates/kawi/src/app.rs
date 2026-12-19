@@ -1024,23 +1024,27 @@ impl App {
     }
 
     fn handle_mouse(&mut self, mouse: MouseEvent) -> Result<bool> {
-        if self.is_plugin_prompt_active()
-            || self.plugin_settings.is_some()
-            || self.plugin_overlays.is_focused()
-        {
-            if self.plugin_overlays.is_focused()
-                && matches!(mouse.kind, MouseEventKind::Down(_))
-                && !self
-                    .plugin_overlay_rect()
-                    .contains(mouse.column as usize, mouse.row as usize)
-            {
-                self.close_plugin_overlay(kawi_plugin::OverlayCloseReason::FocusLost);
-            }
+        if self.is_plugin_prompt_active() || self.plugin_settings.is_some() {
             return self.handle_noop();
         }
+        let native_dialog = self.has_native_dialog_active();
+        if !native_dialog {
+            if let Some((plugin, id)) = self.plugin_ui.focused_overlay() {
+                if matches!(mouse.kind, MouseEventKind::Down(_))
+                    && !self
+                        .plugin_overlay_rect_for(&plugin, id)
+                        .contains(mouse.column as usize, mouse.row as usize)
+                {
+                    self.close_plugin_overlay_id(id, kawi_plugin::OverlayCloseReason::FocusLost);
+                }
+                return self.handle_noop();
+            }
+        }
         self.window_prefix = false;
-        if let Some(result) = self.handle_plugin_panel_mouse(mouse) {
-            return Ok(result);
+        if !native_dialog {
+            if let Some(result) = self.handle_plugin_panel_mouse(mouse) {
+                return Ok(result);
+            }
         }
         if self.plugin_panel.is_focused() {
             self.unfocus_plugin_panel();
@@ -1227,6 +1231,35 @@ impl App {
         self.editor.apply(Action::CancelPending);
     }
 
+    pub(crate) fn has_native_dialog_active(&self) -> bool {
+        self.is_plugin_prompt_active()
+            || self.plugin_settings.is_some()
+            || self.apply_recovery_prompt_visible()
+            || self.recovery_prompt_visible()
+            || self.pager.is_some()
+            || self.replace.is_some()
+            || self.picker.is_some()
+            || self.symbol_picker.is_some()
+            || self.git_status.has_view()
+            || self.completion.is_some()
+            || self.snippet_choices.is_some()
+            || self.code_actions.is_some()
+            || self.message_prompt.is_some()
+            || self.diagnostic_popup.is_some()
+            || self.conflict.is_some()
+            || self.rename.is_some()
+            || self.file_ops.is_some()
+            || self.pending_file_op.is_some()
+            || self.branch_prompt.is_some()
+            || self.directory.has_pending()
+            || self.git_commit.has_pending_push()
+            || self.merge_conflict.has_pending_abort()
+            || self.has_pending_branch_action()
+            || self.signature.is_some()
+            || self.editor.command_prompt().is_some()
+            || self.editor.search_prompt().is_some()
+    }
+
     pub(crate) fn is_transient_overlay_active(&self) -> bool {
         self.pager.is_some()
             || self.replace.is_some()
@@ -1260,6 +1293,19 @@ impl App {
         result
     }
 
+    fn take_overlay_command_key(&mut self, key: KeyEvent) -> bool {
+        if let Some((_, id)) = self.plugin_ui.focused_overlay() {
+            if key.code == KeyCode::Char(':') {
+                self.close_plugin_overlay_id(id, kawi_plugin::OverlayCloseReason::Command);
+                return true;
+            }
+            let _ = self.handle_plugin_overlay_key(id, key);
+        } else {
+            self.handle_plugin_ui_key(key);
+        }
+        false
+    }
+
     fn handle_key_inner(&mut self, key: KeyEvent) -> Result<bool> {
         if self.is_plugin_prompt_active() {
             if self.synthetic_input_depth == 0 {
@@ -1268,18 +1314,16 @@ impl App {
             return Ok(false);
         }
         if self.plugin_settings.is_some() {
-            self.handle_plugin_settings_key(key);
+            if self.synthetic_input_depth == 0 {
+                self.handle_plugin_settings_key(key);
+            }
             return Ok(false);
         }
-        if self.plugin_ui.has_prompt() {
-            self.handle_plugin_ui_key(key);
-            return Ok(false);
-        }
-        if self.plugin_overlays.is_focused() {
-            if key.code == KeyCode::Char(':') {
-                self.close_plugin_overlay(kawi_plugin::OverlayCloseReason::Command);
-            } else {
-                return self.handle_plugin_overlay_key(key);
+        if !self.has_native_dialog_active() && self.plugin_ui.has_foreground() {
+            let closed_for_command =
+                self.synthetic_input_depth == 0 && self.take_overlay_command_key(key);
+            if !closed_for_command {
+                return Ok(false);
             }
         }
         if self.apply_recovery_prompt_visible() {
@@ -2067,11 +2111,13 @@ impl App {
         if self.paste_plugin_settings(&text) {
             return Ok(false);
         }
-        if self.paste_plugin_ui(&text) {
-            return Ok(false);
-        }
-        if self.paste_plugin_overlay(&text) {
-            return Ok(false);
+        if !self.has_native_dialog_active() {
+            if self.paste_plugin_ui(&text) {
+                return Ok(false);
+            }
+            if self.paste_plugin_overlay(&text) {
+                return Ok(false);
+            }
         }
         self.window_prefix = false;
         self.diagnostic_popup = None;

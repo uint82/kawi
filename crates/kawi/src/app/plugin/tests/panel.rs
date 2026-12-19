@@ -85,17 +85,21 @@ fn panel_opens_updates_and_closes() {
 }
 
 #[test]
-fn panel_is_exclusive_and_owned_by_its_plugin() {
+fn panels_coexist_and_are_owned_by_their_plugins() {
     let mut app = app();
     let id = open_panel(&mut app, false);
-    let error = app
+    let other = app
         .handle_plugin_request(
             "other",
             "ui.panel_open",
-            json!({"title": "Other", "lines": []}),
+            json!({"title": "Other", "height": 4, "lines": []}),
         )
-        .unwrap_err();
-    assert_eq!(error.code, kawi_plugin::UI_BUSY);
+        .expect("open second panel")
+        .get("panel")
+        .and_then(serde_json::Value::as_u64)
+        .expect("second panel id");
+    assert_ne!(id, other);
+    assert_eq!(app.plugin_panel.states().count(), 2);
     let error = app
         .handle_plugin_request(
             "other",
@@ -104,6 +108,12 @@ fn panel_is_exclusive_and_owned_by_its_plugin() {
         )
         .unwrap_err();
     assert_eq!(error.code, kawi_plugin::PANEL_NOT_FOUND);
+    app.handle_plugin_request(
+        PLUGIN,
+        "ui.panel_update",
+        json!({"panel": id, "title": "Owned"}),
+    )
+    .expect("owner update");
 }
 
 #[test]
@@ -234,4 +244,17 @@ fn panel_hides_when_the_screen_has_no_room() {
     );
     assert!(app.plugin_panel_view().is_none());
     assert!(!app.plugin_panel.is_focused());
+}
+
+#[test]
+fn focused_panel_replaces_the_previous_focused_panel() {
+    let mut app = app();
+    let first = open_panel(&mut app, true);
+    assert_eq!(app.plugin_panel.focused_id(), Some(first));
+    let second = open_panel(&mut app, false);
+    assert_eq!(app.plugin_panel.focused_id(), Some(first));
+    app.handle_plugin_request(PLUGIN, "ui.panel_focus", json!({"panel": second}))
+        .expect("focus second panel");
+    assert_eq!(app.plugin_panel.focused_id(), Some(second));
+    assert!(app.plugin_panel_view().expect("panel view").focused);
 }

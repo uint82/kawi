@@ -14,11 +14,7 @@ pub(super) struct ProgressSession {
 }
 
 impl ProgressSession {
-    pub(super) fn start(
-        id: u64,
-        plugin: &str,
-        params: UiProgressStartParams,
-    ) -> Result<Self, RpcError> {
+    pub(super) fn start(plugin: &str, params: UiProgressStartParams) -> Result<Self, RpcError> {
         let title = required_text(&params.title, "title", MAX_TITLE_BYTES)?;
         let message = optional_text(
             params.message.as_deref(),
@@ -27,13 +23,18 @@ impl ProgressSession {
         )?;
         validate_fraction(params.fraction)?;
         Ok(Self {
-            id,
+            id: 0,
             plugin: plugin.to_string(),
             title,
             message,
             fraction: params.fraction,
             canceled: false,
         })
+    }
+
+    pub(super) fn with_id(mut self, id: u64) -> Self {
+        self.id = id;
+        self
     }
 
     pub(super) fn update(&mut self, params: UiProgressUpdateParams) -> Result<bool, RpcError> {
@@ -96,7 +97,10 @@ impl ProgressSession {
         if self.id == id {
             Ok(())
         } else {
-            Err(RpcError::invalid_params("unknown plugin progress id"))
+            Err(RpcError::new(
+                kawi_plugin::PROGRESS_NOT_FOUND,
+                "unknown plugin progress",
+            ))
         }
     }
 }

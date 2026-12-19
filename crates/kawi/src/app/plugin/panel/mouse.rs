@@ -8,19 +8,20 @@ impl App {
         if self.pager.is_some() {
             return None;
         }
-        let rect = self.plugin_panel_rect()?;
         let column = usize::from(mouse.column);
         let row = usize::from(mouse.row);
-        if !rect.contains(column, row) {
-            return None;
-        }
+        let hit = self.plugin_panel.states().find_map(|panel| {
+            let rect = self.plugin_panel_rect_for(panel.id)?;
+            rect.contains(column, row).then_some((panel.id, rect))
+        })?;
+        let (id, rect) = hit;
         if let Some(delta) = wheel_delta(&mouse) {
             let viewport = rect.height.saturating_sub(1).max(1);
-            self.plugin_panel.scroll(delta, viewport);
+            self.plugin_panel.scroll_for(id, delta, viewport);
             return Some(false);
         }
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-            self.focus_plugin_panel();
+            self.focus_plugin_panel_id(id);
             return Some(false);
         }
         None

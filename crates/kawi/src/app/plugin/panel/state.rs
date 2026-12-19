@@ -7,8 +7,7 @@ use super::super::style::frame_style;
 
 #[derive(Default)]
 pub(crate) struct PluginPanels {
-    next_id: u64,
-    active: Option<ActivePanel>,
+    active: Vec<ActivePanel>,
 }
 
 struct ActivePanel {
@@ -28,13 +27,36 @@ impl ActivePanel {
     }
 }
 
+#[cfg(test)]
+pub(crate) struct PanelView<'a> {
+    pub(crate) title: &'a str,
+    pub(crate) status: &'a str,
+    pub(crate) lines: &'a [PluginPanelLine],
+    pub(crate) focused: bool,
+}
+
+#[cfg(test)]
+fn panel_view(panel: &ActivePanel) -> PanelView<'_> {
+    PanelView {
+        title: &panel.title,
+        status: &panel.status,
+        lines: &panel.lines,
+        focused: panel.focused,
+    }
+}
+
+pub(crate) struct PanelState<'a> {
+    pub(crate) id: u64,
+    pub(crate) title: &'a str,
+    pub(crate) status: &'a str,
+    pub(crate) lines: &'a [PluginPanelLine],
+    pub(crate) focused: bool,
+    pub(crate) requested_height: usize,
+}
+
 impl PluginPanels {
-    pub(crate) fn open(&mut self, plugin: &str, params: PanelOpenParams) -> Result<u64, RpcError> {
-        if self.active.is_some() {
-            return Err(RpcError::ui_busy("a plugin panel is already active"));
-        }
-        let id = self.allocate_id();
-        self.active = Some(ActivePanel {
+    pub(crate) fn open_with_id(&mut self, plugin: &str, params: PanelOpenParams, id: u64) {
+        self.active.push(ActivePanel {
             id,
             plugin: plugin.to_string(),
             title: sanitize(&params.title),
@@ -44,7 +66,9 @@ impl PluginPanels {
             offset: 0,
             focused: params.focus,
         });
-        Ok(id)
+        if params.focus {
+            self.keep_only_focused(Some(id));
+        }
     }
 
     pub(crate) fn update(
@@ -68,76 +92,98 @@ impl PluginPanels {
         Ok(())
     }
 
-    pub(crate) fn focus(&mut self, plugin: &str, params: PanelParams) -> Result<(), RpcError> {
-        self.entry_mut(plugin, params.panel)?.focused = true;
-        Ok(())
-    }
-
     pub(crate) fn close(&mut self, plugin: &str, params: PanelParams) -> Result<(), RpcError> {
-        self.entry(plugin, params.panel)?;
-        self.active = None;
+        let index = self
+            .active
+            .iter()
+            .position(|panel| panel.matches(plugin, params.panel))
+            .ok_or_else(|| RpcError::new(PANEL_NOT_FOUND, "unknown panel"))?;
+        self.active.remove(index);
         Ok(())
     }
 
     pub(crate) fn remove_plugin(&mut self, plugin: &str) -> bool {
-        if self
-            .active
-            .as_ref()
-            .is_some_and(|panel| panel.plugin == plugin)
-        {
-            self.active = None;
-            return true;
-        }
-        false
+        let before = self.active.len();
+        self.active.retain(|panel| panel.plugin != plugin);
+        before != self.active.len()
     }
 
-    pub(crate) fn focus_active(&mut self) -> bool {
-        match self.active.as_mut() {
-            Some(panel) => {
-                panel.focused = true;
-                true
-            }
-            None => false,
+    pub(crate) fn focus_id(&mut self, id: u64) -> bool {
+        if !self.active.iter().any(|panel| panel.id == id) {
+            return false;
         }
+        self.keep_only_focused(Some(id));
+        true
     }
 
-    pub(crate) fn close_active(&mut self) -> bool {
-        self.active.take().is_some()
+    pub(crate) fn close_id(&mut self, id: u64) -> bool {
+        let before = self.active.len();
+        self.active.retain(|panel| panel.id != id);
+        before != self.active.len()
     }
 
     pub(crate) fn unfocus(&mut self) -> bool {
-        match self.active.as_mut() {
-            Some(panel) if panel.focused => {
-                panel.focused = false;
-                true
-            }
-            _ => false,
-        }
+        let changed = self.active.iter().any(|panel| panel.focused);
+        self.keep_only_focused(None);
+        changed
+    }
+
+    pub(crate) fn unfocus_id(&mut self, id: u64) -> bool {
+        let Some(panel) = self.active.iter_mut().find(|panel| panel.id == id) else {
+            return false;
+        };
+        std::mem::replace(&mut panel.focused, false)
     }
 
     pub(crate) fn is_focused(&self) -> bool {
-        self.active.as_ref().is_some_and(|panel| panel.focused)
+        self.active.iter().any(|panel| panel.focused)
     }
 
-    pub(crate) fn requested_height(&self) -> Option<usize> {
-        self.active.as_ref().map(|panel| panel.requested_height)
+    pub(crate) fn focused_id(&self) -> Option<u64> {
+        self.active
+            .iter()
+            .find(|panel| panel.focused)
+            .map(|panel| panel.id)
     }
 
+    pub(crate) fn primary_id(&self) -> Option<u64> {
+        self.focused_id()
+            .or_else(|| self.active.last().map(|panel| panel.id))
+    }
+
+    #[cfg(test)]
     pub(crate) fn clamped_offset(&self, viewport: usize) -> usize {
-        let Some(panel) = self.active.as_ref() else {
+        let Some(id) = self.primary_id() else {
             return 0;
         };
-        panel.offset.min(max_offset(panel.lines.len(), viewport))
+        self.clamped_offset_for(id, viewport)
     }
 
-    pub(crate) fn clamp_offset(&mut self, viewport: usize) {
-        if let Some(panel) = self.active.as_mut() {
-            panel.offset = panel.offset.min(max_offset(panel.lines.len(), viewport));
+    pub(crate) fn clamped_offset_for(&self, id: u64, viewport: usize) -> usize {
+        self.active
+            .iter()
+            .find(|panel| panel.id == id)
+            .map(|panel| panel.offset.min(max_offset(panel.lines.len(), viewport)))
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn clamp_offset_for(&mut self, id: Option<u64>, viewport: usize) {
+        for panel in &mut self.active {
+            if id.is_none_or(|id| panel.id == id) {
+                panel.offset = panel.offset.min(max_offset(panel.lines.len(), viewport));
+            }
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn scroll(&mut self, delta: isize, viewport: usize) {
-        let Some(panel) = self.active.as_mut() else {
+        if let Some(id) = self.primary_id() {
+            self.scroll_for(id, delta, viewport);
+        }
+    }
+
+    pub(crate) fn scroll_for(&mut self, id: u64, delta: isize, viewport: usize) {
+        let Some(panel) = self.active.iter_mut().find(|panel| panel.id == id) else {
             return;
         };
         let offset = panel.offset.min(max_offset(panel.lines.len(), viewport));
@@ -149,58 +195,66 @@ impl PluginPanels {
         .min(max_offset(panel.lines.len(), viewport));
     }
 
-    pub(crate) fn scroll_page(&mut self, pages: isize, viewport: usize) {
+    pub(crate) fn scroll_page_for(&mut self, id: u64, pages: isize, viewport: usize) {
         let page = viewport.max(1);
-        self.scroll(pages.saturating_mul(page as isize), viewport);
+        self.scroll_for(id, pages.saturating_mul(page as isize), viewport);
     }
 
-    pub(crate) fn scroll_start(&mut self) {
-        if let Some(panel) = self.active.as_mut() {
+    pub(crate) fn scroll_start_for(&mut self, id: u64) {
+        if let Some(panel) = self.active.iter_mut().find(|panel| panel.id == id) {
             panel.offset = 0;
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn scroll_end(&mut self, viewport: usize) {
-        if let Some(panel) = self.active.as_mut() {
+        if let Some(id) = self.primary_id() {
+            self.scroll_end_for(id, viewport);
+        }
+    }
+
+    pub(crate) fn scroll_end_for(&mut self, id: u64, viewport: usize) {
+        if let Some(panel) = self.active.iter_mut().find(|panel| panel.id == id) {
             panel.offset = max_offset(panel.lines.len(), viewport);
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn active(&self) -> Option<PanelView<'_>> {
-        let panel = self.active.as_ref()?;
-        Some(PanelView {
+        let id = self.primary_id()?;
+        self.active
+            .iter()
+            .find(|panel| panel.id == id)
+            .map(panel_view)
+    }
+
+    pub(crate) fn active_id(&self) -> Option<u64> {
+        self.primary_id()
+    }
+
+    pub(crate) fn states(&self) -> impl Iterator<Item = PanelState<'_>> {
+        self.active.iter().map(|panel| PanelState {
+            id: panel.id,
             title: &panel.title,
             status: &panel.status,
             lines: &panel.lines,
             focused: panel.focused,
+            requested_height: panel.requested_height,
         })
     }
 
-    fn entry(&self, plugin: &str, id: u64) -> Result<&ActivePanel, RpcError> {
-        self.active
-            .as_ref()
-            .filter(|panel| panel.matches(plugin, id))
-            .ok_or_else(|| RpcError::new(PANEL_NOT_FOUND, "unknown panel"))
+    fn keep_only_focused(&mut self, id: Option<u64>) {
+        for panel in &mut self.active {
+            panel.focused = Some(panel.id) == id;
+        }
     }
 
     fn entry_mut(&mut self, plugin: &str, id: u64) -> Result<&mut ActivePanel, RpcError> {
         self.active
-            .as_mut()
-            .filter(|panel| panel.matches(plugin, id))
+            .iter_mut()
+            .find(|panel| panel.matches(plugin, id))
             .ok_or_else(|| RpcError::new(PANEL_NOT_FOUND, "unknown panel"))
     }
-
-    fn allocate_id(&mut self) -> u64 {
-        self.next_id = self.next_id.wrapping_add(1).max(1);
-        self.next_id
-    }
-}
-
-pub(crate) struct PanelView<'a> {
-    pub(crate) title: &'a str,
-    pub(crate) status: &'a str,
-    pub(crate) lines: &'a [PluginPanelLine],
-    pub(crate) focused: bool,
 }
 
 fn convert_lines(lines: Vec<PanelLine>) -> Vec<PluginPanelLine> {
@@ -243,21 +297,26 @@ mod tests {
     }
 
     #[test]
-    fn opens_one_panel_per_session() {
+    fn opens_multiple_panels_without_replacing_the_owner() {
         let mut panels = PluginPanels::default();
-        let id = panels.open("first", open_params(true)).unwrap();
-        assert_eq!(id, 1);
-        assert!(panels.is_focused());
-        let error = panels.open("second", open_params(false)).unwrap_err();
-        assert_eq!(error.code, kawi_plugin::UI_BUSY);
+        panels.open_with_id("first", open_params(true), 1);
+        panels.open_with_id("second", open_params(false), 2);
+        assert_eq!(panels.states().count(), 2);
+        assert_eq!(panels.primary_id(), Some(1));
+        assert!(panels
+            .update(
+                "second",
+                serde_json::from_value(json!({"panel": 1, "title": "x"})).unwrap()
+            )
+            .is_err());
     }
 
     #[test]
     fn updates_only_the_owner() {
         let mut panels = PluginPanels::default();
-        let id = panels.open("first", open_params(false)).unwrap();
+        panels.open_with_id("first", open_params(false), 1);
         let params: PanelUpdateParams = serde_json::from_value(json!({
-            "panel": id,
+            "panel": 1,
             "title": "Done",
             "lines": [{"text": "ok"}],
         }))
@@ -270,7 +329,7 @@ mod tests {
     #[test]
     fn scrolling_stays_inside_the_content() {
         let mut panels = PluginPanels::default();
-        panels.open("first", open_params(false)).unwrap();
+        panels.open_with_id("first", open_params(false), 1);
         panels.scroll_end(1);
         assert_eq!(panels.clamped_offset(1), 1);
         panels.scroll(10, 1);
@@ -282,9 +341,9 @@ mod tests {
     #[test]
     fn removes_panels_when_the_plugin_stops() {
         let mut panels = PluginPanels::default();
-        panels.open("first", open_params(false)).unwrap();
+        panels.open_with_id("first", open_params(false), 1);
         assert!(!panels.remove_plugin("second"));
         assert!(panels.remove_plugin("first"));
-        assert!(panels.active().is_none());
+        assert!(panels.active_id().is_none());
     }
 }

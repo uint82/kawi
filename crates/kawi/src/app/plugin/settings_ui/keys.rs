@@ -9,10 +9,6 @@ use crate::app::App;
 
 impl App {
     pub(crate) fn open_plugin_settings(&mut self, name: &str) {
-        if self.plugin_ui.has_prompt() {
-            self.show_message("Close the plugin prompt before editing settings".to_string());
-            return;
-        }
         let name = name.trim();
         if name.is_empty() {
             let plugins = self.plugins.plugins_with_settings();
