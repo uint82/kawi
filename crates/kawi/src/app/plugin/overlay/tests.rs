@@ -279,3 +279,23 @@ fn picker_rejects_empty_items() {
         .unwrap_err();
     assert_eq!(result.code, kawi_plugin::INVALID_PARAMS);
 }
+
+#[test]
+fn removing_a_closed_plugin_discards_its_queued_overlay_events() {
+    let mut app = app();
+    let id = open(&mut app, true);
+    assert!(app.close_plugin_overlay(OverlayCloseReason::Escape));
+    app.handle_plugin_request(
+        "other",
+        "ui.overlay_open",
+        json!({"title": "Other", "lines": []}),
+    )
+    .expect("open second overlay");
+    assert!(app.plugin_overlays.remove_plugin(PLUGIN).is_none());
+    let error = app
+        .handle_plugin_prompt_request(PLUGIN, &json!(5), "ui.overlay_wait", json!({"overlay": id}))
+        .expect("wait error")
+        .unwrap_err();
+    assert_eq!(error.code, kawi_plugin::OVERLAY_NOT_FOUND);
+    assert!(app.plugin_overlays.view().is_some());
+}
