@@ -25,3 +25,13 @@ wasmtime-wasi = { workspace = true, optional = true }
 wasm = ["dep:bytes", "dep:tokio", "dep:wasmtime", "dep:wasmtime-wasi"]
 wasm-test-network = ["wasm"]
 fuzz = ["wasm"]
+
+[[bin]]
+name = "plugin-contract"
+path = "src/bin/plugin-contract/main.rs"
+required-features = ["wasm"]
+
+[[test]]
+name = "plugin_contract"
+path = "tests/plugin_contract.rs"
+required-features = ["wasm"]
