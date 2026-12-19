@@ -162,3 +162,22 @@ fn detached_task_has_no_controlling_terminal() {
         })
     ));
 }
+
+#[test]
+#[cfg(unix)]
+fn releases_the_process_slot_after_exit() {
+    let pool = kawi_process::ProcessPool::new(1);
+    let slot = pool.acquire("task").expect("task slot");
+    let root = std::env::temp_dir();
+    let wake = mpsc::channel().0;
+    let runner = TaskRunner::start_with_slot(
+        &spec("sh", &["-c", "exit 0"], ParserSpec::None),
+        &root,
+        wake,
+        TaskOptions::default(),
+        slot,
+    )
+    .unwrap();
+    let _ = wait(&runner);
+    assert!(pool.acquire("task").is_some());
+}

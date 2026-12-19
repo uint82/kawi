@@ -258,6 +258,8 @@ fn is_transport_failure(result: &Result<Value, PluginError>) -> bool {
             | Err(PluginError::Trap(_))
             | Err(PluginError::Protocol(_))
             | Err(PluginError::Initialize(_))
+            | Err(PluginError::Restart)
+            | Err(PluginError::Shutdown)
     )
 }
 

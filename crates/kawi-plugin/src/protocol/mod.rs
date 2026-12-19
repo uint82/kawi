@@ -47,10 +47,11 @@ pub use extensions::{
 pub use jobs::{
     JobExitedEvent, JobOutputEvent, JobState, JobStream, ProcessJobEvent, ProcessJobParams,
     ProcessOpenParams, ProcessOpenResult, ProcessSignal, ProcessSignalParams, ProcessStatusResult,
-    ProcessWriteParams, StdinMode, JOB_EXITED_EVENT, JOB_OUTPUT_EVENT, MAX_JOBS_PER_PLUGIN,
-    MAX_JOB_ARGUMENTS, MAX_JOB_ARGUMENT_BYTES, MAX_JOB_ARGUMENT_TOTAL_BYTES, MAX_JOB_ENV_BYTES,
-    MAX_JOB_ENV_ENTRIES, MAX_JOB_ENV_KEY_BYTES, MAX_JOB_ENV_VALUE_BYTES, MAX_JOB_EVENT_QUEUE_BYTES,
-    MAX_JOB_EVENT_QUEUE_ITEMS, MAX_JOB_OUTPUT_BYTES, MAX_JOB_STDIN_BYTES,
+    ProcessWriteParams, StdinMode, JOB_EXITED_EVENT, JOB_OUTPUT_EVENT,
+    MAX_CHILD_PROCESSES_PER_PLUGIN, MAX_JOBS_PER_PLUGIN, MAX_JOB_ARGUMENTS, MAX_JOB_ARGUMENT_BYTES,
+    MAX_JOB_ARGUMENT_TOTAL_BYTES, MAX_JOB_ENV_BYTES, MAX_JOB_ENV_ENTRIES, MAX_JOB_ENV_KEY_BYTES,
+    MAX_JOB_ENV_VALUE_BYTES, MAX_JOB_EVENT_QUEUE_BYTES, MAX_JOB_EVENT_QUEUE_ITEMS,
+    MAX_JOB_OUTPUT_BYTES, MAX_JOB_STDIN_BYTES,
 };
 pub use options::{validate_option_value, OptionsResetParams, OptionsSetParams};
 pub use overlay::{
@@ -217,6 +218,15 @@ impl RpcError {
         Self::new(
             TASK_LIMIT,
             format!("task limit reached: at most {limit} tasks may run at once"),
+        )
+    }
+
+    pub fn child_process_limit(code: i64, limit: usize) -> Self {
+        Self::new(
+            code,
+            format!(
+                "child process limit reached: at most {limit} direct child processes per plugin"
+            ),
         )
     }
 

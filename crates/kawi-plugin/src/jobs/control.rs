@@ -17,9 +17,11 @@ pub(super) fn ensure_running(handle: &JobHandle) -> Result<(), RpcError> {
 pub(super) fn terminate(handle: &JobHandle) {
     let mut child = lock(&handle.child);
     if child.try_wait().ok().flatten().is_some() {
+        handle.release_slot();
         return;
     }
     kawi_process::terminate(&mut child);
+    handle.release_slot();
     set_state(&handle.status, JobState::Killed);
 }
 

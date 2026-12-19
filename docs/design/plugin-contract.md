@@ -240,6 +240,30 @@ Implementation order:
    contract changes. Update fixtures, example plugins, scaffold, docs, and
    conformance coverage in the same change.
 
+Phase 2 implementation status, last updated 2026-12-19:
+
+- Step 1: done in `750317fd`.
+- Step 2: in progress.
+  - Done: one wall-clock deadline per executing guest slice, with expiry,
+    traps, stop, restart, disable, revocation, and failure dropping the
+    `Store` and pending work (`3536074d`).
+  - Done: one 16-slot direct-child pool per plugin shared by `process.run`,
+    jobs, and tasks, with pre-spawn refusal and the four-task sublimit
+    (`67a82222`).
+  - Done: progress operations validate the calling plugin, progress state is
+    held per plugin, and stopping a plugin removes only its progress and queued
+    overlay events (`68e2b435`).
+  - Remaining: prompts, overlays, and panels still use global single-slot
+    state. They do not yet coexist per plugin, and there is no shared UI handle
+    table carrying owner, kind, and non-reused generation.
+  - Remaining: the bounded foreground focus queue for native dialogs, prompts,
+    pickers, and overlay waits is not implemented. Top-only input, native
+    dialog precedence, single cancellation completion, focus restoration, and
+    cleanup that preserves other plugins are still missing.
+  - Remaining: progress errors do not yet have a typed not-found code, and the
+    handle-table and focus-queue limits are not yet defined or enforced.
+- Step 3: not started. The contract remains `kawi:plugin@0.13.0`.
+
 Rebuild is required for an Experimental revision. Kawi links exactly one WIT
 package version and does not run old and new contract hosts side by side. Even
 additive WIT changes keep an exact package namespace, so the next revision

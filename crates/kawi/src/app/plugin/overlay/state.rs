@@ -188,6 +188,7 @@ impl PluginOverlays {
     }
 
     pub(crate) fn remove_plugin(&mut self, plugin: &str) -> Option<OverlayWaiter> {
+        self.events.retain(|event| event.plugin != plugin);
         let active = self.active.as_ref()?;
         if active.plugin != plugin {
             return None;

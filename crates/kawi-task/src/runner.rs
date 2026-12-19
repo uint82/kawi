@@ -1,7 +1,7 @@
 use crate::config::TaskSpec;
 use crate::parser::{Finding, OutputStream, Parser};
 use anyhow::{Context, Result};
-use kawi_process::{signal_group, ProcessSignal};
+use kawi_process::{signal_group, ProcessSignal, ProcessSlot};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -63,6 +63,26 @@ impl TaskRunner {
         wake: Sender<()>,
         options: TaskOptions,
     ) -> Result<Self> {
+        Self::start_inner(spec, root, wake, options, None)
+    }
+
+    pub fn start_with_slot(
+        spec: &TaskSpec,
+        root: &Path,
+        wake: Sender<()>,
+        options: TaskOptions,
+        slot: ProcessSlot,
+    ) -> Result<Self> {
+        Self::start_inner(spec, root, wake, options, Some(slot))
+    }
+
+    fn start_inner(
+        spec: &TaskSpec,
+        root: &Path,
+        wake: Sender<()>,
+        options: TaskOptions,
+        slot: Option<ProcessSlot>,
+    ) -> Result<Self> {
         let cwd = spec.directory(root);
         let mut command = Command::new(&spec.command);
         command
@@ -117,6 +137,7 @@ impl TaskRunner {
                     monitor_kill,
                     finding_root,
                     start,
+                    slot,
                 );
             }) {
             Ok(monitor) => monitor,
@@ -162,6 +183,7 @@ fn monitor(
     force_kill: Arc<AtomicBool>,
     root: PathBuf,
     start: Instant,
+    slot: Option<ProcessSlot>,
 ) {
     let mut deadline = None;
     let mut exited = None;
@@ -184,6 +206,7 @@ fn monitor(
         match raw.recv_timeout(POLL_INTERVAL) {
             Ok(raw) => {
                 if !emit_line(&events, &wake, &mut parser, &root, raw) {
+                    kawi_process::terminate(&mut child);
                     return;
                 }
             }
@@ -203,6 +226,7 @@ fn monitor(
             break;
         }
     }
+    drop(slot);
     let findings = parser.finish();
     for finding in findings {
         if events.send(TaskEvent::Finding(finding)).is_err() {

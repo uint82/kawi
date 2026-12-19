@@ -155,13 +155,15 @@ impl PluginRuntime {
             config.map(Path::to_path_buf),
         );
         self.environment = Some(environment.clone());
-        self.host = Some(PluginHost::start(
+        let host = PluginHost::start(
             catalog,
             self.capabilities.clone(),
             environment,
             events,
             wake,
-        ));
+        );
+        self.tasks.set_pool(host.process_pool());
+        self.host = Some(host);
         self.events = Some(receiver);
     }
 }

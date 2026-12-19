@@ -280,3 +280,57 @@ fn removing_a_plugin_clears_its_ui() {
     assert!(!ui.has_prompt());
     assert!(ui.progress_text().is_none());
 }
+
+#[test]
+fn progress_updates_and_finishes_require_the_owner() {
+    let mut ui = PluginUi::default();
+    let id = ui.start_progress("demo", progress_params()).unwrap();
+    let update = UiProgressUpdateParams {
+        id,
+        message: Some("forged".to_string()),
+        fraction: None,
+    };
+    assert_eq!(
+        ui.update_progress_for("other", update).unwrap_err().code,
+        kawi_plugin::INVALID_PARAMS
+    );
+    assert_eq!(
+        ui.finish_progress_for("other", UiProgressFinishParams { id })
+            .unwrap_err()
+            .code,
+        kawi_plugin::INVALID_PARAMS
+    );
+    assert_eq!(
+        ui.progress_text().as_deref(),
+        Some("Index: working 50% [plugin.cancel]")
+    );
+    ui.finish_progress_for("demo", UiProgressFinishParams { id })
+        .unwrap();
+    assert!(ui.progress_text().is_none());
+}
+
+#[test]
+fn plugins_keep_independent_progress() {
+    let mut ui = PluginUi::default();
+    let first = ui.start_progress("first", progress_params()).unwrap();
+    let second = ui.start_progress("second", progress_params()).unwrap();
+    assert_ne!(first, second);
+    ui.remove_plugin("first");
+    assert_eq!(
+        ui.progress_text().as_deref(),
+        Some("Index: working 50% [plugin.cancel]")
+    );
+    ui.update_progress_for(
+        "second",
+        UiProgressUpdateParams {
+            id: second,
+            message: Some("still here".to_string()),
+            fraction: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        ui.progress_text().as_deref(),
+        Some("Index: still here 50% [plugin.cancel]")
+    );
+}

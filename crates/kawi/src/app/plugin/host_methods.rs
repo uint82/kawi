@@ -37,8 +37,8 @@ impl App {
             "ui.set_statusline" => self.plugin_set_statusline(plugin, params),
             "ui.message" => self.plugin_message(plugin, params),
             "ui.progress_start" => self.plugin_progress_start(plugin, params),
-            "ui.progress_update" => self.plugin_progress_update(params),
-            "ui.progress_finish" => self.plugin_progress_finish(params),
+            "ui.progress_update" => self.plugin_progress_update(plugin, params),
+            "ui.progress_finish" => self.plugin_progress_finish(plugin, params),
             "ui.panel_open" => self.plugin_panel_open(plugin, params),
             "ui.panel_update" => self.plugin_panel_update(plugin, params),
             "ui.panel_focus" => self.plugin_panel_focus(plugin, params),
@@ -127,17 +127,17 @@ impl App {
         json_result(UiProgressOpenResult { id })
     }
 
-    fn plugin_progress_update(&mut self, params: Value) -> Result<Value, RpcError> {
+    fn plugin_progress_update(&mut self, plugin: &str, params: Value) -> Result<Value, RpcError> {
         let params: UiProgressUpdateParams =
             serde_json::from_value(params).map_err(invalid_params)?;
-        let canceled = self.plugin_ui.update_progress(params)?;
+        let canceled = self.plugin_ui.update_progress_for(plugin, params)?;
         json_result(UiProgressUpdateResult { canceled })
     }
 
-    fn plugin_progress_finish(&mut self, params: Value) -> Result<Value, RpcError> {
+    fn plugin_progress_finish(&mut self, plugin: &str, params: Value) -> Result<Value, RpcError> {
         let params: UiProgressFinishParams =
             serde_json::from_value(params).map_err(invalid_params)?;
-        self.plugin_ui.finish_progress(params)?;
+        self.plugin_ui.finish_progress_for(plugin, params)?;
         Ok(Value::Null)
     }
 

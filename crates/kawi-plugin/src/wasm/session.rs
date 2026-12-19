@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use kawi_process::ProcessPool;
 use serde_json::Value;
 use wasmtime::component::Linker;
 use wasmtime::{Store, UpdateDeadline};
@@ -15,6 +16,7 @@ use crate::protocol::PROTOCOL_VERSION;
 use super::bindings::kawi::plugin::types::Argument;
 use super::bindings::Host_;
 use super::bindings::{AutocmdCallback, Callback, Callbacks, TimerFired};
+use super::cancellation::Cancellation;
 use super::convert::{
     argument_from_json, argument_to_json, callback_event_from_json, event_from_json,
     rpc_from_wit_error,
@@ -31,6 +33,8 @@ const WALL_CLOCK_CHECK_TICKS: u64 = 1;
 const MAX_COMPONENT_BYTES: u64 = 64 * 1024 * 1024;
 
 mod linker;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use linker::add_kawi_interfaces;
 
@@ -40,6 +44,14 @@ pub(crate) struct Session {
     raw_instance: wasmtime::component::Instance,
 }
 
+pub(crate) struct SessionInit {
+    pub(crate) events: std::sync::mpsc::Sender<PluginHostEvent>,
+    pub(crate) wake: std::sync::mpsc::Sender<()>,
+    pub(crate) pending: PendingCalls,
+    pub(crate) cancellation: Cancellation,
+    pub(crate) pool: ProcessPool,
+}
+
 impl Session {
     pub(crate) fn initialize(&mut self) -> Result<(), PluginError> {
         self.begin_call();
@@ -47,10 +59,14 @@ impl Session {
             &mut self.store,
             u32::try_from(PROTOCOL_VERSION).unwrap_or(u32::MAX),
         );
-        let error = self.finish_call(result);
-        error
-            .map_err(|error| PluginError::Initialize(format!("wasm init: {error:#}")))?
-            .map_err(|error| PluginError::Initialize(error.message))
+        match self.finish_call(result) {
+            Err(error @ (PluginError::Timeout | PluginError::Restart | PluginError::Shutdown)) => {
+                Err(error)
+            }
+            Err(error) => Err(PluginError::Initialize(format!("wasm init: {error:#}"))),
+            Ok(Err(error)) => Err(PluginError::Initialize(error.message)),
+            Ok(Ok(())) => Ok(()),
+        }
     }
 
     pub(crate) fn invoke(&mut self, command: &str, args: Value) -> Result<Value, PluginError> {
@@ -118,17 +134,21 @@ impl Session {
     }
 
     fn finish_call<T>(&mut self, result: wasmtime::Result<T>) -> Result<T, PluginError> {
-        let expired = self.store.data().call_expired();
+        let failure = self.store.data().call_failure();
         self.store.data_mut().clear_call();
         self.store.data_mut().drain_output();
-        result.map_err(|error| {
-            if expired {
-                PluginError::Timeout
-            } else {
-                PluginError::Trap(format!("wasm trap: {error:#}"))
-            }
-        })
+        finish_wasm_result(failure, result)
     }
+}
+
+fn finish_wasm_result<T>(
+    failure: Option<PluginError>,
+    result: wasmtime::Result<T>,
+) -> Result<T, PluginError> {
+    if let Some(error) = failure {
+        return Err(error);
+    }
+    result.map_err(|error| PluginError::Trap(format!("wasm trap: {error:#}")))
 }
 
 fn wasm_arguments(value: Value) -> Result<Vec<Argument>, PluginError> {
@@ -148,11 +168,15 @@ impl Session {
         plugin: &LoadedPlugin,
         capabilities: &CapabilityRegistry,
         environment: &HostEnvironment,
-        events: std::sync::mpsc::Sender<PluginHostEvent>,
-        wake: std::sync::mpsc::Sender<()>,
-        pending: PendingCalls,
-        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        init: SessionInit,
     ) -> Result<Self, PluginError> {
+        let SessionInit {
+            events,
+            wake,
+            pending,
+            cancellation,
+            pool,
+        } = init;
         let path = plugin
             .component_path()
             .ok_or_else(|| PluginError::Initialize("missing component path".to_string()))?;
@@ -249,18 +273,21 @@ impl Session {
             events,
             wake,
             pending,
-            cancel,
+            cancellation,
             timeout,
         );
-        let process = ProcessRunner::new(plugin.clone(), capabilities.clone(), environment.clone());
+        let process = ProcessRunner::with_pool(
+            plugin.clone(),
+            capabilities.clone(),
+            environment.clone(),
+            pool,
+        );
         let state = WasmState::new(wasi, network, bridge, process, stdout, stderr);
         let mut store = Store::new(runtime.engine(), state);
         store.limiter(|state| &mut state.limits);
         store.epoch_deadline_callback(|context| {
-            if context.data().call_expired() {
-                Err(wasmtime::Error::msg(
-                    "wasm call exceeded wall-clock timeout",
-                ))
+            if let Some(error) = context.data().call_failure() {
+                Err(wasmtime::Error::msg(error.to_string()))
             } else {
                 Ok(UpdateDeadline::Continue(WALL_CLOCK_CHECK_TICKS))
             }

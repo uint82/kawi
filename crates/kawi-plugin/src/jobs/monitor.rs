@@ -73,6 +73,7 @@ fn monitor_loop(
         match outcome {
             MonitorOutcome::Running => thread::sleep(MONITOR_INTERVAL),
             MonitorOutcome::Finished(record) => {
+                handle.release_slot();
                 tracker.wait(OUTPUT_DRAIN_TIMEOUT);
                 publish_exit(handle, events, wake, job, record);
                 return;

@@ -19,7 +19,7 @@ use prompt::PromptSession;
 pub(crate) struct PluginUi {
     next_id: u64,
     prompt: Option<PromptSession>,
-    progress: Option<ProgressSession>,
+    progress: Vec<ProgressSession>,
 }
 
 pub(crate) struct PromptCompletion {
@@ -80,37 +80,66 @@ impl PluginUi {
     ) -> Result<u64, RpcError> {
         if self
             .progress
-            .as_ref()
-            .is_some_and(|progress| !progress.is_canceled())
+            .iter()
+            .any(|progress| progress.plugin() == plugin && !progress.is_canceled())
         {
             return Err(RpcError::ui_busy("a plugin progress is already active"));
         }
         let id = self.allocate_id();
-        self.progress = Some(ProgressSession::start(id, plugin, params)?);
+        let session = ProgressSession::start(id, plugin, params)?;
+        self.progress.retain(|progress| progress.plugin() != plugin);
+        self.progress.push(session);
         Ok(id)
     }
 
+    #[cfg(test)]
     pub(crate) fn update_progress(
         &mut self,
         params: UiProgressUpdateParams,
     ) -> Result<bool, RpcError> {
-        self.active_progress_mut()?.update(params)
+        let id = params.id;
+        self.progress_mut(id)?.update(params)
     }
 
+    pub(crate) fn update_progress_for(
+        &mut self,
+        plugin: &str,
+        params: UiProgressUpdateParams,
+    ) -> Result<bool, RpcError> {
+        let id = params.id;
+        self.owned_progress_mut(plugin, id)?.update(params)
+    }
+
+    #[cfg(test)]
     pub(crate) fn finish_progress(
         &mut self,
         params: UiProgressFinishParams,
     ) -> Result<(), RpcError> {
-        self.active_progress_mut()?.finish(params.id)?;
-        self.progress = None;
+        let id = params.id;
+        self.progress_mut(id)?.finish(id)?;
+        self.progress.retain(|progress| progress.id() != id);
+        Ok(())
+    }
+
+    pub(crate) fn finish_progress_for(
+        &mut self,
+        plugin: &str,
+        params: UiProgressFinishParams,
+    ) -> Result<(), RpcError> {
+        self.owned_progress_mut(plugin, params.id)?
+            .finish(params.id)?;
+        self.progress
+            .retain(|progress| !(progress.plugin() == plugin && progress.id() == params.id));
         Ok(())
     }
 
     pub(crate) fn cancel_progress(&mut self) -> Option<(String, u64)> {
-        let progress = self.progress.as_mut()?;
-        if !progress.cancel() {
-            return None;
-        }
+        let progress = self
+            .progress
+            .iter_mut()
+            .rev()
+            .find(|progress| !progress.is_canceled())?;
+        progress.cancel();
         Some((progress.plugin().to_string(), progress.id()))
     }
 
@@ -145,7 +174,13 @@ impl PluginUi {
     }
 
     pub(crate) fn progress_text(&self) -> Option<String> {
-        self.progress.as_ref()?.text()
+        let text = self
+            .progress
+            .iter()
+            .filter_map(ProgressSession::text)
+            .collect::<Vec<_>>()
+            .join(" | ");
+        (!text.is_empty()).then_some(text)
     }
 
     pub(crate) fn remove_plugin(&mut self, plugin: &str) -> Option<(String, Value)> {
@@ -157,13 +192,7 @@ impl PluginUi {
         if request.is_some() {
             self.prompt = None;
         }
-        if self
-            .progress
-            .as_ref()
-            .is_some_and(|progress| progress.plugin() == plugin)
-        {
-            self.progress = None;
-        }
+        self.progress.retain(|progress| progress.plugin() != plugin);
         request
     }
 
@@ -174,10 +203,23 @@ impl PluginUi {
         Ok(())
     }
 
-    fn active_progress_mut(&mut self) -> Result<&mut ProgressSession, RpcError> {
+    #[cfg(test)]
+    fn progress_mut(&mut self, id: u64) -> Result<&mut ProgressSession, RpcError> {
         self.progress
-            .as_mut()
-            .ok_or_else(|| RpcError::invalid_params("no plugin progress is active"))
+            .iter_mut()
+            .find(|progress| progress.id() == id)
+            .ok_or_else(unknown_progress)
+    }
+
+    fn owned_progress_mut(
+        &mut self,
+        plugin: &str,
+        id: u64,
+    ) -> Result<&mut ProgressSession, RpcError> {
+        self.progress
+            .iter_mut()
+            .find(|progress| progress.plugin() == plugin && progress.id() == id)
+            .ok_or_else(unknown_progress)
     }
 
     fn allocate_id(&mut self) -> u64 {
@@ -212,4 +254,8 @@ impl crate::app::App {
         }
         Ok(false)
     }
+}
+
+fn unknown_progress() -> RpcError {
+    RpcError::invalid_params("unknown plugin progress id")
 }

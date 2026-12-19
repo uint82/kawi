@@ -625,3 +625,59 @@ fn install_command_confirms_then_installs_and_enables() {
     assert!(root.join("plugins.lock").is_file());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn plugin_progress_rejects_operations_from_another_plugin() {
+    let mut app = app();
+    let id = app
+        .handle_plugin_request(
+            "first",
+            "ui.progress_start",
+            json!({"title": "Index", "message": "working", "fraction": 0.5}),
+        )
+        .expect("start progress")
+        .get("id")
+        .and_then(serde_json::Value::as_u64)
+        .expect("progress id");
+    let update = app
+        .handle_plugin_request(
+            "second",
+            "ui.progress_update",
+            json!({"id": id, "message": "forged"}),
+        )
+        .unwrap_err();
+    assert_eq!(update.code, INVALID_PARAMS);
+    let finish = app
+        .handle_plugin_request("second", "ui.progress_finish", json!({"id": id}))
+        .unwrap_err();
+    assert_eq!(finish.code, INVALID_PARAMS);
+    let canceled = app
+        .handle_plugin_request("first", "ui.progress_update", json!({"id": id}))
+        .expect("owner update");
+    assert_eq!(canceled["canceled"], false);
+    app.handle_plugin_request("first", "ui.progress_finish", json!({"id": id}))
+        .expect("owner finish");
+    assert!(app.plugin_ui.progress_text().is_none());
+}
+
+#[test]
+fn stopping_a_plugin_removes_only_its_progress() {
+    let mut app = app();
+    app.handle_plugin_request("first", "ui.progress_start", json!({"title": "First"}))
+        .expect("first progress");
+    app.handle_plugin_request("second", "ui.progress_start", json!({"title": "Second"}))
+        .expect("second progress");
+    app.handle_plugin_event(kawi_plugin::PluginHostEvent::StatusChanged {
+        plugin: "first".to_string(),
+        status: kawi_plugin::PluginStatus::Stopped,
+    });
+    assert_eq!(
+        app.plugin_ui.progress_text().as_deref(),
+        Some("Second [plugin.cancel]")
+    );
+    app.handle_plugin_event(kawi_plugin::PluginHostEvent::StatusChanged {
+        plugin: "second".to_string(),
+        status: kawi_plugin::PluginStatus::Disabled,
+    });
+    assert!(app.plugin_ui.progress_text().is_none());
+}

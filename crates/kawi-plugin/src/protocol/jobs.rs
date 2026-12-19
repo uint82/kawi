@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 
 pub const JOB_OUTPUT_EVENT: &str = "job_output";
 pub const JOB_EXITED_EVENT: &str = "job_exited";
-pub const MAX_JOBS_PER_PLUGIN: usize = 16;
+pub const MAX_CHILD_PROCESSES_PER_PLUGIN: usize = 16;
+pub const MAX_JOBS_PER_PLUGIN: usize = MAX_CHILD_PROCESSES_PER_PLUGIN;
 pub const MAX_JOB_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_JOB_STDIN_BYTES: usize = 1024 * 1024;
 pub const MAX_JOB_ENV_ENTRIES: usize = 64;

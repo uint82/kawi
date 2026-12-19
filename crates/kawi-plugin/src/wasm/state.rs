@@ -3,6 +3,7 @@ use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::sockets::WasiSocketsView;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
+use crate::error::PluginError;
 use crate::protocol::{
     ConfigGetParams, ConfigGetResult, ConfigListResult, DecorationScope, EditorExecuteParams,
     GetStateParams, RpcError, SetDecorationsParams, SetDiagnosticsParams, SetStatuslineParams,
@@ -92,6 +93,12 @@ impl WasmState {
 
     pub fn call_expired(&self) -> bool {
         self.bridge.call_expired()
+    }
+
+    pub fn call_failure(&self) -> Option<PluginError> {
+        self.bridge
+            .cancellation()
+            .or_else(|| self.call_expired().then_some(PluginError::Timeout))
     }
 
     fn set_control_state(

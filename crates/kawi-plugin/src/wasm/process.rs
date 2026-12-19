@@ -7,6 +7,7 @@ use crate::capability::{resolve_command, CapabilityRegistry};
 use crate::environment::HostEnvironment;
 use crate::manifest::LoadedPlugin;
 use crate::protocol::{RpcError, PLUGIN_UNAVAILABLE};
+use kawi_process::ProcessPool;
 
 use super::bindings::kawi::plugin::types::ProcessOutput;
 use super::convert::process_output;
@@ -20,18 +21,35 @@ pub struct ProcessRunner {
     plugin: LoadedPlugin,
     capabilities: CapabilityRegistry,
     environment: HostEnvironment,
+    pool: ProcessPool,
 }
 
 impl ProcessRunner {
+    #[cfg(test)]
     pub fn new(
         plugin: LoadedPlugin,
         capabilities: CapabilityRegistry,
         environment: HostEnvironment,
     ) -> Self {
+        Self::with_pool(
+            plugin,
+            capabilities,
+            environment,
+            ProcessPool::new(crate::protocol::MAX_CHILD_PROCESSES_PER_PLUGIN),
+        )
+    }
+
+    pub(crate) fn with_pool(
+        plugin: LoadedPlugin,
+        capabilities: CapabilityRegistry,
+        environment: HostEnvironment,
+        pool: ProcessPool,
+    ) -> Self {
         Self {
             plugin,
             capabilities,
             environment,
+            pool,
         }
     }
 
@@ -42,6 +60,10 @@ impl ProcessRunner {
         timeout_ms: u32,
     ) -> Result<ProcessOutput, RpcError> {
         let path = self.authorize(command)?;
+        let slot = self
+            .pool
+            .acquire(&self.plugin.manifest.name)
+            .ok_or_else(|| RpcError::child_process_limit(PLUGIN_UNAVAILABLE, self.pool.limit()))?;
         let timeout =
             Duration::from_millis(u64::from(timeout_ms.clamp(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)));
         let mut command = Command::new(path);
@@ -73,6 +95,7 @@ impl ProcessRunner {
                 }
             }
         };
+        drop(slot);
         let stdout = join_stream(stdout);
         let stderr = join_stream(stderr);
         Ok(process_output(stdout, stderr, status.code()))

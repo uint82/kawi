@@ -24,7 +24,7 @@ use crate::manifest::LoadedPlugin;
 use crate::protocol::{
     JobState, ProcessJobEvent, ProcessJobParams, ProcessOpenParams, ProcessOpenResult,
     ProcessSignal, ProcessSignalParams, ProcessStatusResult, ProcessWriteParams, RpcError,
-    JOB_NOT_FOUND, MAX_JOBS_PER_PLUGIN, MAX_JOB_STDIN_BYTES,
+    JOB_LIMIT, JOB_NOT_FOUND, MAX_JOB_STDIN_BYTES,
 };
 pub(crate) use sandbox::policy as sandbox_policy;
 
@@ -44,6 +44,7 @@ pub(crate) struct JobManager {
     environment: HostEnvironment,
     events: std::sync::mpsc::Sender<PluginHostEvent>,
     wake: std::sync::mpsc::Sender<()>,
+    pool: kawi_process::ProcessPool,
 }
 
 #[derive(Clone)]
@@ -54,14 +55,32 @@ struct JobHandle {
     status: Arc<Mutex<JobStatus>>,
     output: Arc<OutputBudget>,
     events: Arc<Mutex<JobEventQueue>>,
+    slot: Arc<Mutex<Option<kawi_process::ProcessSlot>>>,
 }
 
 impl JobManager {
+    #[cfg(test)]
     pub(crate) fn new(
         capabilities: CapabilityRegistry,
         environment: HostEnvironment,
         events: std::sync::mpsc::Sender<PluginHostEvent>,
         wake: std::sync::mpsc::Sender<()>,
+    ) -> Self {
+        Self::with_pool(
+            capabilities,
+            environment,
+            events,
+            wake,
+            kawi_process::ProcessPool::new(crate::protocol::MAX_CHILD_PROCESSES_PER_PLUGIN),
+        )
+    }
+
+    pub(crate) fn with_pool(
+        capabilities: CapabilityRegistry,
+        environment: HostEnvironment,
+        events: std::sync::mpsc::Sender<PluginHostEvent>,
+        wake: std::sync::mpsc::Sender<()>,
+        pool: kawi_process::ProcessPool,
     ) -> Self {
         Self {
             jobs: Mutex::new(BTreeMap::new()),
@@ -70,6 +89,7 @@ impl JobManager {
             environment,
             events,
             wake,
+            pool,
         }
     }
 
@@ -79,14 +99,13 @@ impl JobManager {
         params: ProcessOpenParams,
     ) -> Result<ProcessOpenResult, RpcError> {
         self.prune();
-        if self.running_jobs(&plugin.manifest.name) >= MAX_JOBS_PER_PLUGIN {
-            return Err(RpcError::new(
-                crate::protocol::JOB_LIMIT,
-                "too many running jobs",
-            ));
-        }
+        let slot = self
+            .pool
+            .acquire(&plugin.manifest.name)
+            .ok_or_else(|| RpcError::child_process_limit(JOB_LIMIT, self.pool.limit()))?;
         let (handle, stdout, stderr) =
             open::spawn(plugin, &self.capabilities, &self.environment, params)?;
+        *lock(&handle.slot) = Some(slot);
         let job = self.next_job.fetch_add(1, Ordering::Relaxed);
         let tracker = OutputTracker::new(OUTPUT_STREAMS);
         lock(&self.jobs).insert(job, handle.clone());
@@ -213,13 +232,6 @@ impl JobManager {
             .ok_or_else(|| RpcError::new(JOB_NOT_FOUND, "unknown job"))
     }
 
-    fn running_jobs(&self, plugin: &str) -> usize {
-        lock(&self.jobs)
-            .values()
-            .filter(|handle| handle.plugin == plugin && handle.state() == JobState::Running)
-            .count()
-    }
-
     fn prune(&self) {
         let now = Instant::now();
         lock(&self.jobs).retain(|_, handle| {
@@ -238,6 +250,10 @@ impl Drop for JobManager {
 }
 
 impl JobHandle {
+    fn release_slot(&self) {
+        let _ = lock(&self.slot).take();
+    }
+
     fn state(&self) -> JobState {
         lock(&self.status).state
     }

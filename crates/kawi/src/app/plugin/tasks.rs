@@ -5,18 +5,30 @@ use std::time::{Duration, Instant};
 
 use kawi_plugin::{
     RpcError, TaskEvent as ProtocolTaskEvent, TaskExitedEvent, TaskFindingEvent, TaskOutputEvent,
-    TaskSeverity, TaskStartResult, TaskState, TaskStatusResult, TaskStream, MAX_TASKS_PER_PLUGIN,
-    MAX_TASK_EVENT_QUEUE_BYTES, MAX_TASK_EVENT_QUEUE_ITEMS, MAX_TASK_FINDING_MESSAGE_BYTES,
-    MAX_TASK_FINDING_PATH_BYTES, MAX_TASK_LINE_BYTES, TASK_RETENTION_SECS,
+    TaskSeverity, TaskStartResult, TaskState, TaskStatusResult, TaskStream,
+    MAX_CHILD_PROCESSES_PER_PLUGIN, MAX_TASKS_PER_PLUGIN, MAX_TASK_EVENT_QUEUE_BYTES,
+    MAX_TASK_EVENT_QUEUE_ITEMS, MAX_TASK_FINDING_MESSAGE_BYTES, MAX_TASK_FINDING_PATH_BYTES,
+    MAX_TASK_LINE_BYTES, TASK_LIMIT, TASK_RETENTION_SECS,
 };
+use kawi_process::ProcessPool;
 use kawi_task::{
     Finding, OutputStream, TaskEvent as RunnerEvent, TaskOptions, TaskRunner, TaskSpec,
 };
 
-#[derive(Default)]
 pub(crate) struct PluginTaskManager {
     jobs: BTreeMap<String, BTreeMap<u64, PluginTaskJob>>,
     next_job: u64,
+    pool: ProcessPool,
+}
+
+impl Default for PluginTaskManager {
+    fn default() -> Self {
+        Self {
+            jobs: BTreeMap::new(),
+            next_job: 0,
+            pool: ProcessPool::new(MAX_CHILD_PROCESSES_PER_PLUGIN),
+        }
+    }
 }
 
 struct PluginTaskJob {
@@ -28,6 +40,10 @@ struct PluginTaskJob {
 }
 
 impl PluginTaskManager {
+    pub(crate) fn set_pool(&mut self, pool: ProcessPool) {
+        self.pool = pool;
+    }
+
     pub(crate) fn start(
         &mut self,
         plugin: &str,
@@ -39,7 +55,11 @@ impl PluginTaskManager {
         if self.running(plugin) >= MAX_TASKS_PER_PLUGIN {
             return Err(RpcError::task_limit(MAX_TASKS_PER_PLUGIN));
         }
-        let runner = TaskRunner::start_with(spec, root, wake, TaskOptions::default())
+        let slot = self
+            .pool
+            .acquire(plugin)
+            .ok_or_else(|| RpcError::child_process_limit(TASK_LIMIT, self.pool.limit()))?;
+        let runner = TaskRunner::start_with_slot(spec, root, wake, TaskOptions::default(), slot)
             .map_err(|error| RpcError::task_start_failed(error.to_string()))?;
         let job = self.next_job;
         self.next_job = self.next_job.saturating_add(1);
@@ -275,6 +295,9 @@ fn truncate(mut text: String, max: usize) -> (String, bool) {
     text.truncate(end);
     (text, true)
 }
+
+#[cfg(test)]
+mod pool_tests;
 
 #[cfg(test)]
 mod tests {
