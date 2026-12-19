@@ -64,6 +64,8 @@ impl PluginError {
                 | Self::Trap(_)
                 | Self::Protocol(_)
                 | Self::Initialize(_)
+                | Self::Restart
+                | Self::Shutdown
         )
     }
 }
@@ -98,6 +100,8 @@ mod tests {
             PluginError::Trap(String::new()),
             PluginError::Protocol(String::new()),
             PluginError::Initialize(String::new()),
+            PluginError::Restart,
+            PluginError::Shutdown,
         ] {
             assert!(error.is_transport_failure(), "{error} should be transport");
         }

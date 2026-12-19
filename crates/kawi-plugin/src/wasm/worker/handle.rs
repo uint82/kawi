@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 
@@ -11,6 +10,7 @@ use crate::host::PluginStatus;
 use crate::protocol::{InvocationContext, RpcError};
 use crate::NotifyOutcome;
 
+use super::super::cancellation::Cancellation;
 use super::super::state::{fail_pending, PendingCalls};
 
 pub enum WasmCommand {
@@ -43,7 +43,7 @@ pub(crate) struct WasmWorkerHandle {
     pub(super) status: Arc<Mutex<PluginStatus>>,
     pub(super) event_filter: Arc<Mutex<BTreeSet<String>>>,
     pub(super) pending: PendingCalls,
-    pub(super) cancel: Arc<AtomicBool>,
+    pub(super) cancellation: Cancellation,
     pub(super) requirements: Arc<BTreeMap<String, Vec<Capability>>>,
 }
 
@@ -136,6 +136,7 @@ impl WasmWorkerHandle {
     }
 
     pub(crate) fn restart(&self) -> Result<(), PluginError> {
+        self.cancellation.request_restart();
         self.cancel_pending("plugin restarting");
         self.commands
             .try_send(WasmCommand::Restart)
@@ -143,12 +144,12 @@ impl WasmWorkerHandle {
     }
 
     pub(crate) fn shutdown(&self) {
+        self.cancellation.request_shutdown();
         self.cancel_pending("plugin stopped");
         let _ = self.commands.send(WasmCommand::Shutdown);
     }
 
     fn cancel_pending(&self, reason: &str) {
-        self.cancel.store(true, Ordering::SeqCst);
         fail_pending(
             &self.pending,
             RpcError::new(crate::protocol::PLUGIN_UNAVAILABLE, reason),

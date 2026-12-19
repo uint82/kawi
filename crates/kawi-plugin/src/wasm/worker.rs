@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -6,6 +5,7 @@ use std::thread;
 use serde_json::Value;
 
 use super::backoff::Backoff;
+use super::cancellation::Cancellation;
 use crate::capability::{is_event_allowed, CapabilityRegistry};
 use crate::environment::HostEnvironment;
 use crate::error::PluginError;
@@ -34,13 +34,13 @@ pub(crate) fn start_wasm_worker(
         plugin.manifest.subscribes.iter().cloned().collect(),
     ));
     let pending = pending_calls();
-    let cancel = Arc::new(AtomicBool::new(false));
+    let cancellation = Cancellation::new();
     let handle = WasmWorkerHandle {
         commands,
         status: Arc::clone(&status),
         event_filter: Arc::clone(&event_filter),
         pending: Arc::clone(&pending),
-        cancel: Arc::clone(&cancel),
+        cancellation: cancellation.clone(),
         requirements: Arc::new(plugin.command_requirements()),
     };
     let name = plugin.manifest.name.clone();
@@ -52,7 +52,7 @@ pub(crate) fn start_wasm_worker(
         wake: wake.clone(),
         status,
         pending,
-        cancel,
+        cancellation,
         session: None,
         start_error: None,
         backoff: Backoff::new(),
@@ -82,7 +82,7 @@ struct WasmWorker {
     wake: mpsc::Sender<()>,
     status: Arc<Mutex<PluginStatus>>,
     pending: PendingCalls,
-    cancel: Arc<AtomicBool>,
+    cancellation: Cancellation,
     session: Option<Session>,
     start_error: Option<PluginError>,
     backoff: Backoff,
@@ -129,6 +129,7 @@ impl WasmWorker {
                 self.start_error = None;
                 self.set_status(PluginStatus::Ready);
             }
+            Err(_) if self.cancellation.is_requested() => {}
             Err(error) => {
                 self.emit_capability_requirements(&error);
                 self.start_error = Some(error.clone());
@@ -147,7 +148,7 @@ impl WasmWorker {
             self.events.clone(),
             self.wake.clone(),
             Arc::clone(&self.pending),
-            Arc::clone(&self.cancel),
+            self.cancellation.clone(),
         )
     }
 
@@ -213,10 +214,15 @@ impl WasmWorker {
     ) -> Result<T, PluginError> {
         self.ensure_start();
         let Some(mut session) = self.session.take() else {
-            return Err(self.session_unavailable());
+            return Err(self
+                .cancellation
+                .error()
+                .unwrap_or_else(|| self.session_unavailable()));
         };
         let result = call(&mut session);
-        if matches!(&result, Err(error) if error.is_transport_failure()) {
+        if self.cancellation.is_requested() {
+            drop(session);
+        } else if matches!(&result, Err(error) if error.is_transport_failure()) {
             self.backoff.record_failure();
             self.update_backoff_status();
         } else {
@@ -264,7 +270,10 @@ impl WasmWorker {
     }
 
     fn restart(&mut self) {
-        self.cancel.store(false, Ordering::SeqCst);
+        self.cancellation.clear_restart();
+        if self.cancellation.is_requested() {
+            return;
+        }
         self.session = None;
         self.start_error = None;
         self.backoff.reset();

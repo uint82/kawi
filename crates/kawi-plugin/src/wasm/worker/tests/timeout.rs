@@ -58,6 +58,59 @@ fn restart_cancels_a_blocked_host_call() {
 }
 
 #[test]
+fn restart_cancels_an_uncooperative_invocation() {
+    let mut plugin = request(plugin_with("loop.wasm"), &[]);
+    let dir = plugin.dir.clone();
+    plugin.manifest.timeout_ms = 5_000;
+    let name = plugin.manifest.name.clone();
+    let (handle, events_rx) = start(plugin, grants(&name, &[]));
+    handle.activate().unwrap();
+    assert!(wait_for_status(&handle, PluginStatus::Ready));
+    handle
+        .invoke(
+            10,
+            "loop".to_string(),
+            json!([]),
+            InvocationContext::redacted(),
+        )
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    let started = Instant::now();
+    handle.restart().unwrap();
+    let error = wait_for_invocation_error(&events_rx);
+    assert_eq!(error, PluginError::Restart);
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(wait_for_status(&handle, PluginStatus::Ready));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn shutdown_cancels_an_uncooperative_invocation() {
+    let mut plugin = plugin_with("loop.wasm");
+    let dir = plugin.dir.clone();
+    plugin.manifest.timeout_ms = 5_000;
+    let name = plugin.manifest.name.clone();
+    let (handle, events_rx) = start(plugin, grants(&name, &[]));
+    handle.activate().unwrap();
+    assert!(wait_for_status(&handle, PluginStatus::Ready));
+    handle
+        .invoke(
+            11,
+            "loop".to_string(),
+            json!([]),
+            InvocationContext::redacted(),
+        )
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    let started = Instant::now();
+    handle.shutdown();
+    let error = wait_for_invocation_error(&events_rx);
+    assert_eq!(error, PluginError::Shutdown);
+    assert!(started.elapsed() < Duration::from_secs(1));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn reports_a_requested_import_without_a_grant() {
     let plugin = request(plugin_with("editor-host.wasm"), &[Capability::EditorRead]);
     let dir = plugin.dir.clone();

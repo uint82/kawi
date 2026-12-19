@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -9,6 +9,8 @@ use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
 use crate::host::{send_event, PluginHostEvent};
 use crate::protocol::{RpcError, PLUGIN_UNAVAILABLE};
+
+use super::cancellation::Cancellation;
 
 const HOST_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const OUTPUT_LIMIT: usize = 64 * 1024;
@@ -74,7 +76,7 @@ pub struct HostBridge {
     next_id: Arc<AtomicU64>,
     pending: PendingCalls,
     deadline: CallDeadline,
-    cancel: Arc<AtomicBool>,
+    cancellation: Cancellation,
 }
 
 impl HostBridge {
@@ -83,7 +85,7 @@ impl HostBridge {
         events: Sender<PluginHostEvent>,
         wake: Sender<()>,
         pending: PendingCalls,
-        cancel: Arc<AtomicBool>,
+        cancellation: Cancellation,
         timeout: Duration,
     ) -> Self {
         Self {
@@ -93,7 +95,7 @@ impl HostBridge {
             next_id: Arc::new(AtomicU64::new(1)),
             pending,
             deadline: CallDeadline::new(timeout),
-            cancel,
+            cancellation,
         }
     }
 
@@ -107,6 +109,10 @@ impl HostBridge {
 
     pub(crate) fn call_expired(&self) -> bool {
         self.deadline.expired()
+    }
+
+    pub(crate) fn cancellation(&self) -> Option<crate::error::PluginError> {
+        self.cancellation.error()
     }
 
     pub(crate) fn deadline(&self) -> CallDeadline {
@@ -132,7 +138,7 @@ impl HostBridge {
         interactive: bool,
     ) -> Result<Value, RpcError> {
         let timeout = self.deadline.remaining().unwrap_or(HOST_REQUEST_TIMEOUT);
-        if timeout.is_zero() || self.cancel.load(Ordering::SeqCst) {
+        if timeout.is_zero() || self.cancellation.is_requested() {
             return Err(RpcError::new(
                 PLUGIN_UNAVAILABLE,
                 format!("host request canceled: {method}"),
@@ -144,7 +150,7 @@ impl HostBridge {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .insert(id, response_tx);
-        if self.cancel.load(Ordering::SeqCst) {
+        if self.cancellation.is_requested() {
             self.pending
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
@@ -176,7 +182,7 @@ impl HostBridge {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .remove(&id);
-        if self.cancel.load(Ordering::SeqCst) {
+        if self.cancellation.is_requested() {
             return Err(RpcError::new(PLUGIN_UNAVAILABLE, "plugin restarting"));
         }
         result.unwrap_or_else(|| {

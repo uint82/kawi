@@ -9,6 +9,8 @@ mod byte_budget;
 #[cfg(feature = "wasm")]
 mod cache;
 #[cfg(feature = "wasm")]
+mod cancellation;
+#[cfg(feature = "wasm")]
 mod component;
 #[cfg(feature = "wasm")]
 mod connection_cap;
