@@ -39,7 +39,7 @@ fn registry() -> CapabilityRegistry {
         EffectiveCapabilities {
             granted: BTreeMap::from([(
                 Capability::ProcessSpawn,
-                Scope::Commands(vec!["/bin/true".to_string()]),
+                Scope::Commands(vec!["/bin/sh".to_string()]),
             )]),
         },
     )]));
@@ -48,7 +48,7 @@ fn registry() -> CapabilityRegistry {
 
 fn params() -> ProcessOpenParams {
     ProcessOpenParams {
-        command: "/bin/true".to_string(),
+        command: "/bin/sh".to_string(),
         args: Vec::new(),
         cwd: None,
         env: BTreeMap::new(),
