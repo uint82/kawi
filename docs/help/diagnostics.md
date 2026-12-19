@@ -12,6 +12,7 @@ Plugin diagnostics are scoped to the publishing plugin and the current named buf
 ## Keys
 
 - `<leader> d d` show diagnostics on the cursor line
+- In that popup, `1`-`9` jump to the numbered related location of the first diagnostic, and `o` opens its code documentation link
 - `<leader> d n` next diagnostic
 - `<leader> d p` previous diagnostic
 - `<leader> d l` open the diagnostics list

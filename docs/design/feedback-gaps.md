@@ -80,14 +80,16 @@ architecture.
 
 ### P1: make diagnostic details actionable
 
-- [ ] Open `codeDescription.href` and jump to related information locations.
-  - Evidence: `crates/kawi/src/app/overlay/diagnostic.rs:74-83` prints
-    `code: href` and `related: path:line: message` as plain text.
-  - Comparison: LSP defines `CodeDescription.href` as a URI to open; VS Code
-    models related information as locations, not text.
-  - Fix: add a popup action or command to open the href and jump to each
-    related location.
-  - Test: popup action opens the expected path or URI.
+- [x] Open `codeDescription.href` and jump to related information locations.
+  - Evidence: the popup numbers the primary diagnostic's related items, and
+    `crates/kawi/src/app/diagnostic_popup.rs` resolves digit keys to those
+    locations and `o` to the href, opened detached via
+    `crates/kawi/src/app/open_url.rs`.
+  - Comparison: VS Code renders the code as a clickable link; Neovim jumps
+    with `gf` from the float. Numbered keys suit a scroll-only popup with
+    no cursor line of its own.
+  - Test: digit jump lands on the expected file and line; `o` is consumed
+    with an href and falls through without one.
 
 ### P1: apply severity filtering consistently
 
@@ -150,12 +152,9 @@ architecture.
 
 ### P2: complete diagnostic presentation
 
-- [ ] Show tags in the diagnostic popup.
-  - Evidence: quickfix rows show tags
-    (`crates/kawi/src/app/quickfix.rs:198-220`); the popup does not
-    (`crates/kawi/src/app/overlay/diagnostic.rs`).
-  - Fix: render deprecated and unnecessary tags alongside code and related
-    information.
+- [x] Show tags in the diagnostic popup.
+  - Evidence: the popup renders a `tags:` line using the same labels as
+    quickfix rows (`crates/kawi/src/app/overlay/diagnostic.rs`).
   - Test: deprecated and unnecessary tags are visible in the popup.
 
 - [ ] Consider multi-line virtual text.
