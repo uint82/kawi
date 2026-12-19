@@ -250,4 +250,25 @@ within run-to-run noise on this machine. The size and package deltas are not.
 Limits of these numbers: one machine, one session, warmed page cache, no
 plugins installed, and first output is not full interactive readiness. They
 are a paired before snapshot for the flip PR, not a cross-machine claim.
-Rerun the same method on the flipped builds and record the delta there.
+The flipped measurements below use the same method.
+
+## Flipped measurements
+
+Measured 2026-12-19 on commit `28f4a91b` after the flip. Host and toolchain
+match the baseline. Builds: `cargo build --release --locked -p kawi` and
+`cargo build --release --locked -p kawi --no-default-features`, same profile
+and flags.
+
+| Metric | Default build | No-WASM build | Delta |
+| --- | --- | --- | --- |
+| Binary size | 87,216,048 B (83.2 MiB) | 60,471,536 B (57.7 MiB) | -26,744,512 B (-25.5 MiB, -30.7% of default) |
+| Unique normal-mode packages (`cargo tree --prefix none`, name@version) | 259 | 182 | +77 |
+| Startup to first terminal output | 120.6 ms median | 122.6 ms median | +2.0 ms median |
+
+Default: min 115.5 ms, mean 121.5 ms, max 130.5 ms. No-WASM: min 115.8 ms,
+mean 124.0 ms, max 145.3 ms. A repeat run put the medians at 117.9 ms and
+117.2 ms, so the startup delta is still within run-to-run noise. The size and
+package deltas are not.
+
+The package counts match the baseline groups exactly; the default build now
+carries the 77 WASM-only packages, and the opt-out build avoids them.
