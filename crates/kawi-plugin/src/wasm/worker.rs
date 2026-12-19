@@ -15,18 +15,37 @@ use crate::protocol::{InvocationContext, RpcError};
 
 use self::handle::WasmCommand;
 pub(crate) use self::handle::WasmWorkerHandle;
-use super::session::Session;
+use super::session::{Session, SessionInit};
 use super::state::{fail_pending, pending_calls, PendingCalls};
 
 const COMMAND_QUEUE: usize = 64;
 const SESSION_NOT_READY: &str = "wasm session is not ready";
 
+#[cfg(test)]
 pub(crate) fn start_wasm_worker(
     plugin: LoadedPlugin,
     capabilities: CapabilityRegistry,
     environment: HostEnvironment,
     events: mpsc::Sender<PluginHostEvent>,
     wake: mpsc::Sender<()>,
+) -> WasmWorkerHandle {
+    start_wasm_worker_with_pool(
+        plugin,
+        capabilities,
+        environment,
+        events,
+        wake,
+        kawi_process::ProcessPool::new(crate::protocol::MAX_CHILD_PROCESSES_PER_PLUGIN),
+    )
+}
+
+pub(crate) fn start_wasm_worker_with_pool(
+    plugin: LoadedPlugin,
+    capabilities: CapabilityRegistry,
+    environment: HostEnvironment,
+    events: mpsc::Sender<PluginHostEvent>,
+    wake: mpsc::Sender<()>,
+    pool: kawi_process::ProcessPool,
 ) -> WasmWorkerHandle {
     let (commands, receiver) = mpsc::sync_channel(COMMAND_QUEUE);
     let status = Arc::new(Mutex::new(PluginStatus::Stopped));
@@ -53,6 +72,7 @@ pub(crate) fn start_wasm_worker(
         status,
         pending,
         cancellation,
+        pool,
         session: None,
         start_error: None,
         backoff: Backoff::new(),
@@ -83,6 +103,7 @@ struct WasmWorker {
     status: Arc<Mutex<PluginStatus>>,
     pending: PendingCalls,
     cancellation: Cancellation,
+    pool: kawi_process::ProcessPool,
     session: Option<Session>,
     start_error: Option<PluginError>,
     backoff: Backoff,
@@ -145,10 +166,13 @@ impl WasmWorker {
             &self.plugin,
             &self.capabilities,
             &self.environment,
-            self.events.clone(),
-            self.wake.clone(),
-            Arc::clone(&self.pending),
-            self.cancellation.clone(),
+            SessionInit {
+                events: self.events.clone(),
+                wake: self.wake.clone(),
+                pending: Arc::clone(&self.pending),
+                cancellation: self.cancellation.clone(),
+                pool: self.pool.clone(),
+            },
         )
     }
 

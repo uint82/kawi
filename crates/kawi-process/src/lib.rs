@@ -2,9 +2,11 @@ mod executable;
 #[cfg(target_os = "linux")]
 mod landlock;
 mod sandbox;
+mod slots;
 
 pub use executable::{executable_interpreter, find_executable, find_executable_in};
 pub use sandbox::{configure_sandbox, sandbox_abi, sandbox_status, SandboxPolicy, SandboxStatus};
+pub use slots::{ProcessPool, ProcessSlot};
 
 use std::io;
 use std::process::{Child, Command};

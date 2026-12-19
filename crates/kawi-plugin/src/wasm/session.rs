@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use kawi_process::ProcessPool;
 use serde_json::Value;
 use wasmtime::component::Linker;
 use wasmtime::{Store, UpdateDeadline};
@@ -41,6 +42,14 @@ pub(crate) struct Session {
     pub(crate) store: Store<WasmState>,
     pub(crate) instance: Host_,
     raw_instance: wasmtime::component::Instance,
+}
+
+pub(crate) struct SessionInit {
+    pub(crate) events: std::sync::mpsc::Sender<PluginHostEvent>,
+    pub(crate) wake: std::sync::mpsc::Sender<()>,
+    pub(crate) pending: PendingCalls,
+    pub(crate) cancellation: Cancellation,
+    pub(crate) pool: ProcessPool,
 }
 
 impl Session {
@@ -159,11 +168,15 @@ impl Session {
         plugin: &LoadedPlugin,
         capabilities: &CapabilityRegistry,
         environment: &HostEnvironment,
-        events: std::sync::mpsc::Sender<PluginHostEvent>,
-        wake: std::sync::mpsc::Sender<()>,
-        pending: PendingCalls,
-        cancellation: Cancellation,
+        init: SessionInit,
     ) -> Result<Self, PluginError> {
+        let SessionInit {
+            events,
+            wake,
+            pending,
+            cancellation,
+            pool,
+        } = init;
         let path = plugin
             .component_path()
             .ok_or_else(|| PluginError::Initialize("missing component path".to_string()))?;
@@ -263,7 +276,12 @@ impl Session {
             cancellation,
             timeout,
         );
-        let process = ProcessRunner::new(plugin.clone(), capabilities.clone(), environment.clone());
+        let process = ProcessRunner::with_pool(
+            plugin.clone(),
+            capabilities.clone(),
+            environment.clone(),
+            pool,
+        );
         let state = WasmState::new(wasi, network, bridge, process, stdout, stderr);
         let mut store = Store::new(runtime.engine(), state);
         store.limiter(|state| &mut state.limits);

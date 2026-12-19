@@ -73,6 +73,7 @@ pub(super) fn spawn(
         status: Arc::new(Mutex::new(JobStatus::new())),
         output: Arc::new(OutputBudget::new()),
         events: Arc::new(Mutex::new(JobEventQueue::new())),
+        slot: Arc::new(Mutex::new(None)),
     };
     Ok((handle, stdout, stderr))
 }

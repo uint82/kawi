@@ -10,6 +10,8 @@ use super::host_worker::HostWorker;
 use super::wasm::wasm_worker;
 use super::{PluginHost, PluginHostEvent};
 use crate::jobs::JobManager;
+use crate::protocol::MAX_CHILD_PROCESSES_PER_PLUGIN;
+use kawi_process::ProcessPool;
 
 impl PluginHost {
     pub fn start(
@@ -19,6 +21,7 @@ impl PluginHost {
         events: Sender<PluginHostEvent>,
         wake: Sender<()>,
     ) -> Self {
+        let pool = ProcessPool::new(MAX_CHILD_PROCESSES_PER_PLUGIN);
         let workers = build_workers(
             &catalog.plugins,
             &HostContext {
@@ -26,6 +29,7 @@ impl PluginHost {
                 environment: &environment,
                 events: &events,
                 wake: &wake,
+                pool: &pool,
             },
         );
         let plugins = catalog
@@ -33,11 +37,12 @@ impl PluginHost {
             .iter()
             .map(|plugin| (plugin.manifest.name.clone(), plugin.clone()))
             .collect();
-        let jobs = JobManager::new(
+        let jobs = JobManager::with_pool(
             capabilities.clone(),
             environment.clone(),
             events.clone(),
             wake.clone(),
+            pool.clone(),
         );
         let host = Self {
             workers,
@@ -48,6 +53,7 @@ impl PluginHost {
             environment,
             events,
             wake,
+            pool,
         };
         host.activate_startup(catalog, None);
         host
@@ -69,6 +75,7 @@ impl PluginHost {
                         environment: &self.environment,
                         events: &self.events,
                         wake: &self.wake,
+                        pool: &self.pool,
                     },
                 );
                 self.plugins = catalog
@@ -100,6 +107,7 @@ impl PluginHost {
                 environment: &self.environment,
                 events: &self.events,
                 wake: &self.wake,
+                pool: &self.pool,
             },
         );
         self.workers.insert(name.to_string(), worker);
@@ -132,6 +140,7 @@ struct HostContext<'a> {
     environment: &'a HostEnvironment,
     events: &'a Sender<PluginHostEvent>,
     wake: &'a Sender<()>,
+    pool: &'a ProcessPool,
 }
 
 fn build_workers(
@@ -155,5 +164,9 @@ fn build_worker(plugin: &LoadedPlugin, context: &HostContext<'_>) -> HostWorker 
         context.environment,
         context.events,
         context.wake,
+        context.pool,
     )
 }
+
+#[cfg(test)]
+mod tests;

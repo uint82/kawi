@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::capability::{Capability, EffectiveCapabilities, Scope};
 use crate::manifest::{PluginManifest, PluginRuntime};
+use kawi_process::ProcessPool;
 
 fn plugin() -> LoadedPlugin {
     LoadedPlugin {
@@ -163,4 +164,40 @@ fn rejects_relative_commands_at_call_time() {
     );
     let error = runner.run("./sh", &[], 1_000).unwrap_err();
     assert_eq!(error.code, crate::protocol::PLUGIN_UNAVAILABLE);
+}
+
+#[test]
+fn refuses_to_spawn_when_the_pool_is_full() {
+    let pool = ProcessPool::new(1);
+    let _held = pool.acquire("runner").expect("held slot");
+    let runner = ProcessRunner::with_pool(
+        plugin(),
+        registry(Some(Scope::Commands(vec!["/bin/sh".to_string()]))),
+        HostEnvironment::default(),
+        pool,
+    );
+    let marker =
+        std::env::temp_dir().join(format!("kawi-process-pool-full-{}", std::process::id()));
+    let command = format!("touch {}", marker.display());
+    let error = runner
+        .run("/bin/sh", &["-c".to_string(), command], 1_000)
+        .unwrap_err();
+    assert_eq!(error.code, crate::protocol::PLUGIN_UNAVAILABLE);
+    assert!(error.message.contains("1 direct child"));
+    assert!(!marker.exists());
+}
+
+#[test]
+fn releases_the_slot_after_the_process_exits() {
+    let pool = ProcessPool::new(1);
+    let runner = ProcessRunner::with_pool(
+        plugin(),
+        registry(Some(Scope::Commands(vec!["/bin/sh".to_string()]))),
+        HostEnvironment::default(),
+        pool.clone(),
+    );
+    runner
+        .run("/bin/sh", &["-c".to_string(), "exit 0".to_string()], 1_000)
+        .unwrap();
+    assert!(pool.acquire("runner").is_some());
 }

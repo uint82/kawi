@@ -17,6 +17,7 @@ use crate::protocol::{
     ProcessSignalParams, ProcessStatusResult, ProcessWriteParams, RpcError, INTERNAL_ERROR,
 };
 use crate::NotifyOutcome;
+use kawi_process::ProcessPool;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginStatus {
@@ -76,9 +77,14 @@ pub struct PluginHost {
     environment: HostEnvironment,
     events: Sender<PluginHostEvent>,
     wake: Sender<()>,
+    pool: ProcessPool,
 }
 
 impl PluginHost {
+    pub fn process_pool(&self) -> ProcessPool {
+        self.pool.clone()
+    }
+
     pub fn notify(
         &self,
         plugin: &str,
