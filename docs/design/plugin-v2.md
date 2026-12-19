@@ -130,3 +130,30 @@ all of the following:
 - `docs/design/plugin-reapproval.md`: earlier per-capability re-approval
   design, superseded by the install-time trust model and relevant again
   under criterion 4.
+
+## Baseline measurements
+
+Measured 2026-12-19 on commit `1896d569` before any default-on change.
+Host: Linux 7.2.14-arch1-1 x86_64, AMD Ryzen 3 7320U (8 threads), 7 GiB RAM.
+Toolchain: rustc 1.100.0. Builds: `cargo build --release --locked -p kawi`,
+with and without `--features wasm`, same profile and flags.
+
+| Metric | Default build | WASM build | Delta |
+| --- | --- | --- | --- |
+| Binary size | 60,512,560 B (57.7 MiB) | 87,255,728 B (83.2 MiB) | +26,743,168 B (+25.5 MiB, +44.2%) |
+| Unique normal-mode packages (`cargo tree --prefix none`, name@version) | 182 | 259 | +77 |
+| Startup to first terminal output | 119.6 ms median | 123.5 ms median | +3.9 ms median |
+
+Startup method: for each build, launch the editor in an 80x24 pty on a
+one-line `test.rs`, with a fresh `HOME` and XDG directories per run so no
+session state leaks between runs, and stop the clock at the first bytes the
+editor writes. Two warmup runs per build were discarded. Then 20 alternating
+pairs (default, WASM, default, WASM) were measured on the same machine.
+Default: min 110.1 ms, mean 120.2 ms, max 133.7 ms. WASM: min 111.1 ms,
+mean 124.4 ms, max 135.0 ms. The ranges overlap, so the startup delta is
+within run-to-run noise on this machine. The size and package deltas are not.
+
+Limits of these numbers: one machine, one session, warmed page cache, no
+plugins installed, and first output is not full interactive readiness. They
+are a paired before snapshot for the flip PR, not a cross-machine claim.
+Rerun the same method on the flipped builds and record the delta there.
