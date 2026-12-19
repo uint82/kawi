@@ -76,21 +76,26 @@ jobs:
         run: cargo test -p kawi-plugin --features wasm,wasm-test-network --test conformance -- --nocapture
       - name: Check default dependencies
         run: |
-          if cargo tree -p kawi -e normal | grep -q "wasmtime v"; then
-            echo "the default build must not include wasmtime" >&2
+          cargo tree -p kawi -e normal | grep -q "wasmtime v"
+          if cargo tree -p kawi --no-default-features -e normal | grep -q "wasmtime v"; then
+            echo "the no-default-features build must not include wasmtime" >&2
+            exit 1
+          fi
+          if cargo tree -p kawi-plugin -e normal | grep -q "wasmtime v"; then
+            echo "kawi-plugin must keep wasm off by default so kawi owns the default feature" >&2
             exit 1
           fi
       - name: Check WASM dependencies
-        run: cargo tree -p kawi --features wasm -e normal | grep -q "wasmtime v"
+        run: cargo tree -p kawi --no-default-features --features wasm -e normal | grep -q "wasmtime v"
       - name: Check release excludes test network override
         run: |
           cargo build -p kawi --release
-          cargo build -p kawi --release --features wasm
+          cargo build -p kawi --release --no-default-features
           if cargo tree -p kawi -e features -i kawi-plugin | grep -q 'kawi-plugin feature "wasm-test-network"'; then
             echo "wasm-test-network must not be enabled in the default build" >&2
             exit 1
           fi
-          if cargo tree -p kawi --features wasm -e features -i kawi-plugin | grep -q 'kawi-plugin feature "wasm-test-network"'; then
+          if cargo tree -p kawi --no-default-features --features wasm -e features -i kawi-plugin | grep -q 'kawi-plugin feature "wasm-test-network"'; then
             echo "wasm-test-network must not be enabled in the wasm build" >&2
             exit 1
           fi
@@ -105,17 +110,17 @@ jobs:
       - name: Lint automation fixture
         run: cargo clippy --manifest-path crates/kawi-plugin/tests/fixtures/wasm/automation/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint WASM feature
-        run: cargo clippy -p kawi --all-targets --features wasm -- -D warnings
+        run: cargo clippy -p kawi --all-targets --no-default-features --features wasm -- -D warnings
       - name: Lint WASM test network feature
         run: cargo clippy -p kawi-plugin --all-targets --features wasm,wasm-test-network -- -D warnings
       - name: Check WASM feature
-        run: cargo check -p kawi --features wasm
+        run: cargo check -p kawi --no-default-features --features wasm
       - name: Check no-WASM feature
         run: cargo check -p kawi --no-default-features
       - name: Test WASM feature
         run: cargo test -p kawi-plugin --features wasm
       - name: Test WASM app feature
-        run: cargo test -p kawi --features wasm --bin kawi app::plugin::tests::wasm
+        run: cargo test -p kawi --no-default-features --features wasm --bin kawi app::plugin::tests::wasm
       - name: Test plugin scaffold
         run: cargo test -p kawi --bin kawi plugin_cli::tests::scaffold_builds_and_runs -- --ignored
   macos:
@@ -142,8 +147,8 @@ jobs:
         run: cargo test --workspace --no-default-features
       - name: Test PTY startup
         run: cargo test -p kawi --test pty_smoke --no-default-features -- --nocapture
-      - name: Check WASM feature
-        run: cargo check -p kawi --features wasm
+      - name: Check default feature
+        run: cargo check -p kawi
   supply-chain:
     runs-on: ubuntu-latest
     strategy:
@@ -151,9 +156,9 @@ jobs:
       matrix:
         args:
           - ""
-          - "--features kawi/wasm"
+          - "--no-default-features"
           - "--features kawi-plugin/wasm-test-network"
-          - "--features kawi/wasm,kawi-plugin/wasm-test-network"
+          - "--no-default-features --features kawi-plugin/wasm-test-network"
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
