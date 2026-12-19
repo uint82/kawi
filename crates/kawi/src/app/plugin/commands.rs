@@ -37,12 +37,10 @@ impl App {
     }
 
     fn list_plugins(&mut self) {
-        let mut lines = vec![format!(
-            "{:<16} {:<8} {:<8} {:<40} {:<20} {:<24} {}",
-            "name", "version", "runtime", "status", "source", "host apis", "commands"
-        )];
+        let mut lines = vec![plugin_list_row(PLUGIN_LIST_HEADER)];
         lines.extend(self.plugins.plugins().iter().map(|plugin| {
             let name = plugin.manifest.name.as_str();
+            let version = super::text::sanitize(&plugin.manifest.version);
             let status = self
                 .plugins
                 .status(name)
@@ -76,16 +74,16 @@ impl App {
                     )
                 })
                 .unwrap_or_else(|| "development".to_string());
-            format!(
-                "{:<16} {:<8} {:<8} {:<40} {:<20} {:<24} {}",
+            plugin_list_row([
                 name,
-                super::text::sanitize(&plugin.manifest.version),
+                &version,
                 plugin.manifest.runtime.label(),
-                status,
-                source,
-                capabilities,
-                commands
-            )
+                PLUGIN_API_LABEL,
+                &status,
+                &source,
+                &capabilities,
+                &commands,
+            ])
         }));
         for plugin in self.plugins.plugins() {
             let name = plugin.manifest.name.as_str();
@@ -102,20 +100,22 @@ impl App {
                 locked.source,
                 crate::plugin_manager::short_commit(&locked.commit)
             );
-            lines.push(format!(
-                "{:<16} {:<8} {:<8} {:<40} {:<20} {:<24} {}",
+            let source = super::text::sanitize(&source);
+            let status = if locked.enabled {
+                "not loaded"
+            } else {
+                "disabled"
+            };
+            lines.push(plugin_list_row([
                 name,
                 "-",
                 "wasm",
-                if locked.enabled {
-                    "not loaded"
-                } else {
-                    "disabled"
-                },
-                super::text::sanitize(&source),
+                PLUGIN_API_LABEL,
+                status,
+                &source,
                 "-",
-                "no commands"
-            ));
+                "no commands",
+            ]));
         }
         if lines.is_empty() {
             self.show_message("No plugins installed".to_string());
@@ -236,6 +236,27 @@ impl App {
         }
         lines
     }
+}
+
+const PLUGIN_LIST_COLUMNS: usize = 8;
+const PLUGIN_LIST_HEADER: [&str; PLUGIN_LIST_COLUMNS] = [
+    "name",
+    "version",
+    "runtime",
+    "api",
+    "status",
+    "source",
+    "host apis",
+    "commands",
+];
+const PLUGIN_API_LABEL: &str = "experimental";
+
+fn plugin_list_row(columns: [&str; PLUGIN_LIST_COLUMNS]) -> String {
+    let [name, version, runtime, api, status, source, capabilities, commands] = columns;
+    format!(
+        "{:<16} {:<8} {:<8} {:<12} {:<40} {:<20} {:<24} {}",
+        name, version, runtime, api, status, source, capabilities, commands
+    )
 }
 
 fn status_label(status: PluginStatus) -> String {

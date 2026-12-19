@@ -75,6 +75,19 @@ fn lists_plugins_without_starting_them() {
 }
 
 #[test]
+fn list_marks_the_plugin_api_experimental() {
+    let root = temp_dir("list-api");
+    manifest(&root);
+    let mut app = app();
+    load_plugins(&mut app, &root);
+    app.handle_plugin_command("list");
+    let lines = app.pager.as_ref().expect("pager");
+    assert!(lines[0].contains(" api "));
+    assert!(lines[1].contains(" experimental "));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn get_state_uses_utf8_byte_columns() {
     let mut app = App::new(Buffer::from_string("héllo"), Flavor::Vim);
     app.editor.apply(Action::MoveRight);
