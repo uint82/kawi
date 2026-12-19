@@ -12,7 +12,7 @@ Status: frozen experimental escape hatch. The install-time trust model in `docs/
 
 ## Runtime
 
-Use Wasmtime 50 with the component model and WASI Preview 2, pinned exactly in the workspace manifest behind the `wasm` Cargo feature. Dependency upgrades are explicit and reviewed with `cargo deny`. The initial `cargo vet` configuration uses blanket exemptions for the existing dependency tree; replace those with reviewed audits as the tree stabilizes.
+Use Wasmtime 50 with the component model and WASI Preview 2, pinned exactly in the workspace manifest behind the `wasm` Cargo feature. See [Wasmtime maintenance](#wasmtime-maintenance) for update and audit policy.
 
 Each plugin owns one `Store` on one worker thread. The editor loop never calls into WebAssembly. Host imports send a request to the editor loop over a bounded channel and wait with a deadline. The worker lazily instantiates on activation or the first invocation, calls `init` once, then serves invocations and subscribed events. A restart or shutdown cancels pending host calls before it is queued, so a blocked worker cannot delay revocation. Revocation drops events that are still queued. An event already delivered to the guest may finish, including a host call already in flight; the conformance suite treats that in-flight write as committed and asserts it is not repeated.
 
@@ -32,6 +32,14 @@ Limits:
 A trap counts as a crash and uses the existing backoff and five-strike disable path. The failed session is discarded and rebuilt on the next allowed attempt.
 
 Epoch accounting excludes time spent blocked in host calls because the guest is not executing. Each call receives a fresh deadline. A trap marks the plugin as errored and a later invocation or restart builds a fresh instance.
+
+## Wasmtime maintenance
+
+Wasmtime publishes a major release on the 20th of each month. A normal release is supported for two months; every twelfth release is an LTS release supported for 24 months. Review the current supported release and its security advisories before each Kawi release and at least monthly. Updates are explicit commits that move the exact Wasmtime and Wasmtime WASI pins together, record the reviewed release, and pass the conformance suite, the feature-graph check, `cargo deny`, and `cargo vet`. Do not pin a release candidate.
+
+Security advisories affecting Wasmtime or its dependency tree block release. Upgrade to a fixed Wasmtime release when available. If no fixed release exists and the affected code is reachable, backport the fix to the pinned release or document the exposure and mitigation before shipping. `cargo deny` checks advisories, licences, duplicate versions, and allowed sources in CI. Any advisory ignored in `deny.toml` needs a reachability assessment, a reason, and an expiry.
+
+`cargo vet` runs in CI. The exemptions in `supply-chain/config.toml` are a startup baseline for the existing dependency tree, not an allowlist. Retire them incrementally, starting with Wasmtime and its direct dependencies. Use `cargo vet suggest` to pick the smallest audits and `cargo vet diff` to review version changes, sharing audits through trusted imports where available. New dependencies and Wasmtime updates need a reviewed audit or a temporary exemption with a stated reason, not an automatic extension of the blanket list.
 
 ## Contract
 
