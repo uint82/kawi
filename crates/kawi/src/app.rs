@@ -70,6 +70,7 @@ mod merge_conflict;
 mod messages;
 #[cfg(test)]
 mod messages_tests;
+mod open_url;
 mod options;
 mod overlay;
 mod overlay_scroll;

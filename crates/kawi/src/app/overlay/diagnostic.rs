@@ -43,7 +43,7 @@ fn diagnostic_lines(popup: &DiagnosticPopup, width: usize) -> Vec<MarkdownLine> 
         if index > 0 {
             lines.push(MarkdownLine::blank());
         }
-        push_entry(&mut lines, entry, popup.show_source(), width);
+        push_entry(&mut lines, entry, popup.show_source(), width, index == 0);
     }
     lines
 }
@@ -53,6 +53,7 @@ fn push_entry(
     entry: &crate::app::problems::Problem,
     show_source: bool,
     width: usize,
+    primary: bool,
 ) {
     let mut text = entry.severity.label().to_string();
     if show_source {
@@ -71,14 +72,33 @@ fn push_entry(
     for line in message {
         push_plain(lines, &format!("  {line}"), width);
     }
-    if let Some(href) = entry.code_description.as_deref() {
-        push_plain(lines, &format!("  code: {href}"), width);
+    if !entry.tags.is_empty() {
+        let tags = entry
+            .tags
+            .iter()
+            .map(|tag| tag.label())
+            .collect::<Vec<_>>()
+            .join(", ");
+        push_plain(lines, &format!("  tags: {tags}"), width);
     }
-    for related in &entry.related {
+    if let Some(href) = entry.code_description.as_deref() {
+        // Only the primary entry answers to `o`; hinting on the others
+        // would advertise a key that does nothing there.
+        let hint = if primary { " (o to open)" } else { "" };
+        push_plain(lines, &format!("  code: {href}{hint}"), width);
+    }
+    for (index, related) in entry.related.iter().enumerate() {
         let path = short_path(&related.path);
+        // Digits 1-9 jump to these lines from the popup. The cap matches
+        // the keys that exist; the rest stay plain text like before.
+        let label = if primary && index < 9 {
+            format!("  {}. ", index + 1)
+        } else {
+            "  related: ".to_string()
+        };
         push_plain(
             lines,
-            &format!("  related: {path}:{}: {}", related.line, related.message),
+            &format!("{label}{path}:{}: {}", related.line, related.message),
             width,
         );
     }
@@ -104,7 +124,7 @@ fn short_path(path: &Path) -> String {
 mod tests {
     use super::*;
     use crate::app::diagnostic_popup::DiagnosticPopup;
-    use crate::app::problems::{Problem, ProblemSeverity, RelatedProblem};
+    use crate::app::problems::{Problem, ProblemSeverity, ProblemTag, RelatedProblem};
     use crate::keymap::Flavor;
     use kawi_buffer::Buffer;
     use std::path::PathBuf;
@@ -197,6 +217,70 @@ mod tests {
         assert!(!text.contains('\u{1b}'));
         assert!(!text.contains('\u{7}'));
         assert!(text.contains("related.rs:7: related text"));
+    }
+
+    #[test]
+    fn tags_are_rendered_in_the_popup() {
+        let mut item = entry("message");
+        item.tags = vec![ProblemTag::Unnecessary, ProblemTag::Deprecated];
+        let popup = self::popup(vec![item], false);
+        let text = diagnostic_lines(&popup, 80)
+            .iter()
+            .map(MarkdownLine::text)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("tags: unused, deprecated"));
+    }
+
+    #[test]
+    fn primary_related_items_are_numbered_for_digit_jumps() {
+        let mut item = entry("message");
+        item.related = vec![
+            RelatedProblem {
+                path: PathBuf::from("/tmp/outside/related.rs"),
+                line: 7,
+                message: "first".to_string(),
+            },
+            RelatedProblem {
+                path: PathBuf::from("/tmp/outside/related.rs"),
+                line: 9,
+                message: "second".to_string(),
+            },
+        ];
+        let popup = self::popup(vec![item], false);
+        let lines = diagnostic_lines(&popup, 80);
+        let texts: Vec<String> = lines.iter().map(MarkdownLine::text).collect();
+        assert!(
+            texts.iter().any(|line| line.starts_with("  1. ")),
+            "{texts:?}"
+        );
+        assert!(
+            texts.iter().any(|line| line.starts_with("  2. ")),
+            "{texts:?}"
+        );
+    }
+
+    #[test]
+    fn secondary_related_items_stay_unnumbered() {
+        let mut first = entry("first");
+        first.related = vec![RelatedProblem {
+            path: PathBuf::from("/tmp/outside/related.rs"),
+            line: 7,
+            message: "primary related".to_string(),
+        }];
+        let mut second = entry("second");
+        second.related = vec![RelatedProblem {
+            path: PathBuf::from("/tmp/outside/related.rs"),
+            line: 9,
+            message: "secondary related".to_string(),
+        }];
+        let popup = self::popup(vec![first, second], false);
+        let text = diagnostic_lines(&popup, 80)
+            .iter()
+            .map(MarkdownLine::text)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("related: /tmp/outside/related.rs:9: secondary related"));
     }
 
     #[test]

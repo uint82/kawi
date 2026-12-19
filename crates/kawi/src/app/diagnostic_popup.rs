@@ -1,8 +1,9 @@
+use super::diagnostic::Diagnostic as AppDiagnostic;
 use super::diagnostic_ui::SourceDisplay;
-use super::problems::Problem;
+use super::problems::{Problem, RelatedProblem};
 use super::App;
 use anyhow::Result;
-use crossterm::event::KeyEvent;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 pub(super) struct DiagnosticPopup {
     entries: Vec<Problem>,
@@ -34,6 +35,20 @@ impl DiagnosticPopup {
     pub(super) fn scroll_by(&mut self, delta: isize, limit: usize) {
         self.scroll = self.scroll.saturating_add_signed(delta).min(limit);
     }
+
+    // Only the primary entry answers to keys. Secondary entries render
+    // the same text shape but stay inert, which the renderer signals by
+    // leaving their related items unnumbered.
+    pub(super) fn related_target(&self, number: usize) -> Option<&RelatedProblem> {
+        let index = number.checked_sub(1)?;
+        self.entries.first()?.related.get(index)
+    }
+
+    pub(super) fn primary_href(&self) -> Option<&str> {
+        self.entries
+            .first()
+            .and_then(|entry| entry.code_description.as_deref())
+    }
 }
 
 impl App {
@@ -63,6 +78,11 @@ impl App {
     pub(super) fn handle_diagnostic_popup_key(&mut self, key: KeyEvent) -> Result<Option<bool>> {
         let up = self.completion_options.keys.up.event();
         let down = self.completion_options.keys.down.event();
+        if key != up && key != down {
+            if let Some(result) = self.handle_diagnostic_popup_action_key(key) {
+                return Ok(Some(result));
+            }
+        }
         let geometry = (key == up || key == down)
             .then(|| self.diagnostic_scroll())
             .flatten();
@@ -79,6 +99,42 @@ impl App {
 
     pub(super) fn close_diagnostic_popup(&mut self) -> bool {
         self.diagnostic_popup.take().is_some()
+    }
+
+    fn handle_diagnostic_popup_action_key(&mut self, key: KeyEvent) -> Option<bool> {
+        if key.modifiers != KeyModifiers::NONE {
+            return None;
+        }
+        match key.code {
+            KeyCode::Char('o') => self.open_primary_href(),
+            KeyCode::Char(ch @ '1'..='9') => self.jump_to_related(ch as usize - '1' as usize + 1),
+            _ => None,
+        }
+    }
+
+    fn jump_to_related(&mut self, number: usize) -> Option<bool> {
+        let target = self
+            .diagnostic_popup
+            .as_ref()?
+            .related_target(number)?
+            .clone();
+        self.diagnostic_popup = None;
+        // RelatedProblem lines are 1-based; the editor jumps 0-based.
+        let row = target.line.saturating_sub(1);
+        if let Err(message) = self.open_file_location(&target.path, Some(row), Some(0)) {
+            self.show_diagnostic(message);
+        }
+        Some(false)
+    }
+
+    fn open_primary_href(&mut self) -> Option<bool> {
+        let href = self.diagnostic_popup.as_ref()?.primary_href()?.to_string();
+        if let Err(error) = super::open_url::open_url(&href) {
+            self.show_diagnostic(AppDiagnostic::error(format!(
+                "could not open link: {error}"
+            )));
+        }
+        Some(false)
     }
 }
 
@@ -110,7 +166,7 @@ impl super::overlay_scroll::Scrollable for DiagnosticPopup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::problems::ProblemSeverity;
+    use crate::app::problems::{ProblemSeverity, RelatedProblem};
     use crate::keymap::Flavor;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use kawi_buffer::Buffer;
@@ -248,6 +304,98 @@ mod tests {
             .collect();
         assert_eq!(messages, ["cursor", "first", "tie"]);
         assert!(popup.show_source());
+    }
+
+    fn problem_with_related() -> Problem {
+        let mut entry = problem("lsp:a", 1, ProblemSeverity::Error, "one");
+        entry.related = vec![
+            RelatedProblem {
+                path: PathBuf::from("/tmp/first.rs"),
+                line: 3,
+                message: "first related".to_string(),
+            },
+            RelatedProblem {
+                path: PathBuf::from("/tmp/second.rs"),
+                line: 7,
+                message: "second related".to_string(),
+            },
+        ];
+        entry
+    }
+
+    #[test]
+    fn related_targets_are_indexed_from_one() {
+        let popup = DiagnosticPopup::new(vec![problem_with_related()], false);
+        assert_eq!(
+            popup
+                .related_target(1)
+                .map(|target| target.message.as_str()),
+            Some("first related")
+        );
+        assert_eq!(
+            popup
+                .related_target(2)
+                .map(|target| target.message.as_str()),
+            Some("second related")
+        );
+        assert!(popup.related_target(0).is_none());
+        assert!(popup.related_target(3).is_none());
+    }
+
+    #[test]
+    fn digit_key_jumps_to_the_numbered_related_file() {
+        let dir = crate::test_support::temp_dir("popup_jump");
+        let main = dir.join("main.rs");
+        let related = dir.join("related.rs");
+        std::fs::write(&main, "one\n").expect("main");
+        std::fs::write(&related, "a\nb\nc\n").expect("related");
+        let mut app = App::new(
+            Buffer::from_file(main.to_str().expect("path")).expect("buffer"),
+            Flavor::Vim,
+        );
+        app.handle_resize(80, 24).expect("resize");
+        let mut entry = problem_with_related();
+        entry.related[0].path = related.clone();
+        entry.related[0].line = 2;
+        app.diagnostic_popup = Some(DiagnosticPopup::new(vec![entry], false));
+        app.handle_key(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE))
+            .expect("jump");
+        assert!(app.diagnostic_popup.is_none());
+        assert_eq!(
+            std::path::Path::new(app.editor.filename()),
+            related.as_path()
+        );
+        assert_eq!(app.editor.row(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn digit_without_a_matching_related_item_closes_the_popup() {
+        let mut app = App::new(Buffer::from_string("value\n"), Flavor::Vim);
+        app.diagnostic_popup = Some(DiagnosticPopup::new(vec![problem_with_related()], false));
+        app.handle_key(KeyEvent::new(KeyCode::Char('9'), KeyModifiers::NONE))
+            .expect("key");
+        assert!(app.diagnostic_popup.is_none());
+    }
+
+    #[test]
+    fn o_without_an_href_closes_the_popup() {
+        let mut app = App::new(Buffer::from_string("value\n"), Flavor::Vim);
+        app.diagnostic_popup = Some(DiagnosticPopup::new(vec![problem_with_related()], false));
+        app.handle_key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE))
+            .expect("key");
+        assert!(app.diagnostic_popup.is_none());
+    }
+
+    #[test]
+    fn o_with_an_href_is_consumed_and_keeps_the_popup() {
+        let mut app = App::new(Buffer::from_string("value\n"), Flavor::Vim);
+        let mut entry = problem_with_related();
+        entry.code_description = Some("https://example.com/F401".to_string());
+        app.diagnostic_popup = Some(DiagnosticPopup::new(vec![entry], false));
+        app.handle_key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE))
+            .expect("key");
+        assert!(app.diagnostic_popup.is_some());
     }
 
     #[test]
