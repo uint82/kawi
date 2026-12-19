@@ -1,0 +1,141 @@
+imports = [
+    { interface = "types", capabilities = [] },
+    { interface = "editor-read", capabilities = ["editor.read"] },
+    { interface = "editor-write", capabilities = ["editor.write"] },
+    { interface = "editor-buffers", capabilities = ["editor.buffers"] },
+    { interface = "editor-buffers-write", capabilities = ["editor.buffers_write"] },
+    { interface = "editor-windows", capabilities = ["editor.windows"] },
+    { interface = "editor-control", capabilities = ["editor.control"] },
+    { interface = "options-read", capabilities = ["options.read"] },
+    { interface = "options-write", capabilities = ["options.write"] },
+    { interface = "editor-schedule", capabilities = ["editor.schedule"] },
+    { interface = "editor-variables", capabilities = ["editor.variables"] },
+    { interface = "editor-execute", capabilities = ["editor.execute"] },
+    { interface = "editor-commands", capabilities = ["editor.commands"] },
+    { interface = "editor-keymaps", capabilities = ["editor.keymaps"] },
+    { interface = "editor-autocmds", capabilities = ["editor.autocmds"] },
+    { interface = "config-read", capabilities = [] },
+    { interface = "ui-message", capabilities = ["ui.message"] },
+    { interface = "ui-prompt", capabilities = ["ui.prompt"] },
+    { interface = "ui-progress", capabilities = ["ui.progress"] },
+    { interface = "diagnostics-publish", capabilities = ["diagnostics.publish"] },
+    { interface = "editor-decorations", capabilities = ["editor.decorations"] },
+    { interface = "editor-signs", capabilities = ["editor.decorations"] },
+    { interface = "ui-statusline", capabilities = ["ui.statusline"] },
+    { interface = "ui-panel", capabilities = ["ui.panel"] },
+    { interface = "ui-overlay", capabilities = ["ui.overlay"] },
+    { interface = "ui-picker", capabilities = ["ui.picker"] },
+    { interface = "process-run", capabilities = ["process.spawn"] },
+    { interface = "process-jobs", capabilities = ["process.spawn"] },
+    { interface = "task-runner", capabilities = ["task.run"] },
+    { prefix = "wasi:filesystem/", capabilities = ["fs.read", "fs.write"] },
+    { prefix = "wasi:sockets/", capabilities = ["net.connect"] },
+    { prefix = "wasi:cli/", capabilities = [] },
+    { prefix = "wasi:io/", capabilities = [] },
+    { prefix = "wasi:clocks/", capabilities = [] },
+    { prefix = "wasi:random/", capabilities = [] },
+]
+
+[package]
+id = "kawi:plugin@0.13.0"
+protocol-minor = 19
+
+[methods]
+"editor-autocmds.clear" = { rpc = "autocmd.clear", since = 15, stability = "stable", capability = "editor.autocmds" }
+"editor-autocmds.list-registered" = { rpc = "autocmd.list", since = 15, stability = "stable", capability = "editor.autocmds" }
+"editor-autocmds.register" = { rpc = "autocmd.register", since = 15, stability = "stable", capability = "editor.autocmds" }
+"editor-autocmds.remove" = { rpc = "autocmd.remove", since = 15, stability = "stable", capability = "editor.autocmds" }
+"editor-buffers-write.apply-edit" = { rpc = "buffer.apply_edit", since = 13, stability = "stable", capability = "editor.buffers_write", mutates = true }
+"editor-buffers-write.close" = { rpc = "buffer.close", since = 19, stability = "experimental", capability = "editor.buffers_write", mutates = true }
+"editor-buffers-write.create" = { rpc = "buffer.create", since = 19, stability = "experimental", capability = "editor.buffers_write", mutates = true }
+"editor-buffers.get" = { rpc = "buffer.get", since = 13, stability = "stable", capability = "editor.buffers" }
+"editor-buffers.list-buffers" = { rpc = "buffer.list", since = 13, stability = "stable", capability = "editor.buffers" }
+"editor-buffers-write.open" = { rpc = "buffer.open", since = 13, stability = "stable", capability = "editor.buffers_write", mutates = true }
+"editor-commands.list-registered" = { rpc = "command.list", since = 14, stability = "stable", capability = "editor.commands" }
+"editor-commands.register" = { rpc = "command.register", since = 14, stability = "stable", capability = "editor.commands" }
+"editor-commands.unregister" = { rpc = "command.unregister", since = 14, stability = "stable", capability = "editor.commands" }
+"config-read.get" = { rpc = "config.get", since = 4, stability = "stable" }
+"config-read.get-all" = { rpc = "config.list", since = 4, stability = "stable" }
+"editor-write.apply-edit" = { rpc = "editor.apply_edit", since = 0, stability = "stable", capability = "editor.write", mutates = true }
+"editor-autocmds.emit-user-event" = { rpc = "editor.emit_user_event", since = 15, stability = "stable", capability = "editor.autocmds" }
+"editor-execute.execute" = { rpc = "editor.execute", since = 3, stability = "stable", capability = "editor.execute", mutates = true }
+"editor-read.get-state" = { rpc = "editor.get_state", since = 0, stability = "stable", capability = "editor.read" }
+"editor-execute.list-commands" = { rpc = "editor.list_commands", since = 3, stability = "stable", capability = "editor.execute" }
+"editor-control.set-cursor" = { rpc = "editor.set_cursor", since = 13, stability = "stable", capability = "editor.control", mutates = true }
+"editor-decorations.set" = { rpc = "editor.set_decorations", since = 7, stability = "stable", capability = "editor.decorations", mutates = true }
+"diagnostics-publish.set" = { rpc = "editor.set_diagnostics", since = 2, stability = "stable", capability = "diagnostics.publish", mutates = true }
+"editor-control.set-mode" = { rpc = "editor.set_mode", since = 13, stability = "stable", capability = "editor.control", mutates = true }
+"editor-control.set-selection" = { rpc = "editor.set_selection", since = 13, stability = "stable", capability = "editor.control", mutates = true }
+"editor-keymaps.list-registered" = { rpc = "keymap.list", since = 14, stability = "stable", capability = "editor.keymaps" }
+"editor-keymaps.remove" = { rpc = "keymap.remove", since = 14, stability = "stable", capability = "editor.keymaps" }
+"editor-keymaps.set" = { rpc = "keymap.set", since = 14, stability = "stable", capability = "editor.keymaps" }
+"options-read.get" = { rpc = "options.get", since = 13, stability = "stable", capability = "options.read" }
+"options-read.list-options" = { rpc = "options.list", since = 13, stability = "stable", capability = "options.read" }
+"options-write.reset" = { rpc = "options.reset", since = 16, stability = "experimental", capability = "options.write", mutates = true }
+"options-write.set" = { rpc = "options.set", since = 16, stability = "experimental", capability = "options.write", mutates = true }
+"process-jobs.close-stdin" = { rpc = "process.close_stdin", since = 10, stability = "stable", capability = "process.spawn" }
+"process-jobs.kill" = { rpc = "process.kill", since = 10, stability = "stable", capability = "process.spawn" }
+"process-jobs.open" = { rpc = "process.open", since = 10, stability = "stable", capability = "process.spawn" }
+"process-jobs.poll" = { rpc = "process.poll", since = 11, stability = "stable", capability = "process.spawn" }
+"process-jobs.signal" = { rpc = "process.signal", since = 10, stability = "stable", capability = "process.spawn" }
+"process-jobs.status" = { rpc = "process.status", since = 10, stability = "stable", capability = "process.spawn" }
+"process-jobs.write" = { rpc = "process.write", since = 10, stability = "stable", capability = "process.spawn" }
+"task-runner.cancel" = { rpc = "task.cancel", since = 18, stability = "experimental", capability = "task.run" }
+"task-runner.list-tasks" = { rpc = "task.list", since = 18, stability = "experimental", capability = "task.run" }
+"task-runner.poll" = { rpc = "task.poll", since = 18, stability = "experimental", capability = "task.run" }
+"task-runner.start" = { rpc = "task.start", since = 18, stability = "experimental", capability = "task.run" }
+"task-runner.status" = { rpc = "task.status", since = 18, stability = "experimental", capability = "task.run" }
+"editor-schedule.after" = { rpc = "timer.after", since = 16, stability = "experimental", capability = "editor.schedule" }
+"editor-schedule.cancel" = { rpc = "timer.cancel", since = 16, stability = "experimental", capability = "editor.schedule" }
+"editor-schedule.every" = { rpc = "timer.every", since = 16, stability = "experimental", capability = "editor.schedule" }
+"editor-schedule.list-timers" = { rpc = "timer.list", since = 16, stability = "experimental", capability = "editor.schedule" }
+"ui-prompt.confirm" = { rpc = "ui.confirm", since = 5, stability = "stable", capability = "ui.prompt", interactive = true, mutates = true }
+"ui-prompt.input" = { rpc = "ui.input", since = 5, stability = "stable", capability = "ui.prompt", interactive = true, mutates = true }
+"ui-message.message" = { rpc = "ui.message", since = 0, stability = "stable", capability = "ui.message", mutates = true }
+"ui-overlay.close" = { rpc = "ui.overlay_close", since = 17, stability = "experimental", capability = "ui.overlay", mutates = true }
+"ui-overlay.open" = { rpc = "ui.overlay_open", since = 17, stability = "experimental", capability = "ui.overlay", mutates = true }
+"ui-overlay.update" = { rpc = "ui.overlay_update", since = 17, stability = "experimental", capability = "ui.overlay", mutates = true }
+"ui-overlay.wait" = { rpc = "ui.overlay_wait", since = 17, stability = "experimental", capability = "ui.overlay", interactive = true, mutates = true }
+"ui-panel.close" = { rpc = "ui.panel_close", since = 12, stability = "stable", capability = "ui.panel", mutates = true }
+"ui-panel.focus" = { rpc = "ui.panel_focus", since = 12, stability = "stable", capability = "ui.panel", mutates = true }
+"ui-panel.open" = { rpc = "ui.panel_open", since = 12, stability = "stable", capability = "ui.panel", mutates = true }
+"ui-panel.update" = { rpc = "ui.panel_update", since = 12, stability = "stable", capability = "ui.panel", mutates = true }
+"ui-picker.pick" = { rpc = "ui.picker", since = 17, stability = "experimental", capability = "ui.picker", interactive = true, mutates = true }
+"ui-progress.finish" = { rpc = "ui.progress_finish", since = 5, stability = "stable", capability = "ui.progress", mutates = true }
+"ui-progress.start" = { rpc = "ui.progress_start", since = 5, stability = "stable", capability = "ui.progress", mutates = true }
+"ui-progress.update" = { rpc = "ui.progress_update", since = 5, stability = "stable", capability = "ui.progress", mutates = true }
+"ui-prompt.select" = { rpc = "ui.select", since = 5, stability = "stable", capability = "ui.prompt", interactive = true, mutates = true }
+"ui-statusline.set" = { rpc = "ui.set_statusline", since = 7, stability = "stable", capability = "ui.statusline", mutates = true }
+"editor-variables.delete" = { rpc = "variable.delete", since = 16, stability = "experimental", capability = "editor.variables" }
+"editor-variables.get" = { rpc = "variable.get", since = 16, stability = "experimental", capability = "editor.variables" }
+"editor-variables.list-variables" = { rpc = "variable.list", since = 16, stability = "experimental", capability = "editor.variables" }
+"editor-variables.set" = { rpc = "variable.set", since = 16, stability = "experimental", capability = "editor.variables" }
+"editor-windows.close" = { rpc = "window.close", since = 13, stability = "stable", capability = "editor.windows", mutates = true }
+"editor-windows.focus" = { rpc = "window.focus", since = 13, stability = "stable", capability = "editor.windows", mutates = true }
+"editor-windows.get" = { rpc = "window.get", since = 13, stability = "stable", capability = "editor.windows" }
+"editor-windows.list-windows" = { rpc = "window.list", since = 13, stability = "stable", capability = "editor.windows" }
+"editor-windows.open" = { rpc = "window.open", since = 13, stability = "stable", capability = "editor.windows", mutates = true }
+"editor-signs.set" = { rpc = false }
+"process-run.run" = { rpc = false }
+
+[events]
+"types.event.buffer-changed" = { rpc = "buffer_changed", since = 1, stability = "stable", capability = "editor.read" }
+"types.event.buffer-closed" = { rpc = "buffer_closed", since = 1, stability = "stable", capability = "editor.read" }
+"types.event.buffer-enter" = { rpc = "buffer_enter", since = 13, stability = "stable", capability = "editor.buffers" }
+"types.event.buffer-leave" = { rpc = "buffer_leave", since = 13, stability = "stable", capability = "editor.buffers" }
+"types.event.buffer-opened" = { rpc = "buffer_opened", since = 1, stability = "stable", capability = "editor.read" }
+"types.event.cursor-moved" = { rpc = "cursor_moved", since = 13, stability = "stable", capability = "editor.control" }
+"types.event.diagnostics-changed" = { rpc = "diagnostics_changed", since = 1, stability = "stable", capability = "diagnostics.read" }
+"types.event.file-opened" = { rpc = "file_opened", since = 1, stability = "stable", capability = "editor.read" }
+"types.event.file-saved" = { rpc = "file_saved", since = 1, stability = "stable", capability = "editor.read" }
+"types.event.focus-gained" = { rpc = "focus_gained", since = 13, stability = "stable", capability = "editor.windows" }
+"types.event.focus-lost" = { rpc = "focus_lost", since = 13, stability = "stable", capability = "editor.windows" }
+"callback-handler.callback-event.language-changed" = { rpc = "language_changed", since = 15, stability = "stable", capability = "editor.read" }
+"types.event.mode-changed" = { rpc = "mode_changed", since = 1, stability = "stable", capability = "editor.read" }
+"types.event.selection-changed" = { rpc = "selection_changed", since = 13, stability = "stable", capability = "editor.control" }
+"callback-handler.callback-event.user" = { rpc = "user", since = 15, stability = "stable", capability = "editor.autocmds" }
+"callback-handler.callback-event.window-closed" = { rpc = "window_closed", since = 15, stability = "stable", capability = "editor.windows" }
+"callback-handler.callback-event.window-created" = { rpc = "window_created", since = 15, stability = "stable", capability = "editor.windows" }
+"types.event.window-enter" = { rpc = "window_enter", since = 13, stability = "stable", capability = "editor.windows" }
+"types.event.window-leave" = { rpc = "window_leave", since = 13, stability = "stable", capability = "editor.windows" }
+"callback-handler.callback-event.legacy" = { rpc = false }

@@ -1,24 +1,28 @@
 use crate::capability::Capability;
 
-// `since` is the protocol minor that introduced the API, not the minor this registry was
-// written.
-pub(crate) const LEGACY_MINOR: u64 = 0;
-pub(crate) const EVENTS_MINOR: u64 = 1;
-pub(crate) const DIAGNOSTICS_MINOR: u64 = 2;
-pub(crate) const COMMAND_COMPOSITION_MINOR: u64 = 3;
-pub(crate) const SETTINGS_MINOR: u64 = 4;
-pub(crate) const INTERACTIVE_UI_MINOR: u64 = 5;
-pub(crate) const DECORATIONS_MINOR: u64 = 7;
-pub(crate) const PROCESS_JOBS_MINOR: u64 = 10;
-pub(crate) const PROCESS_POLL_MINOR: u64 = 11;
-pub(crate) const PANELS_MINOR: u64 = 12;
-pub(crate) const WASM_EDITOR_MINOR: u64 = 13;
-pub(crate) const WASM_EXTENSIONS_MINOR: u64 = 14;
-pub(crate) const WASM_AUTOCMDS_MINOR: u64 = 15;
-pub(crate) const WASM_AUTOMATION_MINOR: u64 = 16;
-pub(crate) const WASM_OVERLAYS_MINOR: u64 = 17;
-pub(crate) const WASM_TASKS_MINOR: u64 = 18;
-pub(crate) const WASM_SCRATCH_BUFFERS_MINOR: u64 = 19;
+#[cfg(test)]
+mod test_minors {
+    pub(crate) const LEGACY_MINOR: u64 = 0;
+    pub(crate) const EVENTS_MINOR: u64 = 1;
+    pub(crate) const DIAGNOSTICS_MINOR: u64 = 2;
+    pub(crate) const COMMAND_COMPOSITION_MINOR: u64 = 3;
+    pub(crate) const SETTINGS_MINOR: u64 = 4;
+    pub(crate) const INTERACTIVE_UI_MINOR: u64 = 5;
+    pub(crate) const DECORATIONS_MINOR: u64 = 7;
+    pub(crate) const PROCESS_JOBS_MINOR: u64 = 10;
+    pub(crate) const PROCESS_POLL_MINOR: u64 = 11;
+    pub(crate) const PANELS_MINOR: u64 = 12;
+    pub(crate) const WASM_EDITOR_MINOR: u64 = 13;
+    pub(crate) const WASM_EXTENSIONS_MINOR: u64 = 14;
+    pub(crate) const WASM_AUTOCMDS_MINOR: u64 = 15;
+    pub(crate) const WASM_AUTOMATION_MINOR: u64 = 16;
+    pub(crate) const WASM_OVERLAYS_MINOR: u64 = 17;
+    pub(crate) const WASM_TASKS_MINOR: u64 = 18;
+    pub(crate) const WASM_SCRATCH_BUFFERS_MINOR: u64 = 19;
+}
+
+#[cfg(test)]
+pub(crate) use test_minors::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApiStability {
@@ -125,9 +129,11 @@ pub(crate) struct Event {
     pub(crate) capability: Capability,
 }
 
-mod registry;
+mod generated;
 
-pub(crate) use registry::{EVENT_ENTRIES, EVENT_NAMES, HOST_METHOD_ENTRIES, HOST_METHOD_NAMES};
+pub(crate) use generated::{
+    EVENT_ENTRIES, EVENT_NAMES, HOST_METHOD_ENTRIES, HOST_METHOD_NAMES, METADATA_PROTOCOL_MINOR,
+};
 
 pub(crate) fn host_method_entry(method: &str) -> Option<&'static HostMethod> {
     HOST_METHOD_ENTRIES

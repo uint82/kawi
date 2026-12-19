@@ -1,5 +1,5 @@
 pub const PROTOCOL_VERSION: u64 = 1;
-pub const PROTOCOL_MINOR: u64 = 19;
+pub const PROTOCOL_MINOR: u64 = crate::api_maturity::METADATA_PROTOCOL_MINOR;
 pub const POSITION_ENCODING: &str = "utf-8-bytes";
 pub const HOST_METHODS: &[&str] = crate::api_maturity::HOST_METHOD_NAMES;
 pub const MAX_PLUGIN_DECORATIONS: usize = 10_000;
