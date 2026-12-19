@@ -3,8 +3,9 @@
 Status: Accepted, 2026-12-19. This ADR supersedes the rollout stance in
 `docs/design/plugin-wasm.md` (plugins remain a frozen escape hatch until 1.0).
 The runtime safety design in that document stays in force until a later ADR
-supersedes specific parts of it. Implementation of this decision follows in
-separate PRs; this ADR records the direction only.
+supersedes specific parts of it. Implementation follows in separate PRs; this
+ADR records the direction and roadmap. The roadmap was revised on 2026-12-19
+after auditing the plan against the implementation.
 
 ## Context and Problem Statement
 
@@ -97,11 +98,91 @@ Chosen: ship the runtime by default now, API stays Experimental.
 
 ### Confirmation
 
-The follow-up flip PR confirms this decision by: removing the CI guard that
-asserts the default build excludes Wasmtime, making the WASM tests blocking
-in the main suite, rerunning the baseline measurement below on the flipped
-builds, and smoke-testing the `wasm-trim` example (`:trim.trim`) from both a
-release archive and a Cargo install.
+The flip PR confirms the runtime-availability part of this decision by
+removing the CI guard that asserts the default build excludes Wasmtime,
+keeping explicit WASM and conformance checks in the main suite, keeping a
+no-WASM opt-out check, rerunning the baseline measurement below on the
+flipped builds, and smoke-testing the `wasm-trim` example (`:trim.trim`) from
+both a release archive and a Cargo install. It also updates all stale
+runtime-status documentation listed in Phase 1 below and adds the
+Experimental API label to `:plugin list`.
+
+## Implementation roadmap
+
+The plan is ordered so packaging work does not wait on API design, while API
+changes wait for one design decision record. Each phase ships in a separate
+PR unless noted.
+
+### Phase 1: default-on packaging and supply chain
+
+- Flip `wasm` to default in `crates/kawi/Cargo.toml` and keep
+  `--no-default-features` as the opt-out.
+- Update runtime-status text in `README.md`, `docs/help/plugins.md`,
+  `docs/help/plugin-authoring.md`, and `docs/design/plugin-wasm.md`. Label
+  the plugin API as Experimental in `:plugin list`; the runtime column alone
+  does not distinguish runtime availability from API stability.
+- Update CI in one pass: declare which package owns the default feature, keep
+  explicit WASM and conformance checks plus a no-WASM opt-out check, and do
+  not rely on `cargo test -p kawi-plugin` enabling `wasm` by itself.
+- Record the Wasmtime maintenance policy before the flip: update cadence,
+  advisory response, `cargo deny` and `cargo vet` expectations, and
+  replacement of the current blanket exemptions.
+- Managed plugin installation and updates remain the explicit trust decision.
+  Local development plugins keep loading from the development directory with
+  a warning.
+
+### Phase 2: contract design before Experimental revisions
+
+Write one design ADR before changing the contract. Decisions that would
+otherwise be made accidentally inside implementation PRs:
+
+- Canonical schema source. WIT can be canonical, but capability mapping,
+  maturity metadata, and API signatures need generated or checked
+  representations. Capability and maturity cannot always be inferred from
+  interface names. Remove mirror definitions only once generation replaces
+  them.
+- Execution model for async streams and cancellation, including Wasmtime
+  async support, the worker and host bridge changes, and how job and task
+  streams terminate.
+- UI concurrency model: ownership, focus, cancellation, and routing for
+  concurrent per-plugin UI handles, including how `prompt`, `picker`, and
+  `overlay` share the surface.
+- Plugin storage lifecycle: location, quota, cleanup on uninstall, secrets,
+  and migration.
+- Resource limits beyond the existing memory, table, stack, call deadline,
+  queue, and TCP caps: decide whether CPU, process count, and storage quotas
+  are requirements or documented bounds.
+- Compatibility policy for Experimental API revisions. Versioned imports
+  reject older components today, so decide the rebuild or transition window
+  before each contract revision.
+
+Implement contract changes in the agreed order. Do not treat storage, typed
+errors and arguments and messages, async streams, and UI handles as four
+independent breaking revisions unless the design ADR chooses that.
+
+### Phase 3: trust and platform parity
+
+- Verify signed releases at install. No signing or provenance verification
+  exists today; install verifies the artifact checksum and pins a commit in
+  the lockfile.
+- Decide whether macOS gets an equivalent sandbox boundary or whether the
+  documented gap is accepted. If accepted, state the residual risk in help.
+- The update prompt already compares added and widened capability scopes in
+  `plugin_manager/plan.rs` and prompts once. Showing the changed scope values
+  in the prompt is optional polish, not new policy.
+
+### Phase 4: stabilization enablement
+
+These are prerequisites for the stabilization criteria, not work started
+after the criteria pass:
+
+- Non-Rust SDK and shared conformance kit.
+- External plugin dogfooding with named maintainers, install and update
+  path, and defect tracking through at least one release cycle.
+- Security review and threat model for the default-on runtime and plugin
+  install/update trust path.
+- Size and startup regression budget in CI.
+- Compatibility and deprecation policy and its conformance tests.
 
 ## Stabilization criteria
 
@@ -109,27 +190,40 @@ The plugin API may be declared stable only when a superseding ADR records
 all of the following:
 
 1. One registry defines host methods, events, capabilities, and import rules,
-   with parity enforced by the build rather than by review.
+   with parity generated or enforced by the build rather than by review.
 2. Plugin storage, typed errors, typed command arguments, and typed UI
-   messages have shipped as experimental revisions with conformance coverage.
+   messages have shipped as Experimental revisions with conformance coverage.
+   Storage has a documented lifecycle and quota policy.
 3. Async streams replace job/task `poll()`, and UI handles are concurrent
-   per plugin instead of global singletons.
-4. Update-time grant diffs prompt only for added or widened scopes, and
-   signed releases are verified at install.
+   per plugin instead of global singletons. Cancellation and deadlines are
+   covered by conformance tests.
+4. Signed releases are verified at install, and update-time prompts continue
+   to show added or widened capability scopes with tests. The scope-diff
+   prompt already shipped.
 5. A non-Rust SDK passes the shared conformance kit.
 6. Several external plugins have been used daily through a release cycle
    without trap, quota, or sandbox-escape problems.
-7. The binary size and startup cost of default-on are recorded and accepted
-   in the flip PR.
+7. A security review of the default-on runtime and install/update trust path
+   is complete, including the Wasmtime update and advisory policy and the
+   resource-limit bounds.
+8. The binary size and startup cost of default-on are accepted in the flip
+   PR, with a CI regression budget in place.
+9. A compatibility and deprecation policy for Experimental API revisions
+   exists, with conformance tests for its supported path.
 
 ## More Information
 
 - `docs/design/plugin-wasm.md`: runtime, limits, network policy, rollout.
-- `docs/help/plugins.md` and `docs/help/plugin-capabilities.md`: user-facing
-  plugin and host API documentation.
+- `docs/help/plugins.md`, `docs/help/plugin-authoring.md`, and
+  `docs/help/plugin-capabilities.md`: user-facing and author documentation.
 - `docs/design/plugin-reapproval.md`: earlier per-capability re-approval
-  design, superseded by the install-time trust model and relevant again
-  under criterion 4.
+  design, superseded by the install-time trust model. Update-time scope checks
+  already exist in `crates/kawi/src/plugin_manager/plan.rs`; do not revive
+  per-capability approvals.
+- `crates/kawi/src/plugin_manager/plan.rs` and `prompt.rs`: update-time
+  added and widened scope check and prompt.
+- `.github/workflows/ci.yml` and `.github/workflows/release.yml`: current
+  WASM gating and packaging.
 
 ## Baseline measurements
 
