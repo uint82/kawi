@@ -77,7 +77,9 @@ Unscoped APIs use `true`. Scoped APIs use tables:
 
 ## Paths
 
-`fs.read`, `fs.write`, and `editor.buffers.write` take `paths`, an array of directories or files. Paths may use `$WORKSPACE`, `$PLUGIN_DIR`, `$CONFIG`, and `$HOME`. Other variables are rejected. Expanded paths must be absolute and must not contain `..`.
+`fs.read`, `fs.write`, and `editor.buffers.write` take `paths`, an array of directories or files. Paths may use `$WORKSPACE`, `$PLUGIN_DIR`, `$PLUGIN_DATA`, `$CONFIG`, and `$HOME`. Other variables are rejected. Expanded paths must be absolute and must not contain `..`.
+
+`$PLUGIN_DATA` resolves to the plugin's private data directory: `$XDG_DATA_HOME/kawi/plugin-data/<name>` for managed plugins and `$XDG_DATA_HOME/kawi/plugin-data-dev/<name>` for development plugins. It is not preopened or granted implicitly. Kawi creates the directory with user-only permissions when first used. Disable, enable, restart, reload, and update preserve plugin data; update replaces code only. Uninstall confirms and removes code, lockfile entry, settings, and private data together. Development plugin data is user-managed. Kawi does not enforce a storage quota, and plugin data is plain files, not a secret store; do not store credentials or other secrets there.
 
 Path scope is a component prefix. `/home/u/proj/src` is narrower than `/home/u/proj`. `/home/u/projection` is not inside `/home/u/proj`. A trailing separator is ignored. WebAssembly preopens require directories, so a file path is skipped with a warning for WASM plugins. `editor.buffers.write` resolves and canonicalizes the target before opening or editing; a path outside the declared scope returns the capability error.
 
@@ -85,15 +87,17 @@ Path scope is a component prefix. `/home/u/proj/src` is narrower than `/home/u/p
 
 `process.spawn` takes `commands`, an array of executable names or absolute paths. Relative paths are rejected. Bare names are resolved with the host `PATH` when the sandbox is built. Arguments are not scoped.
 
-`process.spawn` also enables background jobs through the `process-jobs` WIT interface. A job command must resolve to an entry in the same command scope. Jobs run in the plugin directory by default. A job `cwd` may be the plugin directory, the workspace, or the configuration directory; relative paths resolve from the plugin directory. Job environment entries add to or override the inherited environment. Each plugin may run 16 jobs, each job may emit 8 MiB of output, and each write may send 1 MiB. Kawi kills a plugin's jobs when the plugin stops, restarts, reloads, or is disabled. Components are passive, so job output and exit events are queued; call `poll` on the next invocation to drain them.
+`process.spawn` also enables background jobs through the `process-jobs` WIT interface. A job command must resolve to an entry in the same command scope. Jobs run in the plugin directory by default. A job `cwd` may be the plugin directory, the workspace, the configuration directory, or the plugin data directory; relative paths resolve from the plugin directory. Job environment entries add to or override the inherited environment. Each plugin may run 16 jobs, each job may emit 8 MiB of output, stdin is bounded at 1 MiB, and each write may send 1 MiB. Kawi kills a plugin's jobs when the plugin stops, restarts, reloads, or is disabled.
+
+`process-jobs` exposes async `open`, plus `write`, `close-stdin`, `signal`, `kill`, and `status`. `open` returns a job ID, an ordered event stream, and a terminal future. Output events stop before the terminal future resolves. Event and output buffers are bounded and apply backpressure to a slow consumer instead of dropping output. Dropping the event stream requests cancellation; `kill` terminates the job. Non-interactive host calls stay within the invocation timeout.
 
 ## Project tasks
 
 `task.run` takes `tasks`, an array of task names from the project `tasks.toml` and the global task file. A plugin can list only the configured tasks in its scope and can start only those names. The scope is an exact allowlist; an unlisted name returns `-32012`, and a listed name that is not configured returns `-32062`.
 
-The `task-runner` WIT interface exposes `list-tasks`, `start`, `status`, `poll`, and `cancel`. `start` returns a job ID. Tasks are passive, so `poll` drains queued output, findings, and exit events on the next host call. A plugin may run four tasks at once; starting a fifth returns `-32063`. A task that cannot spawn returns `-32064`. Kawi kills a plugin's tasks when the plugin stops, restarts, reloads, or is disabled.
+The `task-runner` WIT interface exposes `list-tasks`, async `start`, `status`, and `cancel`. `start` returns the started task, an ordered event stream, and a terminal future. Consume the stream while awaiting the terminal future for the final status. A plugin may run four tasks at once; starting a fifth returns `-32063`. A task that cannot spawn returns `-32064`. Kawi kills a plugin's tasks when the plugin stops, restarts, reloads, or is disabled.
 
-Task output is line-oriented. Each line is at most 4096 bytes and is truncated on a UTF-8 boundary. A finding path and message are each at most 4096 bytes. A job queue holds 10000 events or 8 MiB, whichever is reached first, and drops the oldest events when full; `dropped-events` counts the drops. Finished jobs remain queryable for 300 seconds.
+Task output is line-oriented. Each line is at most 4096 bytes and is truncated on a UTF-8 boundary. A finding path and message are each at most 4096 bytes. Task event queues are bounded at 10000 events or 8 MiB and apply backpressure to slow consumers instead of dropping events. Dropping the event stream requests cancellation, and `cancel` stops a running task gracefully. Finished tasks remain queryable for 300 seconds.
 
 Tasks run with the workspace root as the default working directory. A task `cwd` may be relative to the workspace root. Task commands are not sandboxed by `process.spawn`; `task.run` is the permission to run the configured project tasks.
 
@@ -219,7 +223,7 @@ Kawi accepts at most 16 segments and 256 bytes of text per segment. Control char
 
 `ui.progress` enables `ui.progress_start`, `ui.progress_update`, and `ui.progress_finish`. Progress is displayed in the status area. The user cancels with `:plugin cancel` or a key binding for `plugin.cancel`; the next `ui.progress_update` returns `{"canceled": true}`. Each `ui.progress_start` returns a handle, and progress items from different plugins coexist. Updating or finishing an unknown, stale, or foreign handle returns `-32041`.
 
-Prompt calls do not count against the invocation timeout. Progress calls do. Stopping a plugin clears its prompts, progress, overlays, and panels, and fails its pending prompt with `-32030`. At most 64 UI handles and 32 foreground focus entries can be active at once; exceeding either limit returns `-32042`.
+Prompt, picker, and overlay awaits suspend the invocation timeout until the user responds or an event arrives. Progress calls count against it. Stopping a plugin clears its prompts, progress, overlays, and panels and fails pending interactions with `-32030`. At most 64 UI handles and 32 foreground focus entries can be active at once; exceeding either limit returns `-32042`.
 
 ## Plugin overlays
 
@@ -252,7 +256,7 @@ let result = ui_overlay::open(&ui_overlay::OverlayOpenParams {
 })?;
 
 loop {
-    match ui_overlay::wait(result.overlay)? {
+    match ui_overlay::wait(result.overlay).await? {
         ui_overlay::OverlayEvent::Key(event) => {
             if matches!(event.key, ui_overlay::Key::Enter) {
                 break;
@@ -270,7 +274,7 @@ Overlays are removed when their plugin stops, restarts, reloads, or is disabled.
 
 ## Pickers
 
-`ui.picker` enables the blocking `ui.picker` host method and the `ui-picker` WIT interface. A picker shows a native selection list with stable IDs, optional detail text, and a deprecated marker. Kawi provides search, navigation, and cancellation. The call returns `selected` with the item ID or `canceled`. Pickers share the bounded foreground focus queue with prompts and focused overlay waits; a request waits until it reaches the top. Native Kawi dialogs and real input remain above queued plugin requests.
+`ui.picker` enables the `ui.picker` host method and the `ui-picker` WIT interface. A picker shows a native selection list with stable IDs, optional detail text, and a deprecated marker. Kawi provides search, navigation, and cancellation. The call returns `selected` with the item ID or `canceled`. Pickers share the bounded foreground focus queue with prompts and focused overlay waits; a request waits until it reaches the top. Native Kawi dialogs and real input remain above queued plugin requests.
 
 A picker accepts 1 through 256 items. IDs and detail text are at most 256 and 512 bytes; labels are at most 512 bytes. The initial selection defaults to the first item. The pick suspends the invocation timeout until the user responds.
 
@@ -286,7 +290,8 @@ let outcome = ui_picker::pick(&ui_picker::PickerParams {
         deprecated: false,
     }],
     selected: Some(0),
-})?;
+})
+.await?;
 
 if let ui_picker::PickerOutcome::Selected(id) = outcome {
     // open the item identified by id

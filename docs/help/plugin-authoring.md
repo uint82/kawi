@@ -7,7 +7,7 @@ related = ["plugins", "plugin-capabilities"]
 
 WASM plugins run in a WebAssembly component with a versioned manifest. This guide covers creating, building, publishing, installing, running, and inspecting a Rust plugin. Plugins are experimental and the runtime is built by default.
 
-The `kawi-plugin-sdk` crate re-exports the versioned WIT bindings and a small set of helpers. The release workflow publishes version 0.13.0 on crates.io. It pins `wit-bindgen` 0.63.0. Version 0.13.0 bumps the WIT package, so rebuild components built against 0.12.0. Components must implement the exported `callback-handler.on-callback` function. The trim example and conformance suite build with that version and load the component under Wasmtime 50.0.1. A component that targets a different WIT version fails to load with the versioned import name. Other languages work if they target the component model, but only Rust has an SDK and tested template today.
+The `kawi-plugin-sdk` crate re-exports the versioned WIT bindings and a small set of helpers. The release workflow publishes version 0.14.0 on crates.io. It pins `wit-bindgen` 0.63.0. Version 0.14.0 bumps the WIT package, so rebuild components built against 0.13.0. Components implement the async lifecycle exports and the exported `callback-handler.on-callback` function. The trim example and conformance suite build with that version and load the component under Wasmtime 50.0.5. A component that targets a different WIT version fails to load with the versioned import name. Other languages work if they target the component model, but only Rust has an SDK and tested template today.
 
 ## Prerequisites
 
@@ -29,7 +29,7 @@ The runtime is built by default, so a normal build can run, inspect, and develop
 cargo install --path crates/kawi
 ```
 
-A build with `--no-default-features` omits the runtime; `:plugin` commands that need it report that plugin support is unavailable. The component contract is frozen at `kawi:plugin@0.13.0`; do not expect new host interfaces before 1.0.
+A build with `--no-default-features` omits the runtime; `:plugin` commands that need it report that plugin support is unavailable. The current component contract is `kawi:plugin@0.14.0`. The plugin API remains Experimental, and contract changes ship in coordinated revisions that require rebuilding components.
 
 The scaffold uses the crates.io SDK by default. Pass `--sdk-path` only when developing against an unreleased checkout.
 
@@ -124,6 +124,25 @@ For the bundled WASM trim example, run `:trim.trim` or the configured keybinding
 
 Development plugins are not managed by `:plugin install`, `:plugin update`, `:plugin disable`, or `:plugin remove`. Edit or remove them directly.
 
+## Plugin storage
+
+Persistent plugin files live outside the installed code directory:
+
+- Managed plugins: `$XDG_DATA_HOME/kawi/plugin-data/<name>`
+- Development plugins: `$XDG_DATA_HOME/kawi/plugin-data-dev/<name>`
+
+Use `$PLUGIN_DATA` in `fs.read`, `fs.write`, and `editor.buffers.write` paths:
+
+```toml
+[capabilities]
+"fs.read" = { paths = ["$PLUGIN_DATA/config"] }
+"fs.write" = { paths = ["$PLUGIN_DATA/cache"] }
+```
+
+The data root is not preopened or granted implicitly. WASI filesystem access and child-process access still require an explicit path declaration under `$PLUGIN_DATA`, and the same containment, canonicalization, and sandbox rules apply. Kawi creates the private directory with user-only permissions when first used. Disable, enable, restart, reload, and update preserve plugin data; update replaces code only. Uninstall confirms the code, lockfile entry, settings, and private data and removes them together. Development plugin data is user-managed and is not removed by `:plugin` commands.
+
+Kawi enforces no per-plugin storage quota; host filesystem capacity is the bound. Plugin data is plain files readable by the user's processes, not a secret store. Do not store credentials or other secrets there.
+
 ## Host API declarations
 
 - `[capabilities]` in `plugin.toml` declares the host APIs the component uses. A component must declare every interface it imports, except `config-read`, which needs no declaration.
@@ -180,13 +199,13 @@ Declare the UI APIs in `plugin.toml`:
 "ui.picker" = true
 ```
 
-Prompts block until the user responds and return `PromptOutcome`:
+Prompts are async, suspend the invocation timeout until the user responds, and return `PromptOutcome`:
 
 ```rust
 use kawi_plugin_sdk::types::{Argument, Error, PromptOutcome};
 use kawi_plugin_sdk::{ui_message, ui_prompt, INVALID_PARAMS};
 
-let outcome = ui_prompt::input("Name", Some("Ada"), None, Some(64))?;
+let outcome = ui_prompt::input("Name", Some("Ada"), None, Some(64)).await?;
 match outcome {
     PromptOutcome::Text(value) => ui_message::message(&value)?,
     PromptOutcome::Canceled => return Ok(Argument::Null),
@@ -198,7 +217,7 @@ match outcome {
 }
 ```
 
-`ui_prompt::select` takes a title, a non-empty list of unique options, and an optional initial index. `ui_prompt::confirm` takes a title and an optional message. Each prompt returns `text`, `selected`, `confirmed`, or `canceled`. Only one prompt can be active across all plugins. A conflict returns `UI_BUSY`.
+`ui_prompt::select` takes a title, a non-empty list of unique options, and an optional initial index. `ui_prompt::confirm` takes a title and an optional message. Each prompt returns `text`, `selected`, `confirmed`, or `canceled`. Prompts from different plugins coexist in a bounded foreground queue. A request that cannot enter the queue returns `UI_LIMIT`. Only the focused request receives input.
 
 Progress is reported with `ui_progress::start`, `ui_progress::update`, and `ui_progress::finish`:
 
@@ -214,7 +233,7 @@ for (step, path) in paths.iter().enumerate() {
 ui_progress::finish(id)?;
 ```
 
-`ui_progress::update` returns `true` after the user cancels. Stop promptly and call `ui_progress::finish`. Only one progress can be active across all plugins. Prompt calls do not count against `timeout_ms`; progress calls do. Users cancel with `:plugin cancel` or a key binding for `plugin.cancel`.
+`ui_progress::update` returns `true` after the user cancels. Stop promptly and call `ui_progress::finish`. Progress items from different plugins coexist and are owned by their creating plugin. Prompt, picker, and overlay waits suspend `timeout_ms`; progress calls count against it. Users cancel with `:plugin cancel` or a key binding for `plugin.cancel`.
 
 ## Panels
 
@@ -244,7 +263,7 @@ ui_panel::update(&ui_panel::UpdateParams {
 ui_panel::close(panel.panel)?;
 ```
 
-Only one panel can be active across all plugins. A second open returns `UI_BUSY`. Each plugin may update only its own panel. The host owns focus, layout, scrolling, and closing. While focused, `Esc` returns focus to the editor and `q` closes the panel. The panel reserves at least four editor rows and hides when the editor is too small. The `plugin.panel` command toggles focus, and `:plugin panel close` closes it. There is no raw key input API.
+Panels from different plugins coexist within the UI handle and dock limits. Each plugin may update only its own panels, and only one panel is focused at a time. The host owns focus, layout, scrolling, and closing. While focused, `Esc` returns focus to the editor and `q` closes the panel. The panel reserves at least four editor rows and hides when the editor is too small. The `plugin.panel` command toggles focus for the active panel, and `:plugin panel close` closes it. There is no raw key input API.
 
 ## Overlays and pickers
 
@@ -271,7 +290,7 @@ let overlay = ui_overlay::open(&ui_overlay::OverlayOpenParams {
 })?;
 
 loop {
-    match ui_overlay::wait(overlay.overlay)? {
+    match ui_overlay::wait(overlay.overlay).await? {
         ui_overlay::OverlayEvent::Key(event) => {
             if matches!(event.key, ui_overlay::Key::Enter) {
                 break;
@@ -285,7 +304,7 @@ loop {
 }
 ```
 
-`ui_overlay::update` replaces supplied fields and preserves omitted ones. Use it to move the selection, change the status, or replace the lines. `Esc` and `Ctrl+C` close with `Escape`; `:` closes with `Command` and opens command mode; a click outside closes with `FocusLost`; `ui_overlay::close` closes with `Plugin` and queues a close event. Only one overlay can be active across all plugins; a prompt or picker blocks an overlay open with `UI_BUSY`.
+`ui_overlay::update` replaces supplied fields and preserves omitted ones. Use it to move the selection, change the status, or replace the lines. `Esc` and `Ctrl+C` close with `Escape`; `:` closes with `Command` and opens command mode; a click outside closes with `FocusLost`; `ui_overlay::close` closes with `Plugin` and queues a close event. Overlays from different plugins coexist within the UI limits; a prompt or picker shares the foreground focus queue with focused overlays.
 
 A picker uses the editor's native list and search instead of a custom overlay:
 
@@ -301,7 +320,8 @@ let outcome = ui_picker::pick(&ui_picker::PickerParams {
         deprecated: false,
     }],
     selected: Some(0),
-})?;
+})
+.await?;
 
 match outcome {
     ui_picker::PickerOutcome::Selected(id) => ui_message::message(&format!("selected {id}"))?,
@@ -309,7 +329,7 @@ match outcome {
 }
 ```
 
-Both calls suspend `timeout_ms` until the user responds. A prompt, picker, and overlay share one interactive slot; a conflict returns `UI_BUSY`.
+These async calls suspend `timeout_ms` until the user responds or an overlay event arrives. A prompt, picker, and overlay share one bounded foreground focus queue; a request waits its turn, and exceeding the queue limit returns `UI_LIMIT`.
 
 ## Visual customization
 
@@ -413,7 +433,7 @@ use kawi_plugin_sdk::exports::kawi::plugin::callback_handler::{
 use kawi_plugin_sdk::types::Error;
 
 impl CallbackGuest for Plugin {
-    fn on_callback(callback: Callback) -> Result<(), Error> {
+    async fn on_callback(callback: Callback) -> Result<(), Error> {
         let Callback::Autocmd(callback) = callback else {
             return Ok(());
         };
@@ -460,7 +480,7 @@ use kawi_plugin_sdk::exports::kawi::plugin::callback_handler::{
 use kawi_plugin_sdk::types::{Error, TimerFired};
 
 impl CallbackGuest for Plugin {
-    fn on_callback(callback: Callback) -> Result<(), Error> {
+    async fn on_callback(callback: Callback) -> Result<(), Error> {
         let Callback::Timer(TimerFired { timer, payload }) = callback else {
             return Ok(());
         };
@@ -516,30 +536,23 @@ let info = options_write::reset("number")?;
 "task.run" = { tasks = ["check", "test"] }
 ```
 
-The component calls `task_runner::list_tasks`, `start`, `status`, `poll`, and `cancel`. `start` returns a job ID. Tasks run in the background and are passive, so call `poll` to drain output, findings, and the exit event:
+The component calls `task_runner::list_tasks`, async `start`, `status`, and `cancel`. `start` returns the started task, an ordered event stream, and a terminal future. Consume the stream while the task runs and await the future for its final status:
 
 ```rust
-use kawi_plugin_sdk::task_runner::{self, TaskEvent, TaskState};
+use kawi_plugin_sdk::task_runner::{self, TaskEvent};
 
 let _tasks = task_runner::list_tasks()?;
-let started = task_runner::start("check")?;
-loop {
-    let status = task_runner::status(started.job)?;
-    if status.state != TaskState::Running {
-        break;
-    }
-    std::thread::sleep(std::time::Duration::from_millis(50));
-}
-for event in task_runner::poll(started.job)? {
+let (_started, mut stream, future) = task_runner::start("check".to_string()).await?;
+while let Some(event) = stream.next().await {
     match event {
         TaskEvent::Output(line) => { /* line.channel, line.line */ }
         TaskEvent::Finding(finding) => { /* finding.path, line, column, severity */ }
-        TaskEvent::Exited(exited) => { /* exited.exit_code, success, cancelled */ }
     }
 }
+let status = future.await?;
 ```
 
-A task outside the declared scope returns `-32012`. A declared name that is not configured returns `-32062`. Four tasks may run at once; a fifth returns `-32063`. A failed spawn returns `-32064`. Output lines are capped at 4096 bytes, queues drop the oldest events, and finished jobs remain queryable for 300 seconds.
+A task outside the declared scope returns `-32012`. A declared name that is not configured returns `-32062`. Four tasks may run at once; a fifth returns `-32063`. A failed spawn returns `-32064`. Output lines are capped at 4096 bytes. Event buffers are bounded and apply backpressure to slow consumers rather than dropping events. Dropping the event stream requests cancellation, `cancel` stops a running task gracefully, and finished tasks remain queryable for 300 seconds.
 
 ## Settings
 
@@ -600,7 +613,7 @@ let all = config_read::get_all()?;
 - WebAssembly threads are not enabled. Do not start threads or rely on shared memory.
 - There is no ambient network access. `net.connect` is deny by default and WASI sockets are the only network surface.
 - Network limits are 64 simultaneous TCP connections, 8 MiB inbound and 8 MiB outbound per connection, and 64 MiB shared per session. A session that exceeds a cap gets a short read or a closed write, not an unbounded allocation.
-- WASI filesystem access is scoped by declared `fs.read` and `fs.write` paths. The component can only see preopened paths inside those scopes. Preopens are directories; a file path is skipped with a log line.
+- WASI filesystem access is scoped by declared `fs.read` and `fs.write` paths. The component can only see preopened paths inside those scopes. Preopens are directories; a file path is skipped with a log line. `$PLUGIN_DATA` resolves to the plugin's private data directory, is not preopened implicitly, and still requires an explicit path declaration.
 
 ## Real edit example
 
@@ -626,4 +639,4 @@ A denied call returns `-32012`. The component tried to use an interface it did n
 
 ## Honest scope
 
-The Rust SDK and template are the supported authoring path. Any language that can produce a component targeting `kawi:plugin@0.13.0` can work, but it must provide its own bindings, UTF-8 position handling, stale-revision retry, and error mapping. The conformance suite is the source of truth for behavior across runtimes.
+The Rust SDK and template are the supported authoring path. Any language that can produce a component targeting `kawi:plugin@0.14.0` can work, but it must provide its own async bindings, UTF-8 position handling, stale-revision retry, and error mapping. The conformance suite is the source of truth for behavior across runtimes.

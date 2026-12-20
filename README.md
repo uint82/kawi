@@ -32,7 +32,7 @@ Kawi is built for editing in the terminal without giving up modern editor featur
 - **Sessions and recovery.** Workspace restore, crash recovery, autosave, macros, undo history, and persistent undo.
 - **Folding.** Manual folds, indentation folds, fold navigation, a configurable fold column, and per-file persistence.
 - **Custom keymaps.** Bind named commands in `keymaps.toml`, configure the leader and ambiguity timeout, and inspect mappings with `:map`.
-- **Experimental plugins.** A WASM escape hatch for local and GitHub-installed automation. The component contract is frozen, the plugin API is Experimental, and the runtime is built by default.
+- **Experimental plugins.** A WASM escape hatch for local and GitHub-installed automation. The plugin API is Experimental with a versioned component contract, and the runtime is built by default.
 - **Discoverable keys.** Leader menus and key sequence guidance for pending Vim commands.
 - **Discoverable configuration.** Tab completion, generated option metadata, and built-in help pages.
 - **Themes.** Built-in light and dark themes with support for custom themes.

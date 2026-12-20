@@ -1,6 +1,6 @@
 # WebAssembly plugin runtime
 
-Status: frozen experimental escape hatch. The install-time trust model in `docs/help/plugins.md` supersedes the grant flow described in older sections. Managed plugins declare host APIs and are trusted at install time; the WASM sandbox still enforces the linked interface set. The `wasm` feature is enabled by default; `--no-default-features` builds Kawi without the runtime. The release workflow publishes the Rust authoring surface as `kawi-plugin-sdk` 0.13.0 with the `kawi:plugin@0.13.0` WIT package, and that contract is frozen until 1.0. The runtime validates hashes, inspects imports, instantiates components, calls lifecycle functions, bridges granted host interfaces, forwards events, scopes WASI preopens, enforces epoch and memory limits, runs authorized processes, delivers queued background jobs, enforces outbound TCP policy, and caps inbound and outbound bytes per connection and per session. The shared conformance harness covers core semantics, grant parity, stale revisions, queued revocation including mid-write revocation, trap and recovery, oversize invocation, event, host response, diagnostics, and component payloads, input hygiene, advertised versus linked interface parity, WASM limits and load-time failures, and every host method and event that has a conformance fixture. Editor command composition, runtime command registration, runtime keymaps, plugin settings, timers, variables, option writes, overlays, pickers, and project tasks are covered by app integration tests because they depend on editor state and the event loop. Guest network rows cover explicit IP success, denied destinations, DNS lookup denial and allowlisting, UDP, bind, accept, mapped, link-local, loopback, restart socket closure, connection caps, connection reuse, inbound and outbound byte caps, session byte totals, rebinding, mixed answers, and all-private answers. Hostname-positive connect and scripted resolver rows run under the debug-only `wasm-test-network` feature; the default build still denies loopback hostnames and uses the real resolver. A build with `--no-default-features` does not compile or execute WebAssembly plugins. The separate `fuzz` workspace exercises host imports, network policy, byte wrappers, process framing, authorization, and mock process execution.
+Status: experimental escape hatch. `docs/design/plugin-contract.md` supersedes the frozen-contract, synchronous-poll, UI singleton, and storage assumptions in this document for the `kawi:plugin@0.14.0` and SDK 0.14.0 revision. The runtime safety properties below remain in force unless that ADR changes them. The install-time trust model in `docs/help/plugins.md` supersedes the grant flow described in older sections. Managed plugins declare host APIs and are trusted at install time; the WASM sandbox still enforces the linked interface set. The `wasm` feature is enabled by default; `--no-default-features` builds Kawi without the runtime. The runtime validates hashes, inspects imports, instantiates components, calls async lifecycle functions, bridges granted host interfaces, forwards events, scopes WASI preopens, enforces epoch and memory limits, runs authorized processes, delivers asynchronous job and task streams, enforces outbound TCP policy, and caps inbound and outbound bytes per connection and per session. The shared conformance harness covers core semantics, grant parity, stale revisions, queued revocation including mid-write revocation, trap and recovery, oversize invocation, event, host response, diagnostics, and component payloads, input hygiene, advertised versus linked interface parity, WASM limits and load-time failures, and every host method and event that has a conformance fixture. Editor command composition, runtime command registration, runtime keymaps, plugin settings, timers, variables, option writes, overlays, pickers, and project tasks are covered by app integration tests because they depend on editor state and the event loop. Guest network rows cover explicit IP success, denied destinations, DNS lookup denial and allowlisting, UDP, bind, accept, mapped, link-local, loopback, restart socket closure, connection caps, connection reuse, inbound and outbound byte caps, session byte totals, rebinding, mixed answers, and all-private answers. Hostname-positive connect and scripted resolver rows run under the debug-only `wasm-test-network` feature; the default build still denies loopback hostnames and uses the real resolver. A build with `--no-default-features` does not compile or execute WebAssembly plugins. The separate `fuzz` workspace exercises host imports, network policy, byte wrappers, process framing, authorization, and mock process execution.
 
 ## Principles
 
@@ -14,7 +14,7 @@ Status: frozen experimental escape hatch. The install-time trust model in `docs/
 
 Use Wasmtime 50 with the component model and WASI Preview 2, pinned exactly in the workspace manifest behind the `wasm` Cargo feature. See [Wasmtime maintenance](#wasmtime-maintenance) for update and audit policy.
 
-Each plugin owns one `Store` on one worker thread. The editor loop never calls into WebAssembly. Host imports send a request to the editor loop over a bounded channel and wait with a deadline. The worker lazily instantiates on activation or the first invocation, calls `init` once, then serves invocations and subscribed events. A restart or shutdown cancels pending host calls before it is queued, so a blocked worker cannot delay revocation. Revocation drops events that are still queued. An event already delivered to the guest may finish, including a host call already in flight; the conformance suite treats that in-flight write as committed and asserts it is not repeated.
+Each plugin owns one `Store` and one worker thread, with one executing guest task at a time. The editor loop never calls into WebAssembly. Host imports send a request to the editor loop over a bounded channel and suspend the guest task until the editor responds; queued callbacks and async operations wake the worker without re-entering WebAssembly. Suspended interactive waits do not consume the invocation budget. A restart or shutdown terminates pending operations and resolves their futures before it is queued, so a blocked worker cannot delay revocation. Revocation drops events that are still queued. An event already delivered to the guest may finish, including a host call already in flight; the conformance suite treats that in-flight write as committed and asserts it is not repeated.
 
 Component compilation is host work and is not charged to `timeout_ms`. Compiled components are cached in memory by their verified SHA-256 hash, so manifest inspection, activation, restarts, and later sessions reuse the compiled artifact. The cache is bounded and is never populated from serialized component bytes. Instantiation and `init` are charged to the per-call budget; a timeout there is a start failure.
 
@@ -43,7 +43,7 @@ Security advisories affecting Wasmtime or its dependency tree block release. Upg
 
 ## Contract
 
-The WIT package is `kawi:plugin@0.13.0` in `crates/kawi-plugin-sdk/wit/plugin.wit`. The SDK owns the contract and the runtime consumes the same file. Components built against an earlier package must be rebuilt because the import namespace includes the version.
+The WIT package is `kawi:plugin@0.14.0` in `crates/kawi-plugin-sdk/wit/plugin.wit`. The SDK owns the contract and the runtime consumes the same file. Components built against an earlier package must be rebuilt because the import namespace includes the version.
 
 Interfaces:
 
@@ -71,17 +71,17 @@ Interfaces:
 - `callback-handler` delivers autocmd and timer callbacks to the component.
 - `diagnostics-publish` requires `diagnostics.publish`.
 - `process-run` requires `process.spawn`.
-- `process-jobs` requires `process.spawn`, exposes the job lifecycle, and queues output and exit events for `poll` because components are passive.
-- `task-runner` requires `task.run`, lists configured tasks in scope, starts and cancels jobs, and queues output, findings, and exit events for `poll` because components are passive.
+- `process-jobs` requires `process.spawn`, exposes the asynchronous job lifecycle, and returns bounded event streams and a terminal future.
+- `task-runner` requires `task.run`, lists configured tasks in scope, starts and cancels tasks, and returns bounded event streams and a terminal future.
 - `editor-autocmds` requires `editor.autocmds` and registers, removes, lists, and clears asynchronous autocmds.
-- `lifecycle` is exported by the plugin and contains `init`, `invoke-command`, and `on-event`.
+- `lifecycle` is exported by the plugin and contains async `init`, `invoke-command`, and `on-event`.
 - `callback-handler` is exported by components and receives matched autocmd callbacks and timer firings. The callback payload is typed for the new window, language, and user events. These events are delivered to autocmds, not to `on-event` subscribers.
 
 Interactive prompt, overlay wait, and picker calls suspend the invocation deadline until the host responds. Progress calls remain bounded by the invocation deadline.
 
 Positions use line and UTF-8 byte column. Revision checks, origin handling, and error codes match the JSON-RPC protocol.
 
-`fs.read`, `fs.write`, and network access use WASI instead of custom interfaces. WASI preopens are derived only from grants and must be directories; a file grant is skipped with a warning. The network is denied by default.
+`fs.read`, `fs.write`, and network access use WASI instead of custom interfaces. WASI preopens are derived only from grants and must be directories; a file grant is skipped with a warning. Manifest path scopes accept `$PLUGIN_DATA`, which resolves to the plugin's private data root but is not preopened or granted implicitly. The network is denied by default.
 
 ## Network
 
@@ -149,6 +149,6 @@ Fuzzing is complete. Run targets with `fuzz/run.sh smoke` for the 30 second PR c
 2. Lifecycle execution behind the feature flag with WASI scoping and host interfaces. Complete.
 3. Network enforcement. Complete.
 4. Shared conformance suite and fuzzing in CI. Complete.
-5. Process runtime removal and contract freeze. Complete. The process runtime is gone, the WIT package stays at 0.13.0, and the runtime is built by default with `--no-default-features` as the opt-out.
+5. Process runtime removal and contract freeze. Complete at the time. The process runtime is gone and the runtime is built by default with `--no-default-features` as the opt-out; the frozen `0.13.0` contract was superseded by the coordinated `0.14.0` revision in `docs/design/plugin-contract.md`.
 
-Plugins remain an experimental escape hatch. Revisit the feature at 1.0 instead of widening the frozen contract in place.
+Plugins remain an experimental escape hatch. Revisit the feature at 1.0; current contract revisions follow `docs/design/plugin-contract.md`.
