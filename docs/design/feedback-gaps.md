@@ -166,16 +166,17 @@ architecture.
 
 ## Deferred by contract
 
-- Plugin message severity, code, and source are deferred until the 1.0 plugin
-  review. `docs/design/feedback.md` says `UiMessageParams` keeps only `message`;
-  do not add severity, code, or source before that review.
+- Plugin message severity, code, and source are deferred to a later deliberate
+  contract revision after the 1.0 plugin review. `docs/design/feedback.md` says
+  `UiMessageParams` keeps only `message`; do not add severity, code, or source
+  in `kawi:plugin@0.14.0`.
 - Plugin diagnostic tags, related information, and `codeDescription` are also
-  deferred until the plugin contract can change.
-- `kawi:plugin@0.13.0` is frozen. Do not edit `plugin.wit` or bump the SDK
-  version for these gaps.
+  deferred to a later contract revision.
+- `kawi:plugin@0.14.0` is the current Experimental contract and does not include
+  these gaps.
 - `ui.message` is information-only today
   (`crates/kawi/src/app/plugin/host_methods.rs:115-119`). This is expected under
-  the current contract, not a bug to fix in 0.13.0.
+  the current contract, not a bug to fix in 0.14.0.
 
 ## Peer comparison
 

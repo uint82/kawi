@@ -12,12 +12,12 @@ const PLUGIN: &str = "wasm-tasks";
 fn wasm_plugin_lists_only_scoped_configured_tasks() {
     let (mut app, root) = setup();
     let result = invoke_plugin(&mut app, &format!("{PLUGIN}.list")).expect("task list");
-    assert_eq!(result, "fail,pass,sleep");
+    assert_eq!(result, "fail,many,pass,sleep");
     fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
-fn wasm_plugin_runs_a_task_and_polls_its_events() {
+fn wasm_plugin_runs_a_task_and_drains_its_events() {
     let (mut app, root) = setup();
     let result = run(&mut app, "pass");
     assert!(result.starts_with("0|E|0|T|F|0|0|"), "{result}");
@@ -63,6 +63,24 @@ fn wasm_plugin_cancels_a_running_task() {
     let result = invoke_plugin_args(&mut app, &format!("{PLUGIN}.cancel"), text("sleep"))
         .expect("cancelled task");
     assert!(result.starts_with("C|-|F|T|0|0|"), "{result}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn dropping_a_task_stream_cancels_and_resolves_the_future() {
+    let (mut app, root) = setup();
+    let result = invoke_plugin_args(&mut app, &format!("{PLUGIN}.drop"), text("sleep"))
+        .expect("dropped task");
+    assert!(result.starts_with("C|-|F|T|0|0|"), "{result}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn wasm_plugin_reads_every_task_event_without_drops() {
+    let (mut app, root) = setup();
+    let result = invoke_plugin_args(&mut app, &format!("{PLUGIN}.count"), text("many"))
+        .expect("counted task");
+    assert!(result.starts_with("count:1500:E|0|T|F|0|0|"), "{result}");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -128,7 +146,7 @@ sha256 = "sha256:{:x}"
 timeout_ms = 5000
 
 [capabilities]
-"task.run" = {{ tasks = ["fail", "missing", "pass", "sleep"] }}
+"task.run" = {{ tasks = ["fail", "many", "missing", "pass", "sleep"] }}
 "ui.message" = true
 
 [[commands]]
@@ -150,6 +168,14 @@ title = "Drain a task"
 [[commands]]
 id = "cancel"
 title = "Cancel a task"
+
+[[commands]]
+id = "drop"
+title = "Drop a task stream"
+
+[[commands]]
+id = "count"
+title = "Count task events"
 "#,
             Sha256::digest(&bytes)
         ),
@@ -169,6 +195,10 @@ parser = "go"
 [task.sleep]
 command = "sh"
 args = ["-c", "sleep 10"]
+
+[task.many]
+command = "sh"
+args = ["-c", "i=0; while [ $i -lt 1500 ]; do printf 'line%s\\n' \"$i\"; i=$((i+1)); done"]
 "#,
     )
     .unwrap();

@@ -8,6 +8,7 @@ mod github;
 mod http;
 mod plan;
 mod prompt;
+mod removal;
 mod source;
 
 #[cfg(test)]
@@ -16,10 +17,10 @@ pub(crate) mod test_client;
 mod tests;
 
 pub(crate) use github::{GithubClient, ReleaseClient};
-pub(crate) use plan::{
-    manifest_requests, prepare, remove_installed, update, PreparedPlugin, PreparedUpdate,
-};
+pub(crate) use plan::{manifest_requests, prepare, update, PreparedPlugin, PreparedUpdate};
 pub(crate) use prompt::{PluginPrompt, PromptAction};
+pub(crate) use removal::RemovalPaths;
+use removal::{rollback_error, rollback_removal, RemovalStage, SettingsEdit};
 pub(crate) use source::PluginSpec;
 
 const SHORT_COMMIT_LEN: usize = 12;
@@ -31,7 +32,9 @@ pub(crate) fn short_commit(commit: &str) -> &str {
 pub(crate) struct PluginManager {
     installed: PathBuf,
     dev: PathBuf,
+    data: PathBuf,
     lock_path: PathBuf,
+    settings_path: PathBuf,
     lock: PluginLock,
     warning: Option<String>,
     client: Box<dyn ReleaseClient>,
@@ -42,7 +45,9 @@ impl Default for PluginManager {
         Self {
             installed: PathBuf::new(),
             dev: PathBuf::new(),
+            data: PathBuf::new(),
             lock_path: PathBuf::new(),
+            settings_path: PathBuf::new(),
             lock: PluginLock::default(),
             warning: None,
             client: Box::new(GithubClient::new()),
@@ -55,14 +60,25 @@ impl PluginManager {
         self.set_paths(
             paths.installed_plugins.clone(),
             paths.plugins.clone(),
+            paths.plugin_data.clone(),
             paths.plugin_lock.clone(),
+            paths.plugin_settings.clone(),
         );
     }
 
-    fn set_paths(&mut self, installed: PathBuf, dev: PathBuf, lock_path: PathBuf) {
+    fn set_paths(
+        &mut self,
+        installed: PathBuf,
+        dev: PathBuf,
+        data: PathBuf,
+        lock_path: PathBuf,
+        settings_path: PathBuf,
+    ) {
         self.installed = installed;
         self.dev = dev;
+        self.data = data;
         self.lock_path = lock_path;
+        self.settings_path = settings_path;
         match PluginLock::load(&self.lock_path) {
             Ok(lock) => {
                 self.lock = lock;
@@ -89,9 +105,21 @@ impl PluginManager {
         &mut self,
         installed: PathBuf,
         dev: PathBuf,
+        data: PathBuf,
         lock_path: PathBuf,
+        settings_path: PathBuf,
     ) {
-        self.set_paths(installed, dev, lock_path);
+        self.set_paths(installed, dev, data, lock_path, settings_path);
+    }
+
+    pub(crate) fn removal_paths(&self, name: &str) -> Result<RemovalPaths, String> {
+        RemovalPaths::new(
+            name,
+            &self.installed,
+            &self.data,
+            &self.lock_path,
+            &self.settings_path,
+        )
     }
 
     pub(crate) fn dev_dir(&self) -> &Path {
@@ -125,13 +153,26 @@ impl PluginManager {
         self.ensure_ready()?;
         let previous = self
             .lock
-            .remove(name)
+            .plugins
+            .get(name)
+            .cloned()
             .ok_or_else(|| format!("plugin {name} is not installed"))?;
+        let paths = self.removal_paths(name)?;
+        let stage = RemovalStage::create(&paths, name)?;
+        let settings = match SettingsEdit::remove_plugin(&paths.settings, name) {
+            Ok(settings) => settings,
+            Err(error) => {
+                let rollback = stage.restore();
+                return Err(rollback_error(error, rollback));
+            }
+        };
+        self.lock.remove(name);
         if let Err(error) = self.lock.save(&self.lock_path) {
             self.lock.plugins.insert(name.to_string(), previous);
-            return Err(error);
+            let rollback = rollback_removal(settings, stage);
+            return Err(rollback_error(error, rollback));
         }
-        remove_installed(name, &self.installed)
+        stage.cleanup()
     }
 
     pub(crate) fn prepare_install(&self, spec: &PluginSpec) -> Result<PreparedPlugin, String> {

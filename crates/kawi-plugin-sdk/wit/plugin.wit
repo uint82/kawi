@@ -1,4 +1,4 @@
-package kawi:plugin@0.13.0;
+package kawi:plugin@0.14.0;
 
 interface types {
   record position {
@@ -409,9 +409,9 @@ interface ui-message {
 
 interface ui-prompt {
   use types.{error, prompt-outcome};
-  input: func(title: string, placeholder: option<string>, value: option<string>, max-length: option<u32>) -> result<prompt-outcome, error>;
-  select: func(title: string, options: list<string>, selected: option<u32>) -> result<prompt-outcome, error>;
-  confirm: func(title: string, message: option<string>) -> result<prompt-outcome, error>;
+  input: async func(title: string, placeholder: option<string>, value: option<string>, max-length: option<u32>) -> result<prompt-outcome, error>;
+  select: async func(title: string, options: list<string>, selected: option<u32>) -> result<prompt-outcome, error>;
+  confirm: async func(title: string, message: option<string>) -> result<prompt-outcome, error>;
 }
 
 interface ui-progress {
@@ -559,7 +559,7 @@ interface ui-overlay {
 
   open: func(params: overlay-open-params) -> result<overlay-open-result, error>;
   update: func(params: overlay-update-params) -> result<_, error>;
-  wait: func(overlay: u64) -> result<overlay-event, error>;
+  wait: async func(overlay: u64) -> result<overlay-event, error>;
   close: func(overlay: u64) -> result<_, error>;
 }
 
@@ -584,7 +584,7 @@ interface ui-picker {
     canceled,
   }
 
-  pick: func(params: picker-params) -> result<picker-outcome, error>;
+  pick: async func(params: picker-params) -> result<picker-outcome, error>;
 }
 
 interface diagnostics-publish {
@@ -669,25 +669,16 @@ interface process-jobs {
     truncated: bool,
   }
 
-  record job-exited {
-    job: u64,
-    state: job-state,
-    exit-code: option<s32>,
-    signal: option<s32>,
-  }
-
   variant job-event {
     output(job-output),
-    exited(job-exited),
   }
 
-  open: func(params: open-params) -> result<u64, error>;
+  open: async func(params: open-params) -> result<tuple<u64, stream<job-event>, future<result<job-status, error>>>, error>;
   write: func(job: u64, data: string) -> result<_, error>;
   close-stdin: func(job: u64) -> result<_, error>;
   signal: func(job: u64, signal: job-signal) -> result<_, error>;
   kill: func(job: u64) -> result<_, error>;
   status: func(job: u64) -> result<job-status, error>;
-  poll: func(job: u64) -> result<list<job-event>, error>;
 }
 
 interface task-runner {
@@ -751,25 +742,14 @@ interface task-runner {
     message: string,
   }
 
-  record task-exited {
-    job: u64,
-    state: task-state,
-    exit-code: option<s32>,
-    success: bool,
-    cancelled: bool,
-    duration-ms: u64,
-  }
-
   variant task-event {
     output(task-output),
     finding(task-finding),
-    exited(task-exited),
   }
 
   list-tasks: func() -> result<list<task-info>, error>;
-  start: func(name: string) -> result<started-task, error>;
+  start: async func(name: string) -> result<tuple<started-task, stream<task-event>, future<result<task-status, error>>>, error>;
   status: func(job: u64) -> result<task-status, error>;
-  poll: func(job: u64) -> result<list<task-event>, error>;
   cancel: func(job: u64) -> result<_, error>;
 }
 
@@ -863,14 +843,14 @@ interface callback-handler {
     timer(timer-fired),
   }
 
-  on-callback: func(callback: callback) -> result<_, error>;
+  on-callback: async func(callback: callback) -> result<_, error>;
 }
 
 interface lifecycle {
   use types.{argument, error, event};
-  init: func(host-protocol: u32) -> result<_, error>;
-  invoke-command: func(id: string, args: list<argument>) -> result<argument, error>;
-  on-event: func(event: event);
+  init: async func(host-protocol: u32) -> result<_, error>;
+  invoke-command: async func(id: string, args: list<argument>) -> result<argument, error>;
+  on-event: async func(event: event);
 }
 
 world host {

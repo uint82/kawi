@@ -1,12 +1,12 @@
 # kawi-plugin-sdk
 
-Rust SDK for Kawi WebAssembly plugins. It re-exports the versioned `kawi:plugin@0.13.0` WIT bindings and provides helpers for UTF-8 positions, stale-revision retries, and protocol error codes.
+Rust SDK for Kawi WebAssembly plugins. It re-exports the versioned `kawi:plugin@0.14.0` WIT bindings and provides helpers for UTF-8 positions, stale-revision retries, and protocol error codes.
 
 ## Install
 
 ```toml
 [dependencies]
-kawi-plugin-sdk = "0.13.0"
+kawi-plugin-sdk = "0.14.0"
 ```
 
 The SDK requires Rust 1.98 or newer and the `wasm32-wasip2` target. Components built against an earlier `kawi:plugin` package must be rebuilt because the WIT import namespace is versioned.
@@ -26,11 +26,11 @@ const COMMAND_ID: &str = "hello";
 struct Plugin;
 
 impl Guest for Plugin {
-    fn init(_host_protocol: u32) -> Result<(), Error> {
+    async fn init(_host_protocol: u32) -> Result<(), Error> {
         Ok(())
     }
 
-    fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
         if id != COMMAND_ID {
             return Err(Error {
                 code: INVALID_PARAMS,
@@ -41,11 +41,11 @@ impl Guest for Plugin {
         Ok(Argument::Text("hello".to_string()))
     }
 
-    fn on_event(_event: Event) {}
+    async fn on_event(_event: Event) {}
 }
 
 impl CallbackGuest for Plugin {
-    fn on_callback(_callback: Callback) -> Result<(), Error> {
+    async fn on_callback(_callback: Callback) -> Result<(), Error> {
         Ok(())
     }
 }
@@ -91,6 +91,18 @@ mode = "dark"
 
 The `config_read` module exposes `get` and `get_all`. Settings are namespaced to the plugin and are available without a capability declaration. Invalid values fall back to the manifest default and are logged. The host reads the file on demand, so changes apply without restarting the plugin.
 
+## Plugin data
+
+Managed plugins store persistent files under `$XDG_DATA_HOME/kawi/plugin-data/<name>` and development plugins under `$XDG_DATA_HOME/kawi/plugin-data-dev/<name>`. Declare the paths the plugin uses under `$PLUGIN_DATA` with `fs.read` or `fs.write`:
+
+```toml
+[capabilities]
+"fs.read" = { paths = ["$PLUGIN_DATA/config"] }
+"fs.write" = { paths = ["$PLUGIN_DATA/cache"] }
+```
+
+`$PLUGIN_DATA` is not preopened or granted implicitly, and accessing it uses the same capability and sandbox rules as other paths. Kawi creates the private root with user-only permissions when it is first used. Disable, enable, restart, reload, and update preserve plugin data; uninstall removes it after confirmation. Kawi does not enforce a storage quota. Plugin data is plain files readable by the user's processes, not a secret store. Do not store credentials or other secrets there.
+
 ## Interactive UI
 
 Declare the matching capabilities in `plugin.toml`:
@@ -101,18 +113,18 @@ Declare the matching capabilities in `plugin.toml`:
 "ui.progress" = true
 ```
 
-The `ui_prompt` module exposes `input`, `select`, and `confirm`. Each call blocks until the user responds and returns a prompt outcome:
+The `ui_prompt` module exposes async `input`, `select`, and `confirm` calls. Each call suspends the invocation timeout until the user responds and returns a prompt outcome:
 
 ```rust
 use kawi_plugin_sdk::types::PromptOutcome;
 use kawi_plugin_sdk::ui_prompt;
 
-let outcome = ui_prompt::confirm("Delete file?", None)?;
+let outcome = ui_prompt::confirm("Delete file?", None).await?;
 if outcome == PromptOutcome::Confirmed(true) {
 }
 ```
 
-The `ui_progress` module exposes `start`, `update`, and `finish`. `update` returns `true` after the user cancels the operation. Call `finish` for every started progress. Prompt calls suspend the invocation timeout until the user responds. Progress calls remain bounded by it.
+The `ui_progress` module exposes `start`, `update`, and `finish`. `update` returns `true` after the user cancels the operation. Call `finish` for every started progress. Progress calls remain bounded by `timeout_ms`.
 
 ## Panels
 
@@ -141,32 +153,36 @@ ui_panel::update(&ui_panel::UpdateParams {
 ui_panel::close(panel.panel)?;
 ```
 
-Only one panel can be active across all plugins. A second open returns `UI_BUSY`. Each plugin may update only its own panel. The host owns focus, layout, scrolling, and closing. Panel content is limited to 1000 lines, 4096 bytes per line, 1 MiB total, a 256-byte title, and a 256-byte status. There is no raw key input API.
+Panels from different plugins coexist within the UI handle and layout limits. Each plugin may update only its own panels, and only one panel is focused at a time. The host owns focus, layout, scrolling, and closing. Panel content is limited to 1000 lines, 4096 bytes per line, 1 MiB total, a 256-byte title, and a 256-byte status. There is no raw key input API.
 
 ## Process jobs
 
 Declare `process.spawn` in `plugin.toml` and use `process_jobs` to open long-running jobs:
 
 ```rust
-use kawi_plugin_sdk::process_jobs::{self, JobEvent, OpenParams, StdinMode};
+use kawi_plugin_sdk::process_jobs::{self, JobEvent, JobStream, OpenParams, StdinMode};
 
-let job = process_jobs::open(&OpenParams {
+let (job, mut stream, future) = process_jobs::open(OpenParams {
     command: "git".to_string(),
     args: vec!["status".to_string()],
     cwd: None,
     env: Vec::new(),
     stdin: StdinMode::Null,
-})?;
+})
+.await?;
 
-for event in process_jobs::poll(job)? {
-    match event {
-        JobEvent::Output(output) => println!("{}", output.data),
-        JobEvent::Exited(exited) => println!("exited {:?}", exited.exit_code),
+while let Some(event) = stream.next().await {
+    if let JobEvent::Output(output) = event {
+        match output.channel {
+            JobStream::Stdout => print!("{}", output.data),
+            JobStream::Stderr => eprint!("{}", output.data),
+        }
     }
 }
+let status = future.await?;
 ```
 
-The `process_jobs` module exposes `open`, `write`, `close_stdin`, `signal`, `kill`, `status`, and `poll`. Components are passive, so the host queues job output and exit events and `poll` drains them on the next plugin call.
+The `process_jobs` module exposes async `open`, plus `write`, `close_stdin`, `signal`, `kill`, and `status`. `open` returns the job ID, an ordered event stream, and a terminal future. Output events stop before the terminal future resolves. Stream buffers are bounded, so a slow consumer applies backpressure instead of dropping output. Dropping the event stream requests cancellation; `kill` forces termination. Non-interactive host calls stay within the invocation timeout.
 
 ## Project tasks
 
@@ -178,29 +194,22 @@ Declare the task names in `plugin.toml` and use `task_runner` to list and run co
 ```
 
 ```rust
-use kawi_plugin_sdk::task_runner::{self, TaskEvent, TaskState};
+use kawi_plugin_sdk::task_runner::{self, TaskEvent};
 
 let _tasks = task_runner::list_tasks()?;
-let started = task_runner::start("check")?;
-loop {
-    let status = task_runner::status(started.job)?;
-    if status.state != TaskState::Running {
-        break;
-    }
-    std::thread::sleep(std::time::Duration::from_millis(50));
-}
-for event in task_runner::poll(started.job)? {
+let (started, mut stream, future) = task_runner::start("check".to_string()).await?;
+while let Some(event) = stream.next().await {
     match event {
         TaskEvent::Output(output) => println!("{}", output.line),
         TaskEvent::Finding(finding) => {
             println!("{}:{}: {}", finding.path, finding.line, finding.message)
         }
-        TaskEvent::Exited(exited) => println!("exited {:?}", exited.exit_code),
     }
 }
+let status = future.await?;
 ```
 
-The module exposes `list_tasks`, `start`, `status`, `poll`, and `cancel`. A task outside the declared scope returns `CAPABILITY_DENIED`; a name in the allowlist that is not configured returns `TASK_NOT_FOUND`. Four tasks may run at once. Output, findings, and the exit event are queued and drained by `poll`.
+The module exposes `list_tasks`, async `start`, `status`, and `cancel`. `start` returns the started task, an ordered event stream, and a terminal future. A task outside the declared scope returns `CAPABILITY_DENIED`; a name in the allowlist that is not configured returns `TASK_NOT_FOUND`. Four tasks may run at once. Stream buffers are bounded and apply backpressure to slow consumers. Dropping the event stream requests cancellation, and finished tasks remain queryable for 300 seconds.
 
 ## Visual decorations
 

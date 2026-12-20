@@ -1,40 +1,59 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use kawi_plugin_sdk::exports::kawi::plugin::callback_handler::{Callback, Guest as CallbackGuest};
 use kawi_plugin_sdk::exports::kawi::plugin::lifecycle::Guest;
 use kawi_plugin_sdk::process_jobs::{
-    self, JobEvent, JobSignal, JobState, JobStatus, JobStream, OpenParams, StdinMode,
+    self, JobEvent, JobSignal, JobStatus, JobStream, OpenParams, StdinMode,
 };
 use kawi_plugin_sdk::types::{Argument, Error, Event};
-use kawi_plugin_sdk::{ui_message, INVALID_PARAMS};
+use kawi_plugin_sdk::{ui_message, FutureReader, StreamReader, INVALID_PARAMS};
 
 const START: &str = "start";
 const ECHO: &str = "echo";
 const SIGNAL: &str = "signal";
 const KILL: &str = "kill";
 const DRAIN: &str = "drain";
+const DROP: &str = "drop";
+const COUNT: &str = "count";
+const WAIT: &str = "wait";
+
+struct JobHandle {
+    id: u64,
+    stream: StreamReader<JobEvent>,
+    future: FutureReader<Result<JobStatus, Error>>,
+}
+
+thread_local! {
+    static JOBS: RefCell<HashMap<u64, JobHandle>> = RefCell::new(HashMap::new());
+}
 
 struct Plugin;
 
 impl Guest for Plugin {
-    fn init(_host_protocol: u32) -> Result<(), Error> {
+    async fn init(_host_protocol: u32) -> Result<(), Error> {
         Ok(())
     }
 
-    fn invoke_command(id: String, args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, args: Vec<Argument>) -> Result<Argument, Error> {
         match id.as_str() {
-            START => start(),
-            ECHO => echo(),
-            SIGNAL => signal(),
-            KILL => kill(),
-            DRAIN => drain(&args),
+            START => start().await,
+            ECHO => echo().await,
+            SIGNAL => signal().await,
+            KILL => kill().await,
+            DRAIN => drain(&args).await,
+            DROP => drop_stream().await,
+            COUNT => count().await,
+            WAIT => wait().await,
             _ => Err(error("unknown command")),
         }
     }
 
-    fn on_event(_event: Event) {}
+    async fn on_event(_event: Event) {}
 }
 
-fn start() -> Result<Argument, Error> {
-    open_and_report(&OpenParams {
+async fn start() -> Result<Argument, Error> {
+    open_and_report(OpenParams {
         command: "/bin/sh".to_string(),
         args: vec![
             "-c".to_string(),
@@ -44,76 +63,131 @@ fn start() -> Result<Argument, Error> {
         env: Vec::new(),
         stdin: StdinMode::Null,
     })
+    .await
 }
 
-fn echo() -> Result<Argument, Error> {
-    let job = process_jobs::open(&OpenParams {
+async fn echo() -> Result<Argument, Error> {
+    let (id, stream, future) = process_jobs::open(OpenParams {
         command: "/bin/cat".to_string(),
         args: Vec::new(),
         cwd: None,
         env: Vec::new(),
         stdin: StdinMode::Pipe,
-    })?;
-    process_jobs::write(job, "hello\n")?;
-    process_jobs::close_stdin(job)?;
-    message(&job.to_string())?;
+    })
+    .await?;
+    store(JobHandle { id, stream, future });
+    process_jobs::write(id, "hello\n")?;
+    process_jobs::close_stdin(id)?;
+    message(&id.to_string())?;
     Ok(Argument::Null)
 }
 
-fn signal() -> Result<Argument, Error> {
-    let job = open_sleep()?;
-    process_jobs::signal(job, JobSignal::Terminate)?;
-    message(&job.to_string())?;
+async fn signal() -> Result<Argument, Error> {
+    let (id, stream, future) = open_sleep().await?;
+    process_jobs::signal(id, JobSignal::Terminate)?;
+    message(&id.to_string())?;
+    store(JobHandle { id, stream, future });
     Ok(Argument::Null)
 }
 
-fn kill() -> Result<Argument, Error> {
-    let job = open_sleep()?;
-    process_jobs::kill(job)?;
-    message(&job.to_string())?;
+async fn kill() -> Result<Argument, Error> {
+    let (id, stream, future) = open_sleep().await?;
+    process_jobs::kill(id)?;
+    message(&id.to_string())?;
+    store(JobHandle { id, stream, future });
     Ok(Argument::Null)
 }
 
-fn open_sleep() -> Result<u64, Error> {
-    process_jobs::open(&OpenParams {
+async fn drop_stream() -> Result<Argument, Error> {
+    let (_id, stream, future) = open_sleep().await?;
+    drop(stream);
+    let status = future.await?;
+    message(&format!(
+        "drop:{:?}:{:?}:{:?};",
+        status.state, status.exit_code, status.signal
+    ))?;
+    Ok(Argument::Null)
+}
+
+async fn count() -> Result<Argument, Error> {
+    let (_id, mut stream, future) = process_jobs::open(OpenParams {
+        command: "/bin/sh".to_string(),
+        args: vec![
+            "-c".to_string(),
+            "i=0; while [ $i -lt 1500 ]; do printf 'line%s\\n' \"$i\"; i=$((i+1)); done"
+                .to_string(),
+        ],
+        cwd: None,
+        env: Vec::new(),
+        stdin: StdinMode::Null,
+    })
+    .await?;
+    let mut lines = 0;
+    while let Some(JobEvent::Output(output)) = stream.next().await {
+        lines += output.data.matches('\n').count();
+    }
+    let status = future.await?;
+    message(&format!("count:{lines}:{:?};", status.state))?;
+    Ok(Argument::Null)
+}
+
+async fn wait() -> Result<Argument, Error> {
+    let (_id, mut stream, future) = open_sleep().await?;
+    message("opened")?;
+    while let Some(_event) = stream.next().await {}
+    let status = future.await?;
+    message(&format!("{:?}", status.state))?;
+    Ok(Argument::Null)
+}
+
+async fn open_sleep() -> Result<
+    (
+        u64,
+        StreamReader<JobEvent>,
+        FutureReader<Result<JobStatus, Error>>,
+    ),
+    Error,
+> {
+    process_jobs::open(OpenParams {
         command: "/bin/sleep".to_string(),
         args: vec!["5".to_string()],
         cwd: None,
         env: Vec::new(),
         stdin: StdinMode::Null,
     })
+    .await
 }
 
-fn open_and_report(params: &OpenParams) -> Result<Argument, Error> {
-    let job = process_jobs::open(params)?;
-    message(&job.to_string())?;
+async fn open_and_report(params: OpenParams) -> Result<Argument, Error> {
+    let (id, stream, future) = process_jobs::open(params).await?;
+    message(&id.to_string())?;
+    store(JobHandle { id, stream, future });
     Ok(Argument::Null)
 }
 
-fn drain(args: &[Argument]) -> Result<Argument, Error> {
+fn store(job: JobHandle) {
+    JOBS.with(|jobs| {
+        jobs.borrow_mut().insert(job.id, job);
+    });
+}
+
+async fn drain(args: &[Argument]) -> Result<Argument, Error> {
     let job = parse_job(args)?;
-    let mut status: JobStatus = process_jobs::status(job)?;
-    while status.state == JobState::Running {
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        status = process_jobs::status(job)?;
-    }
+    let Some(mut handle) = JOBS.with(|jobs| jobs.borrow_mut().remove(&job)) else {
+        return Err(error("job is not open"));
+    };
     let mut text = String::new();
-    for event in process_jobs::poll(job)? {
-        match event {
-            JobEvent::Output(output) => {
-                text.push_str(channel_name(output.channel));
-                text.push(':');
-                text.push_str(&output.data);
-                text.push(';');
-            }
-            JobEvent::Exited(exited) => {
-                text.push_str(&format!(
-                    "exit:{:?}:{:?}:{:?};",
-                    exited.state, exited.exit_code, exited.signal
-                ));
-            }
-        }
+    while let Some(JobEvent::Output(output)) = handle.stream.next().await {
+        text.push_str(channel_name(output.channel));
+        text.push(':');
+        text.push_str(&output.data);
+        text.push(';');
     }
+    let status = handle.future.await?;
+    text.push_str(&format!(
+        "exit:{:?}:{:?}:{:?};",
+        status.state, status.exit_code, status.signal
+    ));
     message(&text)?;
     Ok(Argument::Null)
 }
@@ -147,7 +221,7 @@ fn error(message: &str) -> Error {
 kawi_plugin_sdk::export!(Plugin);
 
 impl CallbackGuest for Plugin {
-    fn on_callback(_callback: Callback) -> Result<(), Error> {
+    async fn on_callback(_callback: Callback) -> Result<(), Error> {
         Ok(())
     }
 }

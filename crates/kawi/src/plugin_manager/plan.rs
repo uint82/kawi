@@ -170,15 +170,6 @@ impl InstalledSwap {
     }
 }
 
-pub(crate) fn remove_installed(name: &str, installed_dir: &Path) -> Result<(), String> {
-    let path = installed_dir.join(name);
-    match fs::remove_dir_all(&path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("cannot remove {}: {error}", path.display())),
-    }
-}
-
 pub(crate) fn capability_lines(requests: &CapabilityRequests) -> Vec<String> {
     requests
         .iter()

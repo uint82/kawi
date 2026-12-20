@@ -5,14 +5,16 @@ Status: Accepted, 2026-12-19. This ADR supersedes the rollout stance in
 The runtime safety design in that document stays in force until a later ADR
 supersedes specific parts of it. Implementation follows in separate PRs; this
 ADR records the direction and roadmap. The roadmap was revised on 2026-12-19
-after auditing the plan against the implementation.
+after auditing the plan against the implementation; Phase 1 and the coordinated
+Phase 2 contract revision (`kawi:plugin@0.14.0`) are implemented as of
+2026-12-20.
 
 ## Context and Problem Statement
 
-`kawi:plugin@0.13.0` is frozen and the WASM runtime is opt-in
-(`--features wasm`). The process runtime was removed, so WASM components are
-the only plugin runtime. CI asserts that the default build contains no
-Wasmtime.
+At the time of this decision, `kawi:plugin@0.13.0` was frozen and the WASM
+runtime was opt-in (`--features wasm`). The process runtime was removed, so
+WASM components were the only plugin runtime, and CI asserted that the default
+build contained no Wasmtime.
 
 The editor core is version `0.1.0-alpha.1` and still pre-1.0, but the
 maintainer has used it as the daily editor for a week, including solving
@@ -40,8 +42,8 @@ stable?
 
 ### Keep the runtime opt-in and frozen
 
-No change. The contract stays at 0.13.0 and the attack and maintenance
-surface of the default binary stays small.
+No change. The contract would have stayed at 0.13.0 and the attack and
+maintenance surface of the default binary would have stayed small.
 
 - Good, because nothing about the shipped binary changes.
 - Bad, because plugin work gets almost no dogfooding, so stability problems
@@ -74,9 +76,10 @@ Chosen: ship the runtime by default now, API stays Experimental.
   default. An opt-out build (`--no-default-features`) stays available.
 - The plugin host API is Experimental and breakable until a superseding ADR
   declares it stable. No plugin 1.0 contract is promised by this ADR.
-- The contract stays frozen at `kawi:plugin@0.13.0` until a deliberate
-  experimental revision supersedes it. Default-on changes packaging, not the
-  contract.
+- The contract remains versioned and Experimental. It changes only through a
+  deliberate coordinated revision with a new package version; the current
+  revision is `kawi:plugin@0.14.0`. Default-on changed packaging, not API
+  stability.
 - WASM remains the only plugin runtime. The removed process runtime does not
   come back under this ADR.
 - Runtime availability and API stability are tracked separately. Docs,
@@ -111,7 +114,9 @@ Experimental API label to `:plugin list`.
 
 The plan is ordered so packaging work does not wait on API design, while API
 changes wait for one design decision record. Each phase ships in a separate
-PR unless noted.
+PR unless noted. Phase 1 and the coordinated Phase 2 revision described in
+`docs/design/plugin-contract.md` are implemented; Phase 3 and Phase 4 remain
+open.
 
 ### Phase 1: default-on packaging and supply chain
 

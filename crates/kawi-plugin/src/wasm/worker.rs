@@ -5,6 +5,7 @@ use std::thread;
 use serde_json::Value;
 
 use super::backoff::Backoff;
+use super::bridge::OperationWakes;
 use super::cancellation::Cancellation;
 use crate::capability::{is_event_allowed, CapabilityRegistry};
 use crate::environment::HostEnvironment;
@@ -47,6 +48,7 @@ pub(crate) fn start_wasm_worker_with_pool(
     wake: mpsc::Sender<()>,
     pool: kawi_process::ProcessPool,
 ) -> WasmWorkerHandle {
+    let environment = environment.with_plugin_data(plugin.data_dir.clone());
     let (commands, receiver) = mpsc::sync_channel(COMMAND_QUEUE);
     let status = Arc::new(Mutex::new(PluginStatus::Stopped));
     let event_filter = Arc::new(Mutex::new(
@@ -54,6 +56,8 @@ pub(crate) fn start_wasm_worker_with_pool(
     ));
     let pending = pending_calls();
     let cancellation = Cancellation::new();
+    let operation_wakes = OperationWakes::default();
+    let wake_thread = Arc::new(Mutex::new(None));
     let handle = WasmWorkerHandle {
         commands,
         status: Arc::clone(&status),
@@ -61,6 +65,8 @@ pub(crate) fn start_wasm_worker_with_pool(
         pending: Arc::clone(&pending),
         cancellation: cancellation.clone(),
         requirements: Arc::new(plugin.command_requirements()),
+        wake_thread: Arc::clone(&wake_thread),
+        operation_wakes: operation_wakes.clone(),
     };
     let name = plugin.manifest.name.clone();
     let worker = WasmWorker {
@@ -69,6 +75,8 @@ pub(crate) fn start_wasm_worker_with_pool(
         environment,
         events: events.clone(),
         wake: wake.clone(),
+        operation_wakes,
+        wake_thread,
         status,
         pending,
         cancellation,
@@ -100,6 +108,8 @@ struct WasmWorker {
     environment: HostEnvironment,
     events: mpsc::Sender<PluginHostEvent>,
     wake: mpsc::Sender<()>,
+    operation_wakes: OperationWakes,
+    wake_thread: Arc<Mutex<Option<thread::Thread>>>,
     status: Arc<Mutex<PluginStatus>>,
     pending: PendingCalls,
     cancellation: Cancellation,
@@ -111,6 +121,10 @@ struct WasmWorker {
 
 impl WasmWorker {
     fn run(mut self, commands: Receiver<WasmCommand>) {
+        *self
+            .wake_thread
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(thread::current());
         while let Ok(command) = commands.recv() {
             match command {
                 WasmCommand::Activate => self.activate(),
@@ -172,6 +186,7 @@ impl WasmWorker {
                 pending: Arc::clone(&self.pending),
                 cancellation: self.cancellation.clone(),
                 pool: self.pool.clone(),
+                operation_wakes: self.operation_wakes.clone(),
             },
         )
     }

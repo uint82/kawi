@@ -191,7 +191,7 @@ History is not a log file. Use `:health`, `:lsp status`, `:plugin logs`, or task
 
 Plugin messages currently arrive as plain text without severity or code. The host wraps them as information with the plugin source. They enter history in that typed form.
 
-Plugin message typing is deferred until the 1.0 plugin review. The `kawi:plugin@0.13.0` contract is frozen, so `UiMessageParams` keeps only `message`; do not add `severity`, `code`, or `source` before that review. The host supplies the source and no plugin code, so a plugin cannot forge a built-in `E###` code.
+Plugin message typing is deferred to a later deliberate plugin contract revision after the 1.0 review. `kawi:plugin@0.14.0` does not add UI message typing, so `UiMessageParams` keeps only `message`; do not add `severity`, `code`, or `source` before that review. The host supplies the source and no plugin code, so a plugin cannot forge a built-in `E###` code.
 
 Plugin message throttling belongs to the plugin host. The message sink still records what it receives so a noisy plugin is visible in `:messages`.
 
@@ -248,4 +248,4 @@ Help tests cover:
 3. Cleanup: replace bare `E:` messages, fix misused Vim codes, and route direct message writes through the sink. In progress.
 4. Help: add `:help errors` and resolve `:help E492` and `:help K001` through the help index. Done.
 
-Plugin message typing stays deferred until the 1.0 plugin review; the frozen `kawi:plugin@0.13.0` contract does not change.
+Plugin message typing stays deferred to a later deliberate contract revision after the 1.0 plugin review; `kawi:plugin@0.14.0` does not change it.

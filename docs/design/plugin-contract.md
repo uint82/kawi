@@ -1,10 +1,10 @@
 # Plugin contract and runtime model
 
-Status: Accepted, 2026-12-19. This ADR supersedes the frozen-contract and
-synchronous-poll assumptions in `docs/design/plugin-wasm.md` for the next
+Status: Accepted, 2026-12-19. Implemented for `kawi:plugin@0.14.0` and
+SDK 0.14.0 on 2026-12-20. This ADR supersedes the frozen-contract and
+synchronous-poll assumptions in `docs/design/plugin-wasm.md` for the
 Experimental revision. The runtime safety properties in that document remain in
-force unless this ADR changes them. The current `kawi:plugin@0.13.0` contract
-remains until the Phase 2 implementation lands.
+force unless this ADR changes them.
 
 ## Context and Problem Statement
 
@@ -262,7 +262,10 @@ Phase 2 implementation status, last updated 2026-12-20:
     and per-plugin cleanup that preserves other plugins.
   - Done: progress ownership errors return `PROGRESS_NOT_FOUND` (`-32041`), and
     handle or focus-queue saturation returns `UI_LIMIT` (`-32042`).
-- Step 3: not started. The contract remains `kawi:plugin@0.13.0`.
+- Step 3: done. `plugin.wit`, metadata, generated code, and SDK are
+  `kawi:plugin@0.14.0` and `0.14.0`; async lifecycle, streams and futures,
+  interactive UI awaits, plugin storage, and conformance coverage are in the
+  implementation.
 
 Rebuild is required for an Experimental revision. Kawi links exactly one WIT
 package version and does not run old and new contract hosts side by side. Even

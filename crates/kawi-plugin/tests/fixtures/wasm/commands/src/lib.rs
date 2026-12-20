@@ -10,7 +10,7 @@ const COMMAND_ID: &str = "greet";
 struct Plugin;
 
 impl Guest for Plugin {
-    fn init(host_protocol: u32) -> Result<(), Error> {
+    async fn init(host_protocol: u32) -> Result<(), Error> {
         if host_protocol != PROTOCOL_VERSION {
             return Err(error("unsupported host protocol version"));
         }
@@ -44,7 +44,7 @@ impl Guest for Plugin {
         Ok(())
     }
 
-    fn invoke_command(id: String, args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, args: Vec<Argument>) -> Result<Argument, Error> {
         match id.as_str() {
             COMMAND_ID => greet(args),
             "ping" => ping(),
@@ -53,7 +53,7 @@ impl Guest for Plugin {
         }
     }
 
-    fn on_event(_event: Event) {}
+    async fn on_event(_event: Event) {}
 }
 
 fn greet(args: Vec<Argument>) -> Result<Argument, Error> {
@@ -90,7 +90,7 @@ fn error(message: &str) -> Error {
 kawi_plugin_sdk::export!(Plugin);
 
 impl CallbackGuest for Plugin {
-    fn on_callback(_callback: Callback) -> Result<(), Error> {
+    async fn on_callback(_callback: Callback) -> Result<(), Error> {
         Ok(())
     }
 }

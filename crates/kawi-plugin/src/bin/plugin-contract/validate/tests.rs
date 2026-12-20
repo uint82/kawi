@@ -8,10 +8,10 @@ use crate::metadata::{
 
 fn wit_contract() -> WitContract {
     WitContract {
-        package_id: "kawi:plugin@0.13.0".to_owned(),
+        package_id: "kawi:plugin@0.14.0".to_owned(),
         interface_ids: BTreeMap::from([(
             "types".to_owned(),
-            "kawi:plugin/types@0.13.0".to_owned(),
+            "kawi:plugin/types@0.14.0".to_owned(),
         )]),
         importable_interfaces: BTreeSet::from(["types".to_owned()]),
         host_functions: BTreeSet::from(["types.run".to_owned()]),
@@ -53,7 +53,7 @@ fn metadata_contract() -> ContractMetadata {
             capabilities: vec![],
         }],
         package: PackageMetadata {
-            id: "kawi:plugin@0.13.0".to_owned(),
+            id: "kawi:plugin@0.14.0".to_owned(),
             protocol_minor: 19,
         },
         methods: BTreeMap::from([("types.run".to_owned(), rpc_entry("run", 0))]),
@@ -67,7 +67,7 @@ fn validates_matching_contract() {
     assert_eq!(contract.protocol_minor, 19);
     assert_eq!(contract.methods.len(), 1);
     assert_eq!(contract.events.len(), 1);
-    assert_eq!(contract.imports[0].prefix, "kawi:plugin/types@0.13.0");
+    assert_eq!(contract.imports[0].prefix, "kawi:plugin/types@0.14.0");
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn rejects_since_beyond_protocol_minor() {
 #[test]
 fn rejects_mismatched_package_id() {
     let mut metadata = metadata_contract();
-    metadata.package.id = "kawi:plugin@0.14.0".to_owned();
+    metadata.package.id = "kawi:plugin@9.9.9".to_owned();
     let error = validate(&wit_contract(), metadata).expect_err("package mismatch");
     assert!(
         error.to_string().contains("does not match WIT package"),

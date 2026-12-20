@@ -5,13 +5,15 @@ related = ["plugin-capabilities", "plugin-authoring", "keymaps", "configuration"
 ---
 # Plugins
 
-Plugins are an experimental escape hatch, not part of the stable editor surface. The component contract is frozen at `kawi:plugin@0.13.0`, and the plugin API is Experimental. The runtime is built by default; `--no-default-features` builds Kawi without it. Expect the feature to be revisited at 1.0 rather than expanded in place.
+Plugins are an experimental escape hatch, not part of the stable editor surface. The component contract is `kawi:plugin@0.14.0`, and the plugin API is Experimental. The runtime is built by default; `--no-default-features` builds Kawi without it. Contract changes ship in coordinated revisions that require rebuilding components.
 
 Kawi installs managed plugins from GitHub releases. A managed plugin is a WebAssembly component with a versioned manifest. Kawi verifies the release artifact, pins the resolved commit and checksum, and enables the plugin after one confirmation. There is no permission file and no per-capability prompt. Installing or updating a plugin is the trust decision.
 
 Local plugins in `$XDG_CONFIG_HOME/kawi/plugins` are a separate development mode. They are loaded with a warning and are never updated or removed by `:plugin`. They run with the same WebAssembly sandbox as managed plugins.
 
-Installed plugins live in `$XDG_DATA_HOME/kawi/plugins`, normally `~/.local/share/kawi/plugins`. The lockfile lives in `$XDG_CONFIG_HOME/kawi/plugins.lock`, normally `~/.config/kawi/plugins.lock`. Plugin settings live in `$XDG_CONFIG_HOME/kawi/plugins.toml`, normally `~/.config/kawi/plugins.toml`. Kawi never loads plugins from a project directory.
+Installed plugins live in `$XDG_DATA_HOME/kawi/plugins`, normally `~/.local/share/kawi/plugins`. The lockfile lives in `$XDG_CONFIG_HOME/kawi/plugins.lock`, normally `~/.config/kawi/plugins.lock`. Plugin settings live in `$XDG_CONFIG_HOME/kawi/plugins.toml`, normally `~/.config/kawi/plugins.toml`. Managed plugin data lives in `$XDG_DATA_HOME/kawi/plugin-data/<name>` and development plugin data in `$XDG_DATA_HOME/kawi/plugin-data-dev/<name>`. Kawi never loads plugins from a project directory.
+
+Plugin data is plain files readable by the user's processes, not a secret store. Do not store credentials or other secrets there. Kawi creates the private directory on first use and preserves it across disable, enable, restart, reload, and update. Uninstall removes it together with the plugin. Development plugin data is user-managed.
 
 ## Install
 
@@ -60,7 +62,7 @@ On startup Kawi ignores an installed plugin that is missing from the lockfile, o
 - `:plugin update <plugin>` resolves the configured source again. If the commit is unchanged, Kawi reports that the plugin is up to date. If the API surface is unchanged, Kawi updates immediately and reports the new commit. If a host API was added or widened, Kawi shows one confirmation with the new commit and the changed APIs.
 - `:plugin disable <plugin>` keeps the plugin installed but stops loading it.
 - `:plugin enable <plugin>` loads a disabled plugin again.
-- `:plugin remove <plugin>` confirms, removes the installed directory, and removes the lockfile entry.
+- `:plugin remove <plugin>` confirms the code, lockfile entry, settings, and private data paths, then removes them together. If cleanup fails after code removal, Kawi reports the paths that remain so you can remove them manually.
 - `:plugin list` shows installed and development plugins, versions, runtimes, API stability, status, source, commit, declared host APIs, and commands.
 - `:plugin reload` reloads manifests from disk.
 - `:plugin restart [plugin]` restarts one plugin or every plugin.
@@ -199,6 +201,6 @@ See [Writing a WASM plugin](help:plugin-authoring) for the component contract an
 
 ## Development plugins
 
-Copy a plugin directory into `$XDG_CONFIG_HOME/kawi/plugins` to run it locally. Kawi prints a startup warning and marks the plugin as `development` in `:plugin list`. Development plugins are trusted local code, they are not pinned in the lockfile, and `:plugin disable` and `:plugin remove` do not manage them.
+Copy a plugin directory into `$XDG_CONFIG_HOME/kawi/plugins` to run it locally. Kawi prints a startup warning and marks the plugin as `development` in `:plugin list`. Development plugins are trusted local code, they are not pinned in the lockfile, and `:plugin disable` and `:plugin remove` do not manage them. Their private files live in `$XDG_DATA_HOME/kawi/plugin-data-dev/<name>` and remain user-managed.
 
 `examples/wasm-trim` is the reference plugin. It trims trailing whitespace after `file_saved` and through the `trim.trim` command.

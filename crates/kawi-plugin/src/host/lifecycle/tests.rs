@@ -29,6 +29,7 @@ fn plugin() -> LoadedPlugin {
         path: std::env::temp_dir().join("plugin.toml"),
         computed_hash: None,
         disabled_reason: Some("disabled for the test".to_string()),
+        data_dir: None,
     }
 }
 

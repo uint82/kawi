@@ -60,6 +60,17 @@ impl PluginRuntime {
             .kill_job(plugin, params)
     }
 
+    pub(crate) fn cancel_job(
+        &self,
+        plugin: &str,
+        params: ProcessJobParams,
+    ) -> Result<(), RpcError> {
+        self.host
+            .as_ref()
+            .ok_or_else(|| RpcError::unavailable("plugin host is not running"))?
+            .cancel_job(plugin, params)
+    }
+
     pub(crate) fn job_status(
         &self,
         plugin: &str,

@@ -6,6 +6,7 @@ pub const TASK_EXITED_EVENT: &str = "task_exited";
 pub const MAX_TASKS_PER_PLUGIN: usize = 4;
 pub const MAX_TASK_EVENT_QUEUE_ITEMS: usize = 10_000;
 pub const MAX_TASK_EVENT_QUEUE_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_TASK_POLL_EVENTS: usize = 64;
 pub const MAX_TASK_LINE_BYTES: usize = 4 * 1024;
 pub const MAX_TASK_FINDING_PATH_BYTES: usize = 4 * 1024;
 pub const MAX_TASK_FINDING_MESSAGE_BYTES: usize = 4 * 1024;

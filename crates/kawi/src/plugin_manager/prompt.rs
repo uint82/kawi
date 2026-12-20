@@ -1,5 +1,6 @@
 use super::plan::{capability_lines, PreparedPlugin, PreparedUpdate};
 use super::short_commit;
+use super::RemovalPaths;
 
 const CONFIRM_HINT: &str = "Enter to confirm, Esc to cancel";
 
@@ -75,12 +76,17 @@ impl PluginPrompt {
         }
     }
 
-    pub(crate) fn remove(name: &str) -> Self {
+    pub(crate) fn remove(name: &str, paths: &RemovalPaths) -> Self {
         Self {
             action: PromptAction::Remove(name.to_string()),
             lines: vec![
                 format!("plugin: {name}"),
-                "This removes the installed plugin and its lockfile entry.".to_string(),
+                format!("code: {}", paths.code.display()),
+                format!("lockfile entry: {} ({name})", paths.lock.display()),
+                format!("settings entry: {} ({name})", paths.settings.display()),
+                format!("private data: {}", paths.data.display()),
+                "This removes the installed plugin, lockfile entry, plugin settings, and private data."
+                    .to_string(),
                 CONFIRM_HINT.to_string(),
             ],
             message: format!("Remove plugin {name}?"),

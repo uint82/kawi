@@ -54,6 +54,8 @@ impl App {
             crate::app::plugin::PluginLoadContext {
                 installed: &paths.installed_plugins,
                 dev: &paths.plugins,
+                managed_data: &paths.plugin_data,
+                dev_data: &paths.plugin_data_dev,
                 lock: self.plugin_manager.lock(),
                 workspace: &workspace,
                 settings: &paths.plugin_settings,

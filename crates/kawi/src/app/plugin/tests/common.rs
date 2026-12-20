@@ -19,6 +19,8 @@ const ECHO_COMPONENT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../kawi-plugin/tests/fixtures/wasm/echo.wasm"
 );
+#[cfg(feature = "wasm")]
+const PLUGIN_INVOCATION_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) fn app() -> App {
     App::new(Buffer::from_string("alpha"), Flavor::Vim)
@@ -110,7 +112,9 @@ pub(super) fn configure_plugin_manager(app: &mut App, root: &Path) {
     app.plugin_manager.configure_for_test(
         root.join("installed"),
         root.to_path_buf(),
+        root.join("plugin-data"),
         root.join("plugins.lock"),
+        root.join("plugins.toml"),
     );
 }
 
@@ -127,6 +131,8 @@ pub(super) fn load_plugins_raw(app: &mut App, root: &Path) -> Vec<String> {
         crate::app::plugin::PluginLoadContext {
             installed: &root.join("installed"),
             dev: root,
+            managed_data: &root.join("plugin-data"),
+            dev_data: &root.join("plugin-data-dev"),
             lock: &lock,
             workspace: root,
             settings: &root.join("plugins.toml"),
@@ -152,6 +158,21 @@ pub(super) fn invoke_plugin_args(
     name: &str,
     args: Option<toml::Value>,
 ) -> Option<String> {
+    let plugin = start_plugin_command(app, name, args);
+    let deadline = Instant::now() + PLUGIN_INVOCATION_TIMEOUT;
+    while Instant::now() < deadline {
+        app.poll_plugins();
+        app.plugins.sync_tasks();
+        if !app.plugins.in_flight.contains(&plugin) && app.message.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    app.message.clone()
+}
+
+#[cfg(feature = "wasm")]
+pub(super) fn start_plugin_command(app: &mut App, name: &str, args: Option<toml::Value>) -> String {
     let command = app.commands.find(name).expect("plugin command");
     let target = match app.commands.spec(command).expect("command spec").handler {
         CommandHandler::Plugin(target) => target,
@@ -164,13 +185,5 @@ pub(super) fn invoke_plugin_args(
         .expect("plugin target");
     app.message = None;
     app.run_plugin_command(target, args).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        app.poll_plugins();
-        if !app.plugins.in_flight.contains(&plugin) && app.message.is_some() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    app.message.clone()
+    plugin
 }

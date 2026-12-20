@@ -67,7 +67,13 @@ impl App {
             );
             return;
         }
-        self.show_plugin_prompt(PluginPrompt::remove(name));
+        match self.plugin_manager.removal_paths(name) {
+            Ok(paths) => self.show_plugin_prompt(PluginPrompt::remove(name, &paths)),
+            Err(error) => self.show_source_failure(
+                DiagnosticSource::Plugin,
+                format!("Cannot remove plugin: {}", super::text::sanitize(&error)),
+            ),
+        }
     }
 
     pub(super) fn set_plugin_enabled(&mut self, rest: &str, enabled: bool) {
@@ -159,16 +165,25 @@ impl App {
                 ),
             },
             PromptAction::Update(update) => self.apply_plugin_update(update),
-            PromptAction::Remove(name) => match self.plugin_manager.remove(&name) {
-                Ok(()) => {
-                    self.reload_plugins_after_change();
-                    self.show_success(format!("Removed plugin {}", super::text::sanitize(&name)));
+            PromptAction::Remove(name) => {
+                self.plugins.stop_plugin(&name);
+                match self.plugin_manager.remove(&name) {
+                    Ok(()) => {
+                        self.reload_plugins_after_change();
+                        self.show_success(format!(
+                            "Removed plugin {}",
+                            super::text::sanitize(&name)
+                        ));
+                    }
+                    Err(error) => {
+                        self.reload_plugins_after_change();
+                        self.show_source_failure(
+                            DiagnosticSource::Plugin,
+                            format!("Cannot remove plugin: {}", super::text::sanitize(&error)),
+                        );
+                    }
                 }
-                Err(error) => self.show_source_failure(
-                    DiagnosticSource::Plugin,
-                    format!("Cannot remove plugin: {}", super::text::sanitize(&error)),
-                ),
-            },
+            }
         }
     }
 

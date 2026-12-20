@@ -4,8 +4,8 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
-const WIT_SHA256: &str = "deee8b0814846363e6345d2c3db2b870f03afbd92f52cb68ca1c5ed444a1cd23";
-const METADATA_SHA256: &str = "9acb77db3e567927ccd959a01aaad828b6b1ead42a872e05859b7522d6110efc";
+const WIT_SHA256: &str = "71522d4b42d9efe4dafee4be95a7709221784b328a334a2b3f29db306d0cfacd";
+const METADATA_SHA256: &str = "ea4ac921d2fd7fdcabd405fe550c5fb0c4fe1604334da64e642808b004210e81";
 
 fn contract_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../kawi-plugin-sdk/wit")

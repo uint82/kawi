@@ -48,7 +48,6 @@ fn method_introduction_minors_follow_the_protocol_history() {
         ("ui.input", INTERACTIVE_UI_MINOR),
         ("editor.set_decorations", DECORATIONS_MINOR),
         ("process.open", PROCESS_JOBS_MINOR),
-        ("process.poll", PROCESS_POLL_MINOR),
         ("ui.panel_open", PANELS_MINOR),
         ("buffer.get", WASM_EDITOR_MINOR),
         ("command.register", WASM_EXTENSIONS_MINOR),

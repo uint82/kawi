@@ -1,3 +1,6 @@
+use wasmtime::component::{Accessor, HasSelf};
+
+use super::async_streams::interactive_request;
 use super::bindings::kawi::plugin::types::Error;
 use super::bindings::kawi::plugin::ui_overlay::{
     self, Key, KeyEvent, KeyModifier, OverlayCloseReason, OverlayEvent, OverlayLine, OverlaySpan,
@@ -37,22 +40,27 @@ impl ui_overlay::Host for WasmState {
             .map_err(error_from_rpc)
     }
 
-    fn wait(&mut self, overlay: u64) -> Result<OverlayEvent, Error> {
-        let params = OverlayParams { overlay };
-        let value = self
-            .bridge
-            .request_interactive("ui.overlay_wait", serialize_params(params)?)
-            .map_err(error_from_rpc)?;
-        let event: ProtocolOverlayEvent = decode_json(value)?;
-        Ok(event_to_wit(event))
-    }
-
     fn close(&mut self, overlay: u64) -> Result<(), Error> {
         let params = OverlayParams { overlay };
         self.bridge
             .request("ui.overlay_close", serialize_params(params)?)
             .map(|_| ())
             .map_err(error_from_rpc)
+    }
+}
+
+impl ui_overlay::HostWithStore<WasmState> for HasSelf<WasmState> {
+    async fn wait(
+        accessor: &Accessor<WasmState, Self>,
+        overlay: u64,
+    ) -> Result<OverlayEvent, Error> {
+        let params = serialize_params(OverlayParams { overlay })?;
+        let future = accessor.with(|mut access| {
+            interactive_request(access.data_mut().bridge.clone(), "ui.overlay_wait", params)
+        });
+        let value = future.await.map_err(error_from_rpc)?;
+        let event: ProtocolOverlayEvent = decode_json(value)?;
+        Ok(event_to_wit(event))
     }
 }
 

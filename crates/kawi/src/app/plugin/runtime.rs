@@ -84,6 +84,8 @@ pub(crate) struct PluginRuntime {
     pub(super) pending_activation_events: BTreeMap<String, VecDeque<(String, Value)>>,
     pub(super) installed_dir: Option<PathBuf>,
     pub(super) dev_dir: Option<PathBuf>,
+    pub(super) managed_data: Option<PathBuf>,
+    pub(super) dev_data: Option<PathBuf>,
     pub(super) lock: PluginLock,
     pub(super) dev_plugins: BTreeSet<String>,
     pub(super) workspace: Option<PathBuf>,
@@ -269,11 +271,29 @@ impl PluginRuntime {
     }
 
     pub(crate) fn sync_tasks(&mut self) {
-        self.tasks.sync_all();
+        let changed = self.tasks.sync_all();
+        let Some(host) = self.host.as_ref() else {
+            return;
+        };
+        for plugin in changed {
+            host.wake(&plugin);
+        }
     }
 
     pub(crate) fn stop_tasks(&mut self, plugin: &str) {
         self.tasks.stop_plugin(plugin);
+    }
+
+    pub(crate) fn discard_task(&mut self, plugin: &str, job: u64) -> Result<(), RpcError> {
+        self.tasks.discard(plugin, job)
+    }
+
+    pub(crate) fn stop_plugin(&mut self, plugin: &str) {
+        self.drop_queues(Some(plugin));
+        self.tasks.stop_plugin(plugin);
+        if let Some(host) = self.host.as_mut() {
+            host.stop(plugin);
+        }
     }
 
     pub(crate) fn allows_task(&self, plugin: &str, name: &str) -> bool {

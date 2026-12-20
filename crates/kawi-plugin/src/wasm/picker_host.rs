@@ -1,3 +1,6 @@
+use wasmtime::component::{Accessor, HasSelf};
+
+use super::async_streams::interactive_request;
 use super::bindings::kawi::plugin::types::Error;
 use super::bindings::kawi::plugin::ui_picker::{
     self, PickerItem, PickerOutcome, PickerParams as WitPickerParams,
@@ -9,17 +12,23 @@ use crate::protocol::{
     PickerParams as ProtocolPickerParams,
 };
 
-impl ui_picker::Host for WasmState {
-    fn pick(&mut self, params: WitPickerParams) -> Result<PickerOutcome, Error> {
+impl ui_picker::Host for WasmState {}
+
+impl ui_picker::HostWithStore<WasmState> for HasSelf<WasmState> {
+    async fn pick(
+        accessor: &Accessor<WasmState, Self>,
+        params: WitPickerParams,
+    ) -> Result<PickerOutcome, Error> {
         let params = ProtocolPickerParams {
             title: params.title,
             items: params.items.into_iter().map(item_to_protocol).collect(),
             selected: params.selected,
         };
-        let value = self
-            .bridge
-            .request_interactive("ui.picker", serialize_params(params)?)
-            .map_err(error_from_rpc)?;
+        let encoded = serialize_params(params)?;
+        let future = accessor.with(|mut access| {
+            interactive_request(access.data_mut().bridge.clone(), "ui.picker", encoded)
+        });
+        let value = future.await.map_err(error_from_rpc)?;
         let outcome: ProtocolPickerOutcome = decode_json(value)?;
         Ok(outcome_to_wit(outcome))
     }

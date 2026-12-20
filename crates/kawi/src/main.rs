@@ -271,6 +271,8 @@ mod tests {
             keymaps: dir.join("keymaps.toml"),
             plugins: dir.join("plugins"),
             installed_plugins: dir.join("installed-plugins"),
+            plugin_data: dir.join("plugin-data"),
+            plugin_data_dev: dir.join("plugin-data-dev"),
             plugin_lock: dir.join("plugins.lock"),
             plugin_settings: dir.join("plugins.toml"),
             languages: dir.join("languages.toml"),

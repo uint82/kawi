@@ -1,5 +1,6 @@
 use kawi_plugin::{
-    host_method_mutates, is_interactive_host_method, PluginHostEvent, PluginStatus, RpcError,
+    host_method_mutates, is_interactive_host_method, PluginHostEvent, PluginStatus,
+    ProcessJobParams, RpcError, TaskJobParams,
 };
 
 use std::time::Instant;
@@ -133,6 +134,10 @@ impl App {
         method: &str,
         params: serde_json::Value,
     ) -> bool {
+        if id.is_null() && matches!(method, "process.cancel" | "task.discard") {
+            self.handle_internal_host_request(plugin, method, params);
+            return false;
+        }
         if let Some(capability) = self.plugins.denied_capability(plugin, method) {
             self.plugins.record_denial(plugin, capability);
             if !id.is_null() {
@@ -142,6 +147,29 @@ impl App {
             return false;
         }
         self.handle_authorized_request(plugin, id, method, params)
+    }
+
+    fn handle_internal_host_request(
+        &mut self,
+        plugin: &str,
+        method: &str,
+        params: serde_json::Value,
+    ) {
+        match method {
+            "process.cancel" => {
+                let Ok(params) = serde_json::from_value::<ProcessJobParams>(params) else {
+                    return;
+                };
+                let _ = self.plugins.cancel_job(plugin, params);
+            }
+            "task.discard" => {
+                let Ok(params) = serde_json::from_value::<TaskJobParams>(params) else {
+                    return;
+                };
+                let _ = self.plugins.discard_task(plugin, params.job);
+            }
+            _ => {}
+        }
     }
 
     fn handle_authorized_request(

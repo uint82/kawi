@@ -1,40 +1,53 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use kawi_plugin_sdk::exports::kawi::plugin::callback_handler::{Callback, Guest as CallbackGuest};
 use kawi_plugin_sdk::exports::kawi::plugin::lifecycle::Guest;
-use kawi_plugin_sdk::task_runner::{self, TaskEvent, TaskState, TaskStatus};
+use kawi_plugin_sdk::task_runner::{self, TaskEvent, TaskState, TaskStatus, TaskStream};
 use kawi_plugin_sdk::types::{Argument, Error};
-use kawi_plugin_sdk::ui_message;
+use kawi_plugin_sdk::{ui_message, FutureReader, StreamReader};
 
 const LIST: &str = "list";
 const RUN: &str = "run";
 const START: &str = "start";
 const DRAIN: &str = "drain";
 const CANCEL: &str = "cancel";
-
-const POLL_INTERVAL: Duration = Duration::from_millis(10);
+const DROP: &str = "drop";
+const COUNT: &str = "count";
 const CANCEL_DELAY: Duration = Duration::from_millis(50);
-const MAX_WAIT: Duration = Duration::from_secs(4);
+
+struct TaskHandle {
+    job: u64,
+    stream: StreamReader<TaskEvent>,
+    future: FutureReader<Result<TaskStatus, Error>>,
+}
+
+thread_local! {
+    static TASKS: RefCell<HashMap<u64, TaskHandle>> = RefCell::new(HashMap::new());
+}
 
 struct Plugin;
 
 impl Guest for Plugin {
-    fn init(_host_protocol: u32) -> Result<(), Error> {
+    async fn init(_host_protocol: u32) -> Result<(), Error> {
         Ok(())
     }
 
-    fn invoke_command(id: String, args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, args: Vec<Argument>) -> Result<Argument, Error> {
         match id.as_str() {
             LIST => list(),
-            RUN => run(&args),
-            START => start(&args),
-            DRAIN => drain(&args),
-            CANCEL => cancel(&args),
+            RUN => run(&args).await,
+            START => start(&args).await,
+            DRAIN => drain(&args).await,
+            CANCEL => cancel(&args).await,
+            DROP => drop_stream(&args).await,
+            COUNT => count(&args).await,
             _ => message("unknown command"),
         }
     }
 
-    fn on_event(_event: kawi_plugin_sdk::types::Event) {}
+    async fn on_event(_event: kawi_plugin_sdk::types::Event) {}
 }
 
 fn list() -> Result<Argument, Error> {
@@ -45,69 +58,90 @@ fn list() -> Result<Argument, Error> {
     message(&names.join(","))
 }
 
-fn run(args: &[Argument]) -> Result<Argument, Error> {
-    let name = parse_name(args)?;
-    let started = match task_runner::start(name) {
-        Ok(started) => started,
+async fn run(args: &[Argument]) -> Result<Argument, Error> {
+    let handle = match open_task(args).await {
+        Ok(handle) => handle,
         Err(error) => return message(&error_text(&error)),
     };
-    let status = wait_for_status(started.job)?;
-    let mut text = format!("{}|{}", started.job, format_status(&status));
-    text.push_str(&drain_events(started.job)?);
-    message(&text)
+    let job = handle.job;
+    let (status, events) = finish(handle).await?;
+    message(&format!("{job}|{}|{}", format_status(&status), events))
 }
 
-fn start(args: &[Argument]) -> Result<Argument, Error> {
-    let name = parse_name(args)?;
-    match task_runner::start(name) {
-        Ok(started) => message(&started.job.to_string()),
+async fn start(args: &[Argument]) -> Result<Argument, Error> {
+    match open_task(args).await {
+        Ok(handle) => {
+            let job = handle.job;
+            store(handle);
+            message(&job.to_string())
+        }
         Err(error) => message(&error_text(&error)),
     }
 }
 
-fn drain(args: &[Argument]) -> Result<Argument, Error> {
+async fn drain(args: &[Argument]) -> Result<Argument, Error> {
     let job = parse_job(args)?;
-    let status = wait_for_status(job)?;
-    let mut text = format_status(&status);
-    text.push_str(&drain_events(job)?);
-    message(&text)
+    let Some(handle) = TASKS.with(|tasks| tasks.borrow_mut().remove(&job)) else {
+        return Err(error("task is not open"));
+    };
+    let (status, events) = finish(handle).await?;
+    message(&format!("{}{}", format_status(&status), events))
 }
 
-fn cancel(args: &[Argument]) -> Result<Argument, Error> {
-    let name = parse_name(args)?;
-    let started = match task_runner::start(name) {
-        Ok(started) => started,
+async fn cancel(args: &[Argument]) -> Result<Argument, Error> {
+    let handle = match open_task(args).await {
+        Ok(handle) => handle,
         Err(error) => return message(&error_text(&error)),
     };
     std::thread::sleep(CANCEL_DELAY);
-    task_runner::cancel(started.job)?;
-    let status = wait_for_status(started.job)?;
+    task_runner::cancel(handle.job)?;
+    let status = handle.future.await?;
     message(&format_status(&status))
 }
 
-fn wait_for_status(job: u64) -> Result<TaskStatus, Error> {
-    let mut waited = Duration::ZERO;
-    loop {
-        let status = task_runner::status(job)?;
-        if status.state != TaskState::Running {
-            return Ok(status);
-        }
-        if waited >= MAX_WAIT {
-            return Err(error("task did not finish"));
-        }
-        std::thread::sleep(POLL_INTERVAL);
-        waited += POLL_INTERVAL;
-    }
+async fn drop_stream(args: &[Argument]) -> Result<Argument, Error> {
+    let handle = open_task(args).await?;
+    drop(handle.stream);
+    let status = handle.future.await?;
+    message(&format_status(&status))
 }
 
-fn drain_events(job: u64) -> Result<String, Error> {
+async fn count(args: &[Argument]) -> Result<Argument, Error> {
+    let name = parse_name(args)?;
+    let (_started, mut stream, future) = task_runner::start(name.to_string()).await?;
+    let mut count = 0;
+    while let Some(_event) = stream.next().await {
+        count += 1;
+    }
+    let status = future.await?;
+    message(&format!("count:{count}:{}", format_status(&status)))
+}
+
+async fn open_task(args: &[Argument]) -> Result<TaskHandle, Error> {
+    let name = parse_name(args)?;
+    let (started, stream, future) = task_runner::start(name.to_string()).await?;
+    Ok(TaskHandle {
+        job: started.job,
+        stream,
+        future,
+    })
+}
+
+fn store(handle: TaskHandle) {
+    TASKS.with(|tasks| {
+        tasks.borrow_mut().insert(handle.job, handle);
+    });
+}
+
+async fn finish(handle: TaskHandle) -> Result<(TaskStatus, String), Error> {
+    let mut handle = handle;
     let mut text = String::new();
-    for event in task_runner::poll(job)? {
+    while let Some(event) = handle.stream.next().await {
         match event {
             TaskEvent::Output(output) => {
                 let channel = match output.channel {
-                    kawi_plugin_sdk::task_runner::TaskStream::Stdout => "out",
-                    kawi_plugin_sdk::task_runner::TaskStream::Stderr => "err",
+                    TaskStream::Stdout => "out",
+                    TaskStream::Stderr => "err",
                 };
                 text.push_str(&format!("|{channel}={}", output.line));
             }
@@ -120,17 +154,16 @@ fn drain_events(job: u64) -> Result<String, Error> {
                     finding.message
                 ));
             }
-            TaskEvent::Exited(exited) => {
-                text.push_str(&format!(
-                    "|end={}{}{}",
-                    state_name(exited.state),
-                    exited.exit_code.unwrap_or(0),
-                    if exited.success { "T" } else { "F" }
-                ));
-            }
         }
     }
-    Ok(text)
+    let status = handle.future.await?;
+    text.push_str(&format!(
+        "|end={}{}{}",
+        state_name(status.state),
+        status.exit_code.unwrap_or(0),
+        if status.success { "T" } else { "F" }
+    ));
+    Ok((status, text))
 }
 
 fn format_status(status: &TaskStatus) -> String {
@@ -201,7 +234,7 @@ fn error(message: &str) -> Error {
 kawi_plugin_sdk::export!(Plugin);
 
 impl CallbackGuest for Plugin {
-    fn on_callback(_callback: Callback) -> Result<(), Error> {
+    async fn on_callback(_callback: Callback) -> Result<(), Error> {
         Ok(())
     }
 }
