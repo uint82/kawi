@@ -168,6 +168,7 @@ fn preserves_plugin_data_across_lifecycle_changes() {
         "1123456789abcdef0123456789abcdef01234567",
     )));
     app.handle_plugin_command("update echo");
+    #[cfg(feature = "wasm")]
     app.plugins.restart(Some("echo")).unwrap();
 
     assert_eq!(fs::read_to_string(data.join("state")).unwrap(), "private");
