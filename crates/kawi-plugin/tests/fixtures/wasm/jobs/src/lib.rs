@@ -140,7 +140,14 @@ async fn wait() -> Result<Argument, Error> {
     Ok(Argument::Null)
 }
 
-async fn open_sleep() -> Result<(u64, StreamReader<JobEvent>, FutureReader<Result<JobStatus, Error>>), Error> {
+async fn open_sleep() -> Result<
+    (
+        u64,
+        StreamReader<JobEvent>,
+        FutureReader<Result<JobStatus, Error>>,
+    ),
+    Error,
+> {
     process_jobs::open(OpenParams {
         command: "/bin/sleep".to_string(),
         args: vec!["5".to_string()],
