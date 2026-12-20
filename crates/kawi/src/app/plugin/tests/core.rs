@@ -646,11 +646,11 @@ fn plugin_progress_rejects_operations_from_another_plugin() {
             json!({"id": id, "message": "forged"}),
         )
         .unwrap_err();
-    assert_eq!(update.code, INVALID_PARAMS);
+    assert_eq!(update.code, kawi_plugin::PROGRESS_NOT_FOUND);
     let finish = app
         .handle_plugin_request("second", "ui.progress_finish", json!({"id": id}))
         .unwrap_err();
-    assert_eq!(finish.code, INVALID_PARAMS);
+    assert_eq!(finish.code, kawi_plugin::PROGRESS_NOT_FOUND);
     let canceled = app
         .handle_plugin_request("first", "ui.progress_update", json!({"id": id}))
         .expect("owner update");

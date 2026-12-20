@@ -21,24 +21,26 @@ impl App {
                 "interactive UI requires an integer request id",
             )));
         }
-        if method == "ui.overlay_wait" && self.plugin_ui.has_prompt() {
-            return Some(Err(RpcError::ui_busy("a plugin prompt is already active")));
-        }
-        if method != "ui.overlay_wait" && self.plugin_overlays.has_overlay() {
-            return Some(Err(RpcError::ui_busy("a plugin overlay is already active")));
-        }
         if method == "ui.overlay_wait" {
             let result = serde_json::from_value::<OverlayParams>(params)
                 .map_err(invalid_params)
                 .and_then(|params| {
-                    self.plugin_overlays
-                        .wait(plugin, request.clone(), params.overlay)
+                    self.plugin_ui.validate_overlay(plugin, params.overlay)?;
+                    let outcome =
+                        self.plugin_overlays
+                            .wait(plugin, request.clone(), params.overlay)?;
+                    if let Some(outcome) = outcome {
+                        if outcome.released {
+                            self.plugin_ui.release_handle(params.overlay);
+                        }
+                        let result = serde_json::to_value(&outcome.event)
+                            .map_err(|error| RpcError::new(INTERNAL_ERROR, error.to_string()));
+                        return result.map(Some);
+                    }
+                    Ok(None)
                 });
             return match result {
-                Ok(Some(event)) => Some(
-                    serde_json::to_value(event)
-                        .map_err(|error| RpcError::new(INTERNAL_ERROR, error.to_string())),
-                ),
+                Ok(Some(event)) => Some(Ok(event)),
                 Ok(None) => None,
                 Err(error) => Some(Err(error)),
             };

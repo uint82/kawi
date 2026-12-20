@@ -74,14 +74,14 @@ impl App {
                     if self.plugin_panel.remove_plugin(&plugin) {
                         self.sync_plugin_panel_size();
                     }
-                    if let Some((stopped, request)) = self.plugin_ui.remove_plugin(&plugin) {
+                    for (stopped, request) in self.plugin_ui.remove_plugin(&plugin) {
                         let _ = self.plugins.respond(
                             &stopped,
                             request,
                             Err(RpcError::unavailable("plugin stopped")),
                         );
                     }
-                    if let Some(waiter) = self.plugin_overlays.remove_plugin(&plugin) {
+                    for waiter in self.plugin_overlays.remove_plugin(&plugin) {
                         let _ = self.plugins.respond(
                             &waiter.plugin,
                             waiter.request,

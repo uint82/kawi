@@ -21,7 +21,7 @@ fn notice_frame<'a>(
         explorer: None,
         debug: None,
         task: None,
-        plugin_panel: None,
+        plugin_panels: &[],
         terminal: None,
         viewport,
         message: Some(message),

@@ -167,29 +167,31 @@ fn progress_can_be_canceled() {
 }
 
 #[test]
-fn rejects_an_active_prompt_and_progress() {
+fn prompts_queue_and_progress_coexists() {
     let mut ui = PluginUi::default();
     ui.open_input("demo", json!(1), input_params()).unwrap();
-    assert_eq!(
-        ui.open_confirm(
-            "demo",
-            json!(2),
-            UiConfirmParams {
-                title: "Continue".to_string(),
-                message: None,
-            },
-        )
-        .unwrap_err()
-        .code,
-        kawi_plugin::UI_BUSY
-    );
-    ui.handle_key(key(KeyCode::Esc));
+    ui.open_confirm(
+        "demo",
+        json!(2),
+        UiConfirmParams {
+            title: "Continue".to_string(),
+            message: None,
+        },
+    )
+    .unwrap();
+    assert!(ui.prompt().is_some());
+    let completion = ui.handle_key(key(KeyCode::Esc)).expect("prompt completed");
+    assert_eq!(completion.plugin, "demo");
+    assert_eq!(completion.request, json!(1));
+    assert!(matches!(completion.outcome, UiPromptOutcome::Canceled));
+    assert!(ui.prompt().is_some());
+    ui.handle_key(key(KeyCode::Esc)).unwrap();
+    assert!(ui.prompt().is_none());
+    ui.start_progress("demo", progress_params()).unwrap();
     ui.start_progress("demo", progress_params()).unwrap();
     assert_eq!(
-        ui.start_progress("demo", progress_params())
-            .unwrap_err()
-            .code,
-        kawi_plugin::UI_BUSY
+        ui.progress_text().as_deref(),
+        Some("Index: working 50% [plugin.cancel] | Index: working 50% [plugin.cancel]")
     );
 }
 
@@ -275,7 +277,7 @@ fn removing_a_plugin_clears_its_ui() {
     ui.start_progress("demo", progress_params()).unwrap();
     assert_eq!(
         ui.remove_plugin("demo"),
-        Some(("demo".to_string(), json!(4)))
+        vec![("demo".to_string(), json!(4))]
     );
     assert!(!ui.has_prompt());
     assert!(ui.progress_text().is_none());
@@ -292,13 +294,13 @@ fn progress_updates_and_finishes_require_the_owner() {
     };
     assert_eq!(
         ui.update_progress_for("other", update).unwrap_err().code,
-        kawi_plugin::INVALID_PARAMS
+        kawi_plugin::PROGRESS_NOT_FOUND
     );
     assert_eq!(
         ui.finish_progress_for("other", UiProgressFinishParams { id })
             .unwrap_err()
             .code,
-        kawi_plugin::INVALID_PARAMS
+        kawi_plugin::PROGRESS_NOT_FOUND
     );
     assert_eq!(
         ui.progress_text().as_deref(),
@@ -333,4 +335,27 @@ fn plugins_keep_independent_progress() {
         ui.progress_text().as_deref(),
         Some("Index: still here 50% [plugin.cancel]")
     );
+}
+
+#[test]
+fn foreground_requests_obey_the_focus_limit() {
+    let mut ui = PluginUi::default();
+    for request in 0..MAX_UI_FOCUS {
+        ui.open_input("demo", json!(request), input_params())
+            .unwrap();
+    }
+    let error = ui
+        .open_input("demo", json!(MAX_UI_FOCUS), input_params())
+        .unwrap_err();
+    assert_eq!(error.code, kawi_plugin::UI_LIMIT);
+}
+
+#[test]
+fn handles_obey_the_handle_limit() {
+    let mut ui = PluginUi::default();
+    for _ in 0..handles::MAX_UI_HANDLES {
+        ui.start_progress("demo", progress_params()).unwrap();
+    }
+    let error = ui.start_progress("demo", progress_params()).unwrap_err();
+    assert_eq!(error.code, kawi_plugin::UI_LIMIT);
 }

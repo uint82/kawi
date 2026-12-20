@@ -61,7 +61,7 @@ pub struct Frame<'a> {
     pub explorer: Option<ExplorerPanel<'a>>,
     pub debug: Option<DebugPanel<'a>>,
     pub task: Option<TaskPanel<'a>>,
-    pub plugin_panel: Option<PluginPanel<'a>>,
+    pub plugin_panels: &'a [PluginPanel<'a>],
     pub terminal: Option<TerminalPanel<'a>>,
     pub viewport: &'a Viewport,
     pub message: Option<&'a str>,

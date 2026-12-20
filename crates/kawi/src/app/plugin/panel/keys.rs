@@ -4,8 +4,11 @@ use crate::app::App;
 
 impl App {
     pub(crate) fn handle_plugin_panel_key(&mut self, key: KeyEvent) -> anyhow::Result<bool> {
-        let Some(rect) = self.plugin_panel_rect() else {
-            self.plugin_panel.unfocus();
+        let Some(id) = self.plugin_panel.focused_id() else {
+            return Ok(false);
+        };
+        let Some(rect) = self.plugin_panel_rect_for(id) else {
+            self.plugin_panel.unfocus_id(id);
             return Ok(false);
         };
         let viewport = rect.height.saturating_sub(1).max(1);
@@ -17,28 +20,28 @@ impl App {
                 self.close_plugin_panel();
             }
             KeyCode::Char('j') | KeyCode::Down => {
-                self.plugin_panel.scroll(1, viewport);
+                self.plugin_panel.scroll_for(id, 1, viewport);
             }
             KeyCode::Char('k') | KeyCode::Up => {
-                self.plugin_panel.scroll(-1, viewport);
+                self.plugin_panel.scroll_for(id, -1, viewport);
             }
             KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.plugin_panel.scroll_page(1, viewport);
+                self.plugin_panel.scroll_page_for(id, 1, viewport);
             }
             KeyCode::PageDown => {
-                self.plugin_panel.scroll_page(1, viewport);
+                self.plugin_panel.scroll_page_for(id, 1, viewport);
             }
             KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.plugin_panel.scroll_page(-1, viewport);
+                self.plugin_panel.scroll_page_for(id, -1, viewport);
             }
             KeyCode::PageUp => {
-                self.plugin_panel.scroll_page(-1, viewport);
+                self.plugin_panel.scroll_page_for(id, -1, viewport);
             }
             KeyCode::Char('g') | KeyCode::Home => {
-                self.plugin_panel.scroll_start();
+                self.plugin_panel.scroll_start_for(id);
             }
             KeyCode::Char('G') | KeyCode::End => {
-                self.plugin_panel.scroll_end(viewport);
+                self.plugin_panel.scroll_end_for(id, viewport);
             }
             _ => {}
         }
@@ -46,7 +49,7 @@ impl App {
     }
 
     pub(crate) fn toggle_plugin_panel_focus(&mut self) -> anyhow::Result<bool> {
-        if self.plugin_panel.active().is_none() {
+        if self.plugin_panel.active_id().is_none() {
             self.show_message("No plugin panel".to_string());
             return Ok(false);
         }

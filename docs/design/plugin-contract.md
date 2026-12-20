@@ -240,10 +240,10 @@ Implementation order:
    contract changes. Update fixtures, example plugins, scaffold, docs, and
    conformance coverage in the same change.
 
-Phase 2 implementation status, last updated 2026-12-19:
+Phase 2 implementation status, last updated 2026-12-20:
 
 - Step 1: done in `750317fd`.
-- Step 2: in progress.
+- Step 2: done.
   - Done: one wall-clock deadline per executing guest slice, with expiry,
     traps, stop, restart, disable, revocation, and failure dropping the
     `Store` and pending work (`3536074d`).
@@ -253,15 +253,15 @@ Phase 2 implementation status, last updated 2026-12-19:
   - Done: progress operations validate the calling plugin, progress state is
     held per plugin, and stopping a plugin removes only its progress and queued
     overlay events (`68e2b435`).
-  - Remaining: prompts, overlays, and panels still use global single-slot
-    state. They do not yet coexist per plugin, and there is no shared UI handle
-    table carrying owner, kind, and non-reused generation.
-  - Remaining: the bounded foreground focus queue for native dialogs, prompts,
-    pickers, and overlay waits is not implemented. Top-only input, native
-    dialog precedence, single cancellation completion, focus restoration, and
-    cleanup that preserves other plugins are still missing.
-  - Remaining: progress errors do not yet have a typed not-found code, and the
-    handle-table and focus-queue limits are not yet defined or enforced.
+  - Done: prompts, progress items, overlays, and panels use per-handle state
+    with an owner, kind, and non-reused ID under 64 handles per plugin, so UI
+    objects from different plugins coexist without replacing one another.
+  - Done: one bounded foreground focus queue holds prompts, pickers, and
+    focused overlay waits with top-only keys and paste, native dialog
+    precedence, synthetic-input guards, single completion, focus restoration,
+    and per-plugin cleanup that preserves other plugins.
+  - Done: progress ownership errors return `PROGRESS_NOT_FOUND` (`-32041`), and
+    handle or focus-queue saturation returns `UI_LIMIT` (`-32042`).
 - Step 3: not started. The contract remains `kawi:plugin@0.13.0`.
 
 Rebuild is required for an Experimental revision. Kawi links exactly one WIT

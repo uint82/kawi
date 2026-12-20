@@ -1,36 +1,58 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use kawi_plugin::{Key, KeyModifier, OverlayCloseReason, OverlayEvent, OverlayKeyEvent};
 
+use super::state::OverlayEffect;
 use crate::app::App;
 
 impl App {
-    pub(crate) fn handle_plugin_overlay_key(&mut self, key: KeyEvent) -> anyhow::Result<bool> {
+    pub(crate) fn handle_plugin_overlay_key(
+        &mut self,
+        id: u64,
+        key: KeyEvent,
+    ) -> anyhow::Result<bool> {
         if key.code == KeyCode::Esc
             || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
         {
-            self.close_plugin_overlay(OverlayCloseReason::Escape);
+            self.close_plugin_overlay_id(id, OverlayCloseReason::Escape);
             return Ok(false);
         }
         let event = OverlayEvent::Key(overlay_key_event(key));
-        self.emit_plugin_overlay_event(event);
+        self.emit_plugin_overlay_to(id, event);
         Ok(false)
     }
 
     pub(crate) fn close_plugin_overlay(&mut self, reason: OverlayCloseReason) -> bool {
-        if !self.plugin_overlays.has_overlay() {
+        let Some((_, id)) = self.plugin_ui.focused_overlay() else {
+            return false;
+        };
+        self.close_plugin_overlay_id(id, reason)
+    }
+
+    pub(crate) fn close_plugin_overlay_id(&mut self, id: u64, reason: OverlayCloseReason) -> bool {
+        let Some((_, focused)) = self.plugin_ui.focused_overlay() else {
+            return false;
+        };
+        if focused != id {
             return false;
         }
-        if let Some((waiter, event)) = self.plugin_overlays.close_active(reason) {
-            self.respond_plugin_overlay(waiter, event);
-        }
+        let effect = self.plugin_overlays.close_active(id, reason);
+        self.plugin_ui.remove_overlay_focus(id);
+        self.finish_overlay_effect(effect);
         true
     }
 
-    pub(crate) fn emit_plugin_overlay_event(&mut self, event: OverlayEvent) {
-        let Some((waiter, event)) = self.plugin_overlays.emit(event) else {
-            return;
-        };
-        self.respond_plugin_overlay(waiter, event);
+    pub(crate) fn emit_plugin_overlay_to(&mut self, id: u64, event: OverlayEvent) {
+        let effect = self.plugin_overlays.emit(id, event);
+        self.finish_overlay_effect(effect);
+    }
+
+    pub(crate) fn finish_overlay_effect(&mut self, effect: OverlayEffect) {
+        for id in effect.released {
+            self.plugin_ui.release_handle(id);
+        }
+        if let Some((waiter, event)) = effect.response {
+            self.respond_plugin_overlay(waiter, event);
+        }
     }
 
     pub(crate) fn respond_plugin_overlay(
@@ -45,10 +67,10 @@ impl App {
     }
 
     pub(crate) fn paste_plugin_overlay(&mut self, text: &str) -> bool {
-        if !self.plugin_overlays.is_focused() {
+        let Some((_, id)) = self.plugin_ui.focused_overlay() else {
             return false;
-        }
-        self.emit_plugin_overlay_event(OverlayEvent::Paste(text.to_string()));
+        };
+        self.emit_plugin_overlay_to(id, OverlayEvent::Paste(text.to_string()));
         true
     }
 }

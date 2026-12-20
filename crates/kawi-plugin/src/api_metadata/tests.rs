@@ -63,7 +63,7 @@ fn error_types_are_unique_and_described() {
         assert!(codes.insert(error.code), "{}", error.code);
         assert!(!error.description.is_empty(), "{}", error.name);
     }
-    assert_eq!(errors.len(), 29);
+    assert_eq!(errors.len(), 31);
 }
 
 #[test]
@@ -82,6 +82,8 @@ fn error_codes_match_the_protocol_constants() {
         ("REQUEST_CANCELED", crate::protocol::REQUEST_CANCELED),
         ("PLUGIN_UNAVAILABLE", crate::protocol::PLUGIN_UNAVAILABLE),
         ("UI_BUSY", crate::protocol::UI_BUSY),
+        ("PROGRESS_NOT_FOUND", crate::protocol::PROGRESS_NOT_FOUND),
+        ("UI_LIMIT", crate::protocol::UI_LIMIT),
         ("JOB_NOT_FOUND", crate::protocol::JOB_NOT_FOUND),
         ("JOB_LIMIT", crate::protocol::JOB_LIMIT),
         ("JOB_CLOSED", crate::protocol::JOB_CLOSED),

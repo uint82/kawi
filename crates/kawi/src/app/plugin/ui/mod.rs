@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use crossterm::event::KeyEvent;
 use kawi_picker::Picker;
 use kawi_plugin::{
@@ -7,19 +9,33 @@ use kawi_plugin::{
 use kawi_tui::frame::PromptMenu;
 use serde_json::Value;
 
+mod handles;
 mod host;
 mod progress;
 mod prompt;
 mod validation;
 
+use handles::{kind_not_found, limit_error, UiHandleKind, UiHandles, MAX_UI_FOCUS};
 use progress::ProgressSession;
 use prompt::PromptSession;
 
 #[derive(Default)]
 pub(crate) struct PluginUi {
-    next_id: u64,
-    prompt: Option<PromptSession>,
+    handles: UiHandles,
+    prompts: Vec<(u64, PromptSession)>,
     progress: Vec<ProgressSession>,
+    focus: VecDeque<FocusEntry>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UiFocus {
+    Prompt(u64),
+    Overlay(u64),
+}
+
+struct FocusEntry {
+    plugin: String,
+    target: UiFocus,
 }
 
 pub(crate) struct PromptCompletion {
@@ -35,9 +51,8 @@ impl PluginUi {
         request: Value,
         params: UiInputParams,
     ) -> Result<(), RpcError> {
-        self.ensure_prompt_available()?;
-        self.prompt = Some(PromptSession::input(plugin, request, params)?);
-        Ok(())
+        let session = PromptSession::input(plugin, request, params)?;
+        self.queue_prompt(plugin, session)
     }
 
     pub(crate) fn open_select(
@@ -46,9 +61,8 @@ impl PluginUi {
         request: Value,
         params: UiSelectParams,
     ) -> Result<(), RpcError> {
-        self.ensure_prompt_available()?;
-        self.prompt = Some(PromptSession::select(plugin, request, params)?);
-        Ok(())
+        let session = PromptSession::select(plugin, request, params)?;
+        self.queue_prompt(plugin, session)
     }
 
     pub(crate) fn open_picker(
@@ -57,9 +71,8 @@ impl PluginUi {
         request: Value,
         params: PickerParams,
     ) -> Result<(), RpcError> {
-        self.ensure_prompt_available()?;
-        self.prompt = Some(PromptSession::new_picker(plugin, request, params)?);
-        Ok(())
+        let session = PromptSession::new_picker(plugin, request, params)?;
+        self.queue_prompt(plugin, session)
     }
 
     pub(crate) fn open_confirm(
@@ -68,9 +81,8 @@ impl PluginUi {
         request: Value,
         params: UiConfirmParams,
     ) -> Result<(), RpcError> {
-        self.ensure_prompt_available()?;
-        self.prompt = Some(PromptSession::confirm(plugin, request, params)?);
-        Ok(())
+        let session = PromptSession::confirm(plugin, request, params)?;
+        self.queue_prompt(plugin, session)
     }
 
     pub(crate) fn start_progress(
@@ -78,17 +90,9 @@ impl PluginUi {
         plugin: &str,
         params: UiProgressStartParams,
     ) -> Result<u64, RpcError> {
-        if self
-            .progress
-            .iter()
-            .any(|progress| progress.plugin() == plugin && !progress.is_canceled())
-        {
-            return Err(RpcError::ui_busy("a plugin progress is already active"));
-        }
-        let id = self.allocate_id();
-        let session = ProgressSession::start(id, plugin, params)?;
-        self.progress.retain(|progress| progress.plugin() != plugin);
-        self.progress.push(session);
+        let session = ProgressSession::start(plugin, params)?;
+        let id = self.handles.allocate(plugin, UiHandleKind::Progress)?;
+        self.progress.push(session.with_id(id));
         Ok(id)
     }
 
@@ -106,6 +110,8 @@ impl PluginUi {
         plugin: &str,
         params: UiProgressUpdateParams,
     ) -> Result<bool, RpcError> {
+        self.handles
+            .validate(plugin, params.id, UiHandleKind::Progress)?;
         let id = params.id;
         self.owned_progress_mut(plugin, id)?.update(params)
     }
@@ -118,6 +124,7 @@ impl PluginUi {
         let id = params.id;
         self.progress_mut(id)?.finish(id)?;
         self.progress.retain(|progress| progress.id() != id);
+        self.handles.release(id);
         Ok(())
     }
 
@@ -126,10 +133,13 @@ impl PluginUi {
         plugin: &str,
         params: UiProgressFinishParams,
     ) -> Result<(), RpcError> {
+        self.handles
+            .validate(plugin, params.id, UiHandleKind::Progress)?;
         self.owned_progress_mut(plugin, params.id)?
             .finish(params.id)?;
         self.progress
             .retain(|progress| !(progress.plugin() == plugin && progress.id() == params.id));
+        self.handles.release(params.id);
         Ok(())
     }
 
@@ -144,8 +154,17 @@ impl PluginUi {
     }
 
     pub(crate) fn handle_key(&mut self, key: KeyEvent) -> Option<PromptCompletion> {
-        let outcome = self.prompt.as_mut()?.handle_key(key)?;
-        let session = self.prompt.take()?;
+        let UiFocus::Prompt(id) = self.focus.front()?.target else {
+            return None;
+        };
+        let index = self
+            .prompts
+            .iter()
+            .position(|(prompt_id, _)| *prompt_id == id)?;
+        let outcome = self.prompts[index].1.handle_key(key)?;
+        let (_, session) = self.prompts.remove(index);
+        self.focus.pop_front();
+        self.handles.release(id);
         Some(PromptCompletion {
             plugin: session.plugin,
             request: session.request,
@@ -154,23 +173,53 @@ impl PluginUi {
     }
 
     pub(crate) fn paste(&mut self, text: &str) -> bool {
-        let Some(session) = self.prompt.as_mut() else {
+        let Some(FocusEntry {
+            target: UiFocus::Prompt(id),
+            ..
+        }) = self.focus.front()
+        else {
+            return false;
+        };
+        let Some((_, session)) = self
+            .prompts
+            .iter_mut()
+            .find(|(prompt_id, _)| prompt_id == id)
+        else {
             return false;
         };
         session.paste(text);
         true
     }
 
+    #[cfg(test)]
     pub(crate) fn has_prompt(&self) -> bool {
-        self.prompt.is_some()
+        !self.prompts.is_empty()
+    }
+
+    pub(crate) fn has_foreground(&self) -> bool {
+        !self.focus.is_empty()
     }
 
     pub(crate) fn prompt(&self) -> Option<PromptMenu<'_>> {
-        self.prompt.as_ref()?.menu()
+        let UiFocus::Prompt(id) = self.focus.front()?.target else {
+            return None;
+        };
+        self.prompts
+            .iter()
+            .find(|(prompt_id, _)| *prompt_id == id)?
+            .1
+            .menu()
     }
 
     pub(crate) fn picker(&self) -> Option<&Picker> {
-        self.prompt.as_ref()?.picker()
+        let UiFocus::Prompt(id) = self.focus.front()?.target else {
+            return None;
+        };
+        self.prompts
+            .iter()
+            .find(|(prompt_id, _)| *prompt_id == id)?
+            .1
+            .picker()
     }
 
     pub(crate) fn progress_text(&self) -> Option<String> {
@@ -183,23 +232,95 @@ impl PluginUi {
         (!text.is_empty()).then_some(text)
     }
 
-    pub(crate) fn remove_plugin(&mut self, plugin: &str) -> Option<(String, Value)> {
-        let request = self
-            .prompt
-            .as_ref()
-            .filter(|prompt| prompt.plugin == plugin)
-            .map(|prompt| (prompt.plugin.clone(), prompt.request.clone()));
-        if request.is_some() {
-            self.prompt = None;
-        }
+    pub(crate) fn remove_plugin(&mut self, plugin: &str) -> Vec<(String, Value)> {
+        let mut requests = Vec::new();
+        self.prompts.retain(|(_, prompt)| {
+            if prompt.plugin == plugin {
+                requests.push((prompt.plugin.clone(), prompt.request.clone()));
+                false
+            } else {
+                true
+            }
+        });
         self.progress.retain(|progress| progress.plugin() != plugin);
-        request
+        self.focus.retain(|entry| entry.plugin != plugin);
+        self.handles.release_plugin(plugin);
+        requests
     }
 
-    fn ensure_prompt_available(&self) -> Result<(), RpcError> {
-        if self.prompt.is_some() {
-            return Err(RpcError::ui_busy("a plugin prompt is already active"));
+    pub(crate) fn allocate_panel(&mut self, plugin: &str) -> Result<u64, RpcError> {
+        self.handles.allocate(plugin, UiHandleKind::Panel)
+    }
+
+    pub(crate) fn allocate_overlay(
+        &mut self,
+        plugin: &str,
+        takes_focus: bool,
+    ) -> Result<u64, RpcError> {
+        if takes_focus && self.focus.len() >= MAX_UI_FOCUS {
+            return Err(limit_error("UI focus queue limit reached"));
         }
+        self.handles.allocate(plugin, UiHandleKind::Overlay)
+    }
+
+    pub(crate) fn add_overlay_focus(&mut self, plugin: &str, id: u64) -> Result<(), RpcError> {
+        self.validate_overlay(plugin, id)?;
+        if self.has_overlay_focus(id) {
+            return Ok(());
+        }
+        if self.focus.len() >= MAX_UI_FOCUS {
+            return Err(limit_error("UI focus queue limit reached"));
+        }
+        self.focus.push_back(FocusEntry {
+            plugin: plugin.to_string(),
+            target: UiFocus::Overlay(id),
+        });
+        Ok(())
+    }
+
+    pub(crate) fn remove_overlay_focus(&mut self, id: u64) {
+        self.focus
+            .retain(|entry| entry.target != UiFocus::Overlay(id));
+    }
+
+    pub(crate) fn has_overlay_focus(&self, id: u64) -> bool {
+        self.focus
+            .iter()
+            .any(|entry| entry.target == UiFocus::Overlay(id))
+    }
+
+    pub(crate) fn focused_overlay(&self) -> Option<(String, u64)> {
+        match self.focus.front()? {
+            FocusEntry {
+                plugin,
+                target: UiFocus::Overlay(id),
+            } => Some((plugin.clone(), *id)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn validate_overlay(&self, plugin: &str, id: u64) -> Result<(), RpcError> {
+        self.handles.validate(plugin, id, UiHandleKind::Overlay)
+    }
+
+    pub(crate) fn validate_panel(&self, plugin: &str, id: u64) -> Result<(), RpcError> {
+        self.handles.validate(plugin, id, UiHandleKind::Panel)
+    }
+
+    pub(crate) fn release_handle(&mut self, id: u64) {
+        self.handles.release(id);
+    }
+
+    fn queue_prompt(&mut self, plugin: &str, session: PromptSession) -> Result<(), RpcError> {
+        if self.focus.len() >= MAX_UI_FOCUS {
+            return Err(limit_error("UI focus queue limit reached"));
+        }
+        let id = self.handles.allocate(plugin, UiHandleKind::Prompt)?;
+        self.prompts.push((id, session));
+        self.focus.push_back(FocusEntry {
+            plugin: plugin.to_string(),
+            target: UiFocus::Prompt(id),
+        });
         Ok(())
     }
 
@@ -208,7 +329,7 @@ impl PluginUi {
         self.progress
             .iter_mut()
             .find(|progress| progress.id() == id)
-            .ok_or_else(unknown_progress)
+            .ok_or_else(|| kind_not_found(UiHandleKind::Progress))
     }
 
     fn owned_progress_mut(
@@ -219,12 +340,7 @@ impl PluginUi {
         self.progress
             .iter_mut()
             .find(|progress| progress.plugin() == plugin && progress.id() == id)
-            .ok_or_else(unknown_progress)
-    }
-
-    fn allocate_id(&mut self) -> u64 {
-        self.next_id = self.next_id.wrapping_add(1).max(1);
-        self.next_id
+            .ok_or_else(|| kind_not_found(UiHandleKind::Progress))
     }
 }
 
@@ -254,8 +370,4 @@ impl crate::app::App {
         }
         Ok(false)
     }
-}
-
-fn unknown_progress() -> RpcError {
-    RpcError::invalid_params("unknown plugin progress id")
 }
