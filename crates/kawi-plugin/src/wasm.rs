@@ -1,4 +1,6 @@
 #[cfg(feature = "wasm")]
+mod async_streams;
+#[cfg(feature = "wasm")]
 mod backoff;
 #[cfg(feature = "wasm")]
 mod bindings;
@@ -26,6 +28,8 @@ mod limits;
 mod name_lookup;
 #[cfg(feature = "wasm")]
 mod net;
+#[cfg(feature = "wasm")]
+mod operation;
 #[cfg(feature = "wasm")]
 mod outbound_cap;
 #[cfg(feature = "wasm")]

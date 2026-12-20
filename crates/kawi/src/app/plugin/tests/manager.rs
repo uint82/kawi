@@ -151,3 +151,96 @@ fn development_plugins_are_not_managed() {
     app.plugins.shutdown();
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn preserves_plugin_data_across_lifecycle_changes() {
+    let root = temp_dir("manager-data");
+    let mut app = app();
+    install(&mut app, &root);
+    let data = root.join("plugin-data/echo");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("state"), "private").unwrap();
+
+    app.handle_plugin_command("disable echo");
+    app.handle_plugin_command("enable echo");
+    app.plugin_manager.set_client(Box::new(client_at(
+        "",
+        "1123456789abcdef0123456789abcdef01234567",
+    )));
+    app.handle_plugin_command("update echo");
+    app.plugins.restart(Some("echo")).unwrap();
+
+    assert_eq!(fs::read_to_string(data.join("state")).unwrap(), "private");
+    app.plugins.shutdown();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn managed_and_development_plugins_use_separate_data_roots() {
+    let root = temp_dir("manager-data-roots");
+    let mut app = app();
+    install(&mut app, &root);
+    let managed = app
+        .plugins
+        .plugins()
+        .iter()
+        .find(|plugin| plugin.manifest.name == "echo")
+        .and_then(|plugin| plugin.data_dir.clone())
+        .unwrap();
+    app.plugins.shutdown();
+
+    let mut dev = super::common::app();
+    configure_plugin_manager(&mut dev, &root);
+    fs::remove_dir_all(root.join("installed")).unwrap();
+    super::common::write_manifest(&root, "dev-only", "0.1.0", "");
+    super::common::load_plugins(&mut dev, &root);
+    let development = dev
+        .plugins
+        .plugins()
+        .iter()
+        .find(|plugin| plugin.manifest.name == "dev-only")
+        .and_then(|plugin| plugin.data_dir.clone())
+        .unwrap();
+
+    assert_eq!(managed, root.join("plugin-data/echo"));
+    assert_eq!(development, root.join("plugin-data-dev/dev-only"));
+    dev.plugins.shutdown();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn remove_prompt_lists_paths_and_deletes_plugin_data() {
+    let root = temp_dir("manager-remove-prompt");
+    let mut app = app();
+    install(&mut app, &root);
+    let data = root.join("plugin-data/echo");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("state"), "private").unwrap();
+
+    app.handle_plugin_command("remove echo");
+    let (lines, _) = app.plugin_prompt_items().expect("prompt lines");
+    for expected in [
+        format!("code: {}", root.join("installed/echo").display()),
+        format!(
+            "lockfile entry: {} (echo)",
+            root.join("plugins.lock").display()
+        ),
+        format!(
+            "settings entry: {} (echo)",
+            root.join("plugins.toml").display()
+        ),
+        format!("private data: {}", data.display()),
+    ] {
+        assert!(
+            lines.iter().any(|line| line == &expected),
+            "missing {expected}"
+        );
+    }
+    confirm(&mut app);
+
+    assert!(!root.join("installed/echo").exists());
+    assert!(!data.exists());
+    assert!(!app.plugin_manager.lock().plugins.contains_key("echo"));
+    app.plugins.shutdown();
+    fs::remove_dir_all(root).unwrap();
+}

@@ -206,6 +206,39 @@ fn authorizes_buffer_writes_by_path_scope() {
 }
 
 #[test]
+fn authorizes_buffer_writes_in_plugin_data() {
+    let root = temp_dir("host_api_data").canonicalize().unwrap();
+    let data = root.join("plugin-data").join("test");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("state.txt"), "state").unwrap();
+    write_manifest(&root, "test", "0.1.0", "");
+
+    let mut app = app();
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+    app.plugins.catalog.plugins[0].data_dir = Some(data.clone());
+    app.plugins.environment = Some(HostEnvironment::from_paths(Some(root.clone()), None));
+    grant(
+        &mut app,
+        Capability::EditorBuffersWrite,
+        Scope::Paths(vec!["$PLUGIN_DATA".to_string()]),
+    );
+
+    let value = request(
+        &mut app,
+        "buffer.open",
+        json!({ "path": "$PLUGIN_DATA/state.txt" }),
+    )
+    .expect("plugin data path");
+    let state: BufferState = serde_json::from_value(value).expect("buffer state");
+
+    assert_eq!(
+        state.path.as_deref(),
+        Some(data.join("state.txt").to_str().unwrap())
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn creates_and_closes_owned_scratch_buffers() {
     let mut app = app();
     grant(&mut app, Capability::EditorBuffersWrite, Scope::Unscoped);

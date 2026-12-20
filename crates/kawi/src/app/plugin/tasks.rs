@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
@@ -8,7 +8,7 @@ use kawi_plugin::{
     TaskSeverity, TaskStartResult, TaskState, TaskStatusResult, TaskStream,
     MAX_CHILD_PROCESSES_PER_PLUGIN, MAX_TASKS_PER_PLUGIN, MAX_TASK_EVENT_QUEUE_BYTES,
     MAX_TASK_EVENT_QUEUE_ITEMS, MAX_TASK_FINDING_MESSAGE_BYTES, MAX_TASK_FINDING_PATH_BYTES,
-    MAX_TASK_LINE_BYTES, TASK_LIMIT, TASK_RETENTION_SECS,
+    MAX_TASK_LINE_BYTES, MAX_TASK_POLL_EVENTS, TASK_LIMIT, TASK_RETENTION_SECS,
 };
 use kawi_process::ProcessPool;
 use kawi_task::{
@@ -34,7 +34,9 @@ impl Default for PluginTaskManager {
 struct PluginTaskJob {
     runner: Option<TaskRunner>,
     events: VecDeque<ProtocolTaskEvent>,
+    pending: Option<ProtocolTaskEvent>,
     event_bytes: usize,
+    discarded: bool,
     status: TaskStatusResult,
     finished_at: Option<Instant>,
 }
@@ -84,9 +86,12 @@ impl PluginTaskManager {
         job: u64,
     ) -> Result<Vec<ProtocolTaskEvent>, RpcError> {
         self.sync_job(plugin, job);
-        let job = self.job_mut(plugin, job)?;
-        job.event_bytes = 0;
-        Ok(job.events.drain(..).collect())
+        let entry = self.job_mut(plugin, job)?;
+        let count = MAX_TASK_POLL_EVENTS.min(entry.events.len());
+        let events = entry.events.drain(..count).collect::<Vec<_>>();
+        entry.event_bytes = entry.events.iter().map(ProtocolTaskEvent::size).sum();
+        self.sync_job(plugin, job);
+        Ok(events)
     }
 
     pub(crate) fn cancel(&mut self, plugin: &str, job: u64) -> Result<(), RpcError> {
@@ -97,11 +102,27 @@ impl PluginTaskManager {
         Ok(())
     }
 
-    pub(crate) fn sync_all(&mut self) {
+    pub(crate) fn discard(&mut self, plugin: &str, job: u64) -> Result<(), RpcError> {
+        let entry = self.job_mut(plugin, job)?;
+        entry.discarded = true;
+        entry.events.clear();
+        entry.pending = None;
+        entry.event_bytes = 0;
+        if let Some(runner) = entry.runner.as_ref() {
+            runner.cancel();
+        }
+        Ok(())
+    }
+
+    pub(crate) fn sync_all(&mut self) -> BTreeSet<String> {
+        let mut changed = BTreeSet::new();
         for plugin in self.jobs.keys().cloned().collect::<Vec<_>>() {
-            self.sync_plugin(&plugin);
+            if self.sync_plugin(&plugin) {
+                changed.insert(plugin);
+            }
         }
         self.prune_finished();
+        changed
     }
 
     pub(crate) fn stop_plugin(&mut self, plugin: &str) {
@@ -112,59 +133,60 @@ impl PluginTaskManager {
         self.jobs.clear();
     }
 
-    fn sync_plugin(&mut self, plugin: &str) {
+    fn sync_plugin(&mut self, plugin: &str) -> bool {
         let jobs = self
             .jobs
             .get(plugin)
             .map(|jobs| jobs.keys().copied().collect::<Vec<_>>())
             .unwrap_or_default();
+        let mut changed = false;
         for job in jobs {
-            self.sync_job(plugin, job);
+            changed |= self.sync_job(plugin, job);
         }
+        changed
     }
 
-    fn sync_job(&mut self, plugin: &str, job: u64) {
+    fn sync_job(&mut self, plugin: &str, job: u64) -> bool {
         let Some(entry) = self
             .jobs
             .get_mut(plugin)
             .and_then(|jobs| jobs.get_mut(&job))
         else {
-            return;
+            return false;
         };
-        while let Some(event) = entry.runner.as_ref().and_then(TaskRunner::try_recv) {
-            match event {
-                RunnerEvent::Output { stream, line } => {
-                    let (line, truncated) = truncate(line, MAX_TASK_LINE_BYTES);
-                    entry.push(ProtocolTaskEvent::Output(TaskOutputEvent {
-                        job,
-                        channel: task_stream(stream),
-                        line,
-                        truncated,
-                    }));
+        let mut changed = false;
+        loop {
+            if entry.pending.is_none() {
+                let full = entry.events.len() >= MAX_TASK_EVENT_QUEUE_ITEMS
+                    || entry.event_bytes >= MAX_TASK_EVENT_QUEUE_BYTES;
+                if full {
+                    break;
                 }
-                RunnerEvent::Finding(finding) => {
-                    entry.status.findings = entry.status.findings.saturating_add(1);
-                    entry.push(ProtocolTaskEvent::Finding(task_finding(job, finding)));
+                let Some(event) = entry.runner.as_ref().and_then(TaskRunner::try_recv) else {
+                    break;
+                };
+                changed = true;
+                let event = entry.apply_runner_event(job, event);
+                if entry.discarded {
+                    continue;
                 }
-                RunnerEvent::Finished { status, .. } => {
-                    entry.status.state = task_state(status.cancelled, status.exit_code);
-                    entry.status.exit_code = status.exit_code;
-                    entry.status.success = status.success;
-                    entry.status.cancelled = status.cancelled;
-                    entry.status.duration_ms = duration_ms(status.duration);
-                    entry.push(ProtocolTaskEvent::Exited(TaskExitedEvent {
-                        job,
-                        state: entry.status.state,
-                        exit_code: status.exit_code,
-                        success: status.success,
-                        cancelled: status.cancelled,
-                        duration_ms: entry.status.duration_ms,
-                    }));
-                    entry.runner = None;
-                    entry.finished_at = Some(Instant::now());
-                }
+                entry.pending = event;
             }
+            let Some(event) = entry.pending.as_ref() else {
+                break;
+            };
+            let size = event.size();
+            if entry.events.len() >= MAX_TASK_EVENT_QUEUE_ITEMS
+                || (!entry.events.is_empty()
+                    && entry.event_bytes.saturating_add(size) > MAX_TASK_EVENT_QUEUE_BYTES)
+            {
+                break;
+            }
+            let event = entry.pending.take().expect("pending task event");
+            entry.event_bytes = entry.event_bytes.saturating_add(size);
+            entry.events.push_back(event);
         }
+        changed
     }
 
     fn running(&self, plugin: &str) -> usize {
@@ -205,7 +227,9 @@ impl PluginTaskJob {
         Self {
             runner: Some(runner),
             events: VecDeque::new(),
+            pending: None,
             event_bytes: 0,
+            discarded: false,
             status: TaskStatusResult {
                 job,
                 name: name.to_string(),
@@ -221,20 +245,48 @@ impl PluginTaskJob {
         }
     }
 
-    fn push(&mut self, event: ProtocolTaskEvent) {
-        let size = event.size();
-        while !self.events.is_empty()
-            && (self.events.len() >= MAX_TASK_EVENT_QUEUE_ITEMS
-                || self.event_bytes.saturating_add(size) > MAX_TASK_EVENT_QUEUE_BYTES)
-        {
-            let Some(dropped) = self.events.pop_front() else {
-                break;
-            };
-            self.event_bytes = self.event_bytes.saturating_sub(dropped.size());
-            self.status.dropped_events = self.status.dropped_events.saturating_add(1);
+    fn apply_runner_event(&mut self, job: u64, event: RunnerEvent) -> Option<ProtocolTaskEvent> {
+        match event {
+            RunnerEvent::Output { stream, line } => {
+                if self.discarded {
+                    return None;
+                }
+                let (line, truncated) = truncate(line, MAX_TASK_LINE_BYTES);
+                Some(ProtocolTaskEvent::Output(TaskOutputEvent {
+                    job,
+                    channel: task_stream(stream),
+                    line,
+                    truncated,
+                }))
+            }
+            RunnerEvent::Finding(finding) => {
+                self.status.findings = self.status.findings.saturating_add(1);
+                if self.discarded {
+                    return None;
+                }
+                Some(ProtocolTaskEvent::Finding(task_finding(job, finding)))
+            }
+            RunnerEvent::Finished { status, .. } => {
+                self.status.state = task_state(status.cancelled, status.exit_code);
+                self.status.exit_code = status.exit_code;
+                self.status.success = status.success;
+                self.status.cancelled = status.cancelled;
+                self.status.duration_ms = duration_ms(status.duration);
+                self.runner = None;
+                self.finished_at = Some(Instant::now());
+                if self.discarded {
+                    return None;
+                }
+                Some(ProtocolTaskEvent::Exited(TaskExitedEvent {
+                    job,
+                    state: self.status.state,
+                    exit_code: status.exit_code,
+                    success: status.success,
+                    cancelled: status.cancelled,
+                    duration_ms: self.status.duration_ms,
+                }))
+            }
         }
-        self.event_bytes = self.event_bytes.saturating_add(size);
-        self.events.push_back(event);
     }
 }
 

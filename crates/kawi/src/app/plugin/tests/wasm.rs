@@ -279,6 +279,8 @@ sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
         crate::app::plugin::PluginLoadContext {
             installed: &root.join("installed"),
             dev: &root,
+            managed_data: &root.join("plugin-data"),
+            dev_data: &root.join("plugin-data-dev"),
             lock: &lock,
             workspace: &root,
             settings: &root.join("plugins.toml"),

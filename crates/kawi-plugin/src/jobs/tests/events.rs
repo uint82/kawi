@@ -1,3 +1,8 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
 use super::super::events::JobEventQueue;
 use crate::protocol::{
     JobExitedEvent, JobOutputEvent, JobState, JobStream, ProcessJobEvent,
@@ -24,49 +29,109 @@ fn exited() -> ProcessJobEvent {
 
 #[test]
 fn drains_events_in_order() {
-    let mut queue = JobEventQueue::new();
-    queue.push(output("first"));
-    queue.push(output("second"));
-    queue.push(exited());
-    let events = queue.drain();
+    let queue = JobEventQueue::new();
+    assert!(queue.push(output("first")));
+    assert!(queue.push(output("second")));
+    assert!(queue.push(exited()));
+    let events = queue.drain(usize::MAX);
     assert_eq!(events.len(), 3);
     assert_eq!(events[0], output("first"));
     assert_eq!(events[1], output("second"));
     assert_eq!(events[2], exited());
-    assert!(queue.drain().is_empty());
+    assert!(queue.drain(usize::MAX).is_empty());
 }
 
 #[test]
-fn drops_the_oldest_event_at_the_item_limit() {
-    let mut queue = JobEventQueue::new();
+fn drain_respects_the_batch_limit() {
+    let queue = JobEventQueue::new();
+    for index in 0..5 {
+        assert!(queue.push(output(index.to_string())));
+    }
+    let events = queue.drain(2);
+    assert_eq!(events, vec![output("0"), output("1")]);
+    assert_eq!(queue.drain(usize::MAX).len(), 3);
+}
+
+#[test]
+fn push_blocks_at_the_item_limit_until_drained() {
+    let queue = Arc::new(JobEventQueue::new());
     for index in 0..MAX_JOB_EVENT_QUEUE_ITEMS {
-        queue.push(output(index.to_string()));
+        assert!(queue.push(output(index.to_string())));
     }
-    queue.push(exited());
-    let events = queue.drain();
+    let done = Arc::new(AtomicBool::new(false));
+    let writer = {
+        let queue = Arc::clone(&queue);
+        let done = Arc::clone(&done);
+        thread::spawn(move || {
+            queue.push(exited());
+            done.store(true, Ordering::SeqCst);
+        })
+    };
+    thread::sleep(Duration::from_millis(20));
+    assert!(!done.load(Ordering::SeqCst));
+    assert_eq!(queue.drain(1).len(), 1);
+    writer.join().expect("writer joins");
+    assert!(done.load(Ordering::SeqCst));
+    let events = queue.drain(usize::MAX);
     assert_eq!(events.len(), MAX_JOB_EVENT_QUEUE_ITEMS);
-    assert_eq!(events.first(), Some(&output("1")));
     assert_eq!(events.last(), Some(&exited()));
 }
 
 #[test]
-fn drops_the_oldest_event_at_the_byte_limit() {
-    let mut queue = JobEventQueue::new();
+fn push_blocks_at_the_byte_limit_until_drained() {
+    let queue = Arc::new(JobEventQueue::new());
     let chunk = "x".repeat(MAX_JOB_EVENT_QUEUE_BYTES / 2 + 1);
-    queue.push(output(chunk.clone()));
-    queue.push(output(chunk.clone()));
-    let events = queue.drain();
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0], output(chunk));
+    assert!(queue.push(output(chunk.clone())));
+    let done = Arc::new(AtomicBool::new(false));
+    let writer = {
+        let queue = Arc::clone(&queue);
+        let done = Arc::clone(&done);
+        let chunk = chunk.clone();
+        thread::spawn(move || {
+            queue.push(output(chunk));
+            done.store(true, Ordering::SeqCst);
+        })
+    };
+    thread::sleep(Duration::from_millis(20));
+    assert!(!done.load(Ordering::SeqCst));
+    assert_eq!(
+        queue.drain(1),
+        vec![output("x".repeat(MAX_JOB_EVENT_QUEUE_BYTES / 2 + 1))]
+    );
+    writer.join().expect("writer joins");
+    assert!(done.load(Ordering::SeqCst));
+    assert_eq!(queue.drain(usize::MAX).len(), 1);
 }
 
 #[test]
-fn keeps_the_exit_event_when_output_overflows() {
-    let mut queue = JobEventQueue::new();
-    for _ in 0..MAX_JOB_EVENT_QUEUE_ITEMS {
-        queue.push(output("x"));
+fn discard_clears_events_and_unblocks_writers() {
+    let queue = Arc::new(JobEventQueue::new());
+    for index in 0..MAX_JOB_EVENT_QUEUE_ITEMS {
+        assert!(queue.push(output(index.to_string())));
     }
-    queue.push(exited());
-    let events = queue.drain();
-    assert_eq!(events.last(), Some(&exited()));
+    let writer = {
+        let queue = Arc::clone(&queue);
+        thread::spawn(move || queue.push(exited()))
+    };
+    thread::sleep(Duration::from_millis(20));
+    queue.discard();
+    assert!(!writer.join().expect("writer joins"));
+    assert!(queue.drain(usize::MAX).is_empty());
+    assert!(!queue.push(output("after")));
+}
+
+#[test]
+fn close_clears_events_and_unblocks_writers() {
+    let queue = Arc::new(JobEventQueue::new());
+    for index in 0..MAX_JOB_EVENT_QUEUE_ITEMS {
+        assert!(queue.push(output(index.to_string())));
+    }
+    let writer = {
+        let queue = Arc::clone(&queue);
+        thread::spawn(move || queue.push(exited()))
+    };
+    thread::sleep(Duration::from_millis(20));
+    queue.close();
+    assert!(!writer.join().expect("writer joins"));
+    assert!(queue.drain(usize::MAX).is_empty());
 }

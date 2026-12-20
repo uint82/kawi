@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
+use std::task::{Poll, Waker};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -15,7 +16,149 @@ use super::cancellation::Cancellation;
 const HOST_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const OUTPUT_LIMIT: usize = 64 * 1024;
 
-pub type PendingCalls = Arc<Mutex<BTreeMap<u64, Sender<Result<Value, RpcError>>>>>;
+pub type PendingCalls = Arc<Mutex<BTreeMap<u64, PendingReply>>>;
+
+pub(crate) struct PendingReply {
+    sender: Option<Sender<Result<Value, RpcError>>>,
+    result: Option<Result<Value, RpcError>>,
+    waker: Option<Waker>,
+}
+
+impl PendingReply {
+    fn synchronous(sender: Sender<Result<Value, RpcError>>) -> Self {
+        Self {
+            sender: Some(sender),
+            result: None,
+            waker: None,
+        }
+    }
+
+    fn asynchronous() -> Self {
+        Self {
+            sender: None,
+            result: None,
+            waker: None,
+        }
+    }
+
+    pub(crate) fn complete(&mut self, result: Result<Value, RpcError>) -> Option<Waker> {
+        if let Some(sender) = self.sender.take() {
+            let _ = sender.send(result);
+            return None;
+        }
+        if self.result.is_some() {
+            return None;
+        }
+        self.result = Some(result);
+        self.waker.take()
+    }
+
+    fn poll(&mut self, waker: &Waker) -> Poll<Result<Value, RpcError>> {
+        if let Some(result) = self.result.take() {
+            return Poll::Ready(result);
+        }
+        if self
+            .waker
+            .as_ref()
+            .is_none_or(|existing| !existing.will_wake(waker))
+        {
+            self.waker = Some(waker.clone());
+        }
+        Poll::Pending
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct OperationWakes {
+    state: Arc<Mutex<WakeState>>,
+}
+
+#[derive(Default)]
+struct WakeState {
+    epoch: u64,
+    wakers: Vec<Waker>,
+}
+
+impl OperationWakes {
+    pub(crate) fn epoch(&self) -> u64 {
+        self.state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .epoch
+    }
+
+    pub(crate) fn register(&self, waker: &Waker, epoch: u64) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        if state.epoch != epoch {
+            return false;
+        }
+        if !state
+            .wakers
+            .iter()
+            .any(|existing| existing.will_wake(waker))
+        {
+            state.wakers.push(waker.clone());
+        }
+        true
+    }
+
+    pub(crate) fn wake_all(&self) {
+        let wakers = {
+            let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+            state.epoch = state.epoch.wrapping_add(1);
+            std::mem::take(&mut state.wakers)
+        };
+        for waker in wakers {
+            waker.wake();
+        }
+    }
+}
+
+pub(crate) struct PendingRequest {
+    bridge: HostBridge,
+    id: u64,
+    done: bool,
+}
+
+impl PendingRequest {
+    pub(crate) fn poll(&mut self, waker: &Waker) -> Poll<Result<Value, RpcError>> {
+        if self.done {
+            return Poll::Ready(Err(RpcError::new(
+                PLUGIN_UNAVAILABLE,
+                "host request already completed",
+            )));
+        }
+        let mut map = self
+            .bridge
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let result = match map.get_mut(&self.id) {
+            Some(reply) => reply.poll(waker),
+            None => Poll::Ready(Err(RpcError::new(
+                PLUGIN_UNAVAILABLE,
+                "host request canceled",
+            ))),
+        };
+        if result.is_ready() {
+            map.remove(&self.id);
+            self.done = true;
+        }
+        result
+    }
+}
+
+impl Drop for PendingRequest {
+    fn drop(&mut self) {
+        if !self.done {
+            self.bridge
+                .pending
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .remove(&self.id);
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct CallDeadline {
@@ -45,14 +188,19 @@ impl CallDeadline {
             .unwrap_or_else(|error| error.into_inner()) = None;
     }
 
-    fn extend(&self, elapsed: Duration) {
-        let mut deadline = self
+    pub(crate) fn pause(&self) -> Option<Instant> {
+        self.deadline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+    }
+
+    pub(crate) fn resume(&self, paused: Option<Instant>) {
+        *self
             .deadline
             .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if let Some(value) = deadline.as_mut() {
-            *value += elapsed;
-        }
+            .unwrap_or_else(|error| error.into_inner()) =
+            paused.map(|_| Instant::now() + self.timeout);
     }
 
     pub(crate) fn remaining(&self) -> Option<Duration> {
@@ -77,6 +225,7 @@ pub struct HostBridge {
     pending: PendingCalls,
     deadline: CallDeadline,
     cancellation: Cancellation,
+    operation_wakes: OperationWakes,
 }
 
 impl HostBridge {
@@ -87,6 +236,7 @@ impl HostBridge {
         pending: PendingCalls,
         cancellation: Cancellation,
         timeout: Duration,
+        operation_wakes: OperationWakes,
     ) -> Self {
         Self {
             plugin,
@@ -96,6 +246,7 @@ impl HostBridge {
             pending,
             deadline: CallDeadline::new(timeout),
             cancellation,
+            operation_wakes,
         }
     }
 
@@ -119,24 +270,11 @@ impl HostBridge {
         self.deadline.clone()
     }
 
+    pub(crate) fn operation_wakes(&self) -> OperationWakes {
+        self.operation_wakes.clone()
+    }
+
     pub(crate) fn request(&self, method: &str, params: Value) -> Result<Value, RpcError> {
-        self.request_with_timeout(method, params, false)
-    }
-
-    pub(crate) fn request_interactive(
-        &self,
-        method: &str,
-        params: Value,
-    ) -> Result<Value, RpcError> {
-        self.request_with_timeout(method, params, true)
-    }
-
-    fn request_with_timeout(
-        &self,
-        method: &str,
-        params: Value,
-        interactive: bool,
-    ) -> Result<Value, RpcError> {
         let timeout = self.deadline.remaining().unwrap_or(HOST_REQUEST_TIMEOUT);
         if timeout.is_zero() || self.cancellation.is_requested() {
             return Err(RpcError::new(
@@ -149,7 +287,7 @@ impl HostBridge {
         self.pending
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .insert(id, response_tx);
+            .insert(id, PendingReply::synchronous(response_tx));
         if self.cancellation.is_requested() {
             self.pending
                 .lock()
@@ -157,7 +295,6 @@ impl HostBridge {
                 .remove(&id);
             return Err(RpcError::new(PLUGIN_UNAVAILABLE, "plugin restarting"));
         }
-        let started = Instant::now();
         send_event(
             &self.events,
             &self.wake,
@@ -168,16 +305,9 @@ impl HostBridge {
                 params,
             },
         );
-        let result = if interactive {
-            response_rx.recv().ok()
-        } else {
-            response_rx
-                .recv_timeout(timeout.min(HOST_REQUEST_TIMEOUT))
-                .ok()
-        };
-        if interactive {
-            self.deadline.extend(started.elapsed());
-        }
+        let result = response_rx
+            .recv_timeout(timeout.min(HOST_REQUEST_TIMEOUT))
+            .ok();
         self.pending
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -191,6 +321,60 @@ impl HostBridge {
                 format!("host request timed out: {method}"),
             ))
         })
+    }
+
+    pub(crate) fn start_request(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> Result<PendingRequest, RpcError> {
+        let timeout = self.deadline.remaining().unwrap_or(HOST_REQUEST_TIMEOUT);
+        if timeout.is_zero() || self.cancellation.is_requested() {
+            return Err(RpcError::new(
+                PLUGIN_UNAVAILABLE,
+                format!("host request canceled: {method}"),
+            ));
+        }
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        self.pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(id, PendingReply::asynchronous());
+        if self.cancellation.is_requested() {
+            self.pending
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .remove(&id);
+            return Err(RpcError::new(PLUGIN_UNAVAILABLE, "plugin restarting"));
+        }
+        send_event(
+            &self.events,
+            &self.wake,
+            PluginHostEvent::HostRequest {
+                plugin: self.plugin.clone(),
+                id: Value::from(id),
+                method: method.to_string(),
+                params,
+            },
+        );
+        Ok(PendingRequest {
+            bridge: self.clone(),
+            id,
+            done: false,
+        })
+    }
+
+    pub(crate) fn notify_request(&self, method: &str, params: Value) {
+        send_event(
+            &self.events,
+            &self.wake,
+            PluginHostEvent::HostRequest {
+                plugin: self.plugin.clone(),
+                id: Value::Null,
+                method: method.to_string(),
+                params,
+            },
+        );
     }
 
     pub(crate) fn log(&self, line: String) {
@@ -217,9 +401,17 @@ pub fn output_pipes() -> (MemoryOutputPipe, MemoryOutputPipe) {
 }
 
 pub fn fail_pending(pending: &PendingCalls, error: RpcError) {
-    let mut pending = pending.lock().unwrap_or_else(|error| error.into_inner());
-    let calls = std::mem::take(&mut *pending);
-    for (_, sender) in calls {
-        let _ = sender.send(Err(error.clone()));
+    let calls = {
+        let mut pending = pending.lock().unwrap_or_else(|error| error.into_inner());
+        std::mem::take(&mut *pending)
+    };
+    let mut wakers = Vec::new();
+    for (_, mut reply) in calls {
+        if let Some(waker) = reply.complete(Err(error.clone())) {
+            wakers.push(waker);
+        }
+    }
+    for waker in wakers {
+        waker.wake();
     }
 }

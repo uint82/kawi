@@ -11,7 +11,7 @@ const AFTER_DELAY_MS: u32 = 60_000;
 struct Plugin;
 
 impl Guest for Plugin {
-    fn init(host_protocol: u32) -> Result<(), Error> {
+    async fn init(host_protocol: u32) -> Result<(), Error> {
         if host_protocol != PROTOCOL_VERSION {
             return Err(error("unsupported host protocol version"));
         }
@@ -41,7 +41,7 @@ impl Guest for Plugin {
         Ok(())
     }
 
-    fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
         match id.as_str() {
             "report" => report(),
             "fire" => fire(),
@@ -50,11 +50,11 @@ impl Guest for Plugin {
         }
     }
 
-    fn on_event(_event: Event) {}
+    async fn on_event(_event: Event) {}
 }
 
 impl CallbackGuest for Plugin {
-    fn on_callback(callback: Callback) -> Result<(), Error> {
+    async fn on_callback(callback: Callback) -> Result<(), Error> {
         let Callback::Timer(TimerFired { timer: _, payload }) = callback else {
             return Ok(());
         };

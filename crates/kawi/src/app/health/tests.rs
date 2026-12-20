@@ -17,6 +17,8 @@ fn state_paths(root: &Path) -> StatePaths {
         keymaps: root.join("keymaps.toml"),
         plugins: root.join("plugins"),
         installed_plugins: root.join("installed-plugins"),
+        plugin_data: root.join("plugin-data"),
+        plugin_data_dev: root.join("plugin-data-dev"),
         plugin_lock: root.join("plugins.lock"),
         plugin_settings: root.join("plugins.toml"),
         languages: root.join("languages.toml"),

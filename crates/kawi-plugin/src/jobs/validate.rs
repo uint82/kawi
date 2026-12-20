@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::environment::{expand_path, HostEnvironment};
+use crate::environment::{expand_path, plugin_data_contains, uses_plugin_data, HostEnvironment};
 use crate::manifest::LoadedPlugin;
 use crate::protocol::{
     ProcessOpenParams, RpcError, MAX_JOB_ARGUMENTS, MAX_JOB_ARGUMENT_BYTES,
@@ -90,6 +90,11 @@ fn validate_cwd(
     let Some(expanded) = expand_path(raw, &plugin.dir, environment) else {
         return Err(RpcError::invalid_params("job cwd has an unknown variable"));
     };
+    if uses_plugin_data(raw) {
+        environment
+            .ensure_plugin_data()
+            .map_err(|error| RpcError::invalid_params(format!("job cwd plugin data: {error}")))?;
+    }
     let candidate = if expanded.is_absolute() {
         expanded
     } else {
@@ -97,6 +102,11 @@ fn validate_cwd(
     };
     let path = std::fs::canonicalize(&candidate)
         .map_err(|error| RpcError::invalid_params(format!("job cwd is invalid: {error}")))?;
+    if !plugin_data_contains(raw, &path, environment) {
+        return Err(RpcError::invalid_params(
+            "job cwd resolves outside plugin data",
+        ));
+    }
     if !path.is_dir() {
         return Err(RpcError::invalid_params("job cwd is not a directory"));
     }
@@ -104,6 +114,7 @@ fn validate_cwd(
         canonical(&plugin.dir),
         environment.workspace.as_deref().and_then(canonical),
         environment.config.as_deref().and_then(canonical),
+        environment.plugin_data.as_deref().and_then(canonical),
     ];
     if roots
         .iter()

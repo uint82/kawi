@@ -11,7 +11,7 @@ const COMMAND_ID: &str = "trim";
 struct Trim;
 
 impl Guest for Trim {
-    fn init(host_protocol: u32) -> Result<(), Error> {
+    async fn init(host_protocol: u32) -> Result<(), Error> {
         if host_protocol == PROTOCOL_VERSION {
             Ok(())
         } else {
@@ -22,14 +22,14 @@ impl Guest for Trim {
         }
     }
 
-    fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
         if id != COMMAND_ID {
             return Err(plugin_error(INVALID_PARAMS, "unknown command"));
         }
         trim_buffer().map(Argument::Text)
     }
 
-    fn on_event(event: Event) {
+    async fn on_event(event: Event) {
         if matches!(event, Event::FileSaved(_)) {
             let _ = trim_buffer();
         }
@@ -93,7 +93,7 @@ fn plugin_error(code: i32, message: &str) -> Error {
 kawi_plugin_sdk::export!(Trim);
 
 impl CallbackGuest for Trim {
-    fn on_callback(_callback: Callback) -> Result<(), Error> {
+    async fn on_callback(_callback: Callback) -> Result<(), Error> {
         Ok(())
     }
 }

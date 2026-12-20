@@ -21,11 +21,11 @@ static OVERLAY: Mutex<Option<u64>> = Mutex::new(None);
 struct Plugin;
 
 impl Guest for Plugin {
-    fn init(_host_protocol: u32) -> Result<(), Error> {
+    async fn init(_host_protocol: u32) -> Result<(), Error> {
         Ok(())
     }
 
-    fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
         match id.as_str() {
             OPEN => open(),
             UPDATE => update(),
@@ -33,14 +33,14 @@ impl Guest for Plugin {
             CLOSE => close(),
             OVERLAY_OPEN => overlay_open(),
             OVERLAY_UPDATE => overlay_update(),
-            OVERLAY_WAIT => overlay_wait(),
+            OVERLAY_WAIT => overlay_wait().await,
             OVERLAY_CLOSE => overlay_close(),
-            PICKER => picker(),
+            PICKER => picker().await,
             _ => Err(error("unknown command")),
         }
     }
 
-    fn on_event(_event: Event) {}
+    async fn on_event(_event: Event) {}
 }
 
 fn open() -> Result<Argument, Error> {
@@ -152,8 +152,8 @@ fn overlay_update() -> Result<Argument, Error> {
     Ok(Argument::Null)
 }
 
-fn overlay_wait() -> Result<Argument, Error> {
-    let text = match ui_overlay::wait(overlay()?)? {
+async fn overlay_wait() -> Result<Argument, Error> {
+    let text = match ui_overlay::wait(overlay()?).await? {
         ui_overlay::OverlayEvent::Key(event) => match event.key {
             ui_overlay::Key::Character(value) => format!("key:{value}"),
             _ => "key:other".to_string(),
@@ -176,8 +176,8 @@ fn overlay_close() -> Result<Argument, Error> {
     Ok(Argument::Null)
 }
 
-fn picker() -> Result<Argument, Error> {
-    let outcome = ui_picker::pick(&ui_picker::PickerParams {
+async fn picker() -> Result<Argument, Error> {
+    let outcome = ui_picker::pick(ui_picker::PickerParams {
         title: "Pick".to_string(),
         items: vec![
             ui_picker::PickerItem {
@@ -194,7 +194,8 @@ fn picker() -> Result<Argument, Error> {
             },
         ],
         selected: Some(1),
-    })?;
+    })
+    .await?;
     let text = match outcome {
         ui_picker::PickerOutcome::Selected(id) => format!("picked:{id}"),
         ui_picker::PickerOutcome::Canceled => "canceled".to_string(),
@@ -244,7 +245,7 @@ fn error(message: &str) -> Error {
 kawi_plugin_sdk::export!(Plugin);
 
 impl CallbackGuest for Plugin {
-    fn on_callback(_callback: Callback) -> Result<(), Error> {
+    async fn on_callback(_callback: Callback) -> Result<(), Error> {
         Ok(())
     }
 }

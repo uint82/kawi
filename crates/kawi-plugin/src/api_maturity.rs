@@ -10,7 +10,6 @@ mod test_minors {
     pub(crate) const INTERACTIVE_UI_MINOR: u64 = 5;
     pub(crate) const DECORATIONS_MINOR: u64 = 7;
     pub(crate) const PROCESS_JOBS_MINOR: u64 = 10;
-    pub(crate) const PROCESS_POLL_MINOR: u64 = 11;
     pub(crate) const PANELS_MINOR: u64 = 12;
     pub(crate) const WASM_EDITOR_MINOR: u64 = 13;
     pub(crate) const WASM_EXTENSIONS_MINOR: u64 = 14;

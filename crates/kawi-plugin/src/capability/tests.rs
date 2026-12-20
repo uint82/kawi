@@ -269,13 +269,7 @@ fn rejects_invalid_task_scopes() {
 
 #[test]
 fn task_methods_require_task_run_at_the_introduction_minor() {
-    for method in [
-        "task.list",
-        "task.start",
-        "task.status",
-        "task.poll",
-        "task.cancel",
-    ] {
+    for method in ["task.list", "task.start", "task.status", "task.cancel"] {
         assert_eq!(
             host_method_capability(method),
             MethodCapability::Required(Capability::TaskRun)

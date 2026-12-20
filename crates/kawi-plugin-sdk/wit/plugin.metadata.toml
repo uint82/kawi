@@ -37,7 +37,7 @@ imports = [
 ]
 
 [package]
-id = "kawi:plugin@0.13.0"
+id = "kawi:plugin@0.14.0"
 protocol-minor = 19
 
 [methods]
@@ -76,13 +76,11 @@ protocol-minor = 19
 "process-jobs.close-stdin" = { rpc = "process.close_stdin", since = 10, stability = "stable", capability = "process.spawn" }
 "process-jobs.kill" = { rpc = "process.kill", since = 10, stability = "stable", capability = "process.spawn" }
 "process-jobs.open" = { rpc = "process.open", since = 10, stability = "stable", capability = "process.spawn" }
-"process-jobs.poll" = { rpc = "process.poll", since = 11, stability = "stable", capability = "process.spawn" }
 "process-jobs.signal" = { rpc = "process.signal", since = 10, stability = "stable", capability = "process.spawn" }
 "process-jobs.status" = { rpc = "process.status", since = 10, stability = "stable", capability = "process.spawn" }
 "process-jobs.write" = { rpc = "process.write", since = 10, stability = "stable", capability = "process.spawn" }
 "task-runner.cancel" = { rpc = "task.cancel", since = 18, stability = "experimental", capability = "task.run" }
 "task-runner.list-tasks" = { rpc = "task.list", since = 18, stability = "experimental", capability = "task.run" }
-"task-runner.poll" = { rpc = "task.poll", since = 18, stability = "experimental", capability = "task.run" }
 "task-runner.start" = { rpc = "task.start", since = 18, stability = "experimental", capability = "task.run" }
 "task-runner.status" = { rpc = "task.status", since = 18, stability = "experimental", capability = "task.run" }
 "editor-schedule.after" = { rpc = "timer.after", since = 16, stability = "experimental", capability = "editor.schedule" }

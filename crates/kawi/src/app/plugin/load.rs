@@ -15,6 +15,8 @@ use crate::keymap::{has_reserved_prefix, Binding, BindingSource, KeyContext, Key
 pub(crate) struct PluginLoadContext<'a> {
     pub(crate) installed: &'a Path,
     pub(crate) dev: &'a Path,
+    pub(crate) managed_data: &'a Path,
+    pub(crate) dev_data: &'a Path,
     pub(crate) lock: &'a PluginLock,
     pub(crate) workspace: &'a Path,
     pub(crate) settings: &'a Path,
@@ -42,6 +44,8 @@ impl PluginRuntime {
         let PluginLoadContext {
             installed,
             dev,
+            managed_data,
+            dev_data,
             lock,
             workspace,
             settings,
@@ -53,10 +57,13 @@ impl PluginRuntime {
         self.installed_dir = Some(installed.to_path_buf());
         self.settings.set_path(settings.to_path_buf());
         self.dev_dir = Some(dev.to_path_buf());
+        self.managed_data = Some(managed_data.to_path_buf());
+        self.dev_data = Some(dev_data.to_path_buf());
         self.lock = lock.clone();
         self.workspace = Some(workspace.to_path_buf());
         self.wake = Some(wake.clone());
-        let (catalog, dev_plugins, mut warnings) = load_catalogs(installed, dev, lock, true);
+        let (catalog, dev_plugins, mut warnings) =
+            load_catalogs(installed, dev, managed_data, dev_data, lock, true);
         self.dev_plugins = dev_plugins;
         self.capabilities.replace(capability_grants(&catalog));
         warnings.append(&mut self.reconcile_commands(&catalog, commands, keymaps, leaders));
@@ -171,10 +178,15 @@ impl PluginRuntime {
 pub(super) fn load_catalogs(
     installed: &Path,
     dev: &Path,
+    managed_data: &Path,
+    dev_data: &Path,
     lock: &PluginLock,
     warn_dev: bool,
 ) -> (PluginCatalog, BTreeSet<String>, Vec<String>) {
     let mut catalog = load_managed_catalog(installed, lock);
+    for plugin in &mut catalog.plugins {
+        plugin.data_dir = Some(managed_data.join(&plugin.manifest.name));
+    }
     let mut warnings = catalog
         .warnings
         .iter()
@@ -202,6 +214,8 @@ pub(super) fn load_catalogs(
                 dev.display()
             ));
         }
+        let mut plugin = plugin;
+        plugin.data_dir = Some(dev_data.join(&plugin.manifest.name));
         catalog.plugins.push(plugin);
     }
     catalog.warnings.clear();

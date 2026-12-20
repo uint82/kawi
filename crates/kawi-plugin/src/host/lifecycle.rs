@@ -68,6 +68,9 @@ impl PluginHost {
             Some(name) => self.reload_plugin(catalog, name),
             None => {
                 self.jobs.shutdown();
+                for worker in self.workers.values() {
+                    worker.shutdown();
+                }
                 self.workers = build_workers(
                     &catalog.plugins,
                     &HostContext {
@@ -95,10 +98,7 @@ impl PluginHost {
             .iter()
             .find(|plugin| plugin.manifest.name == name)
             .ok_or_else(|| PluginError::Spawn(format!("unknown plugin: {name}")))?;
-        self.stop_jobs(name);
-        if let Some(worker) = self.workers.remove(name) {
-            worker.shutdown();
-        }
+        self.stop(name);
         self.plugins.insert(name.to_string(), plugin.clone());
         let worker = build_worker(
             plugin,
@@ -113,6 +113,14 @@ impl PluginHost {
         self.workers.insert(name.to_string(), worker);
         self.activate_startup(catalog, Some(name));
         Ok(())
+    }
+
+    pub fn stop(&mut self, plugin: &str) {
+        self.stop_jobs(plugin);
+        if let Some(worker) = self.workers.remove(plugin) {
+            worker.shutdown();
+        }
+        self.plugins.remove(plugin);
     }
 
     fn activate_startup(&self, catalog: &PluginCatalog, plugin: Option<&str>) {

@@ -202,6 +202,10 @@ impl PluginHost {
         self.jobs.kill(plugin, params)
     }
 
+    pub fn cancel_job(&self, plugin: &str, params: ProcessJobParams) -> Result<(), RpcError> {
+        self.jobs.cancel(plugin, params)
+    }
+
     pub fn job_status(
         &self,
         plugin: &str,
@@ -220,6 +224,12 @@ impl PluginHost {
 
     pub fn stop_jobs(&self, plugin: &str) {
         self.jobs.stop_plugin(plugin);
+    }
+
+    pub fn wake(&self, plugin: &str) {
+        if let Some(worker) = self.workers.get(plugin) {
+            worker.wake();
+        }
     }
 
     pub fn notify_job(

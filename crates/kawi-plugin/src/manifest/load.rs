@@ -124,6 +124,7 @@ fn load_plugin(dir: &Path, warnings: &mut Vec<PluginWarning>) -> Option<LoadedPl
                 path,
                 computed_hash: artifact.computed_hash,
                 disabled_reason: artifact.disabled_reason,
+                data_dir: None,
             })
         }
         Err(message) => {

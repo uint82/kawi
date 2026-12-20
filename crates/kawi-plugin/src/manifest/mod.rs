@@ -106,6 +106,7 @@ pub struct LoadedPlugin {
     pub path: PathBuf,
     pub computed_hash: Option<String>,
     pub disabled_reason: Option<String>,
+    pub data_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Default)]

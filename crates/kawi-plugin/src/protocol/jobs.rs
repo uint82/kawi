@@ -15,6 +15,7 @@ pub const MAX_JOB_ARGUMENTS: usize = 256;
 pub const MAX_JOB_ARGUMENT_BYTES: usize = 64 * 1024;
 pub const MAX_JOB_ARGUMENT_TOTAL_BYTES: usize = 1024 * 1024;
 pub const MAX_JOB_EVENT_QUEUE_ITEMS: usize = 1024;
+pub const MAX_JOB_POLL_EVENTS: usize = 64;
 pub const MAX_JOB_EVENT_QUEUE_BYTES: usize = MAX_JOB_OUTPUT_BYTES + 64 * 1024;
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]

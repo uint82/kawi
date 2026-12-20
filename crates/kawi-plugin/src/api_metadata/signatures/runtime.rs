@@ -29,7 +29,6 @@ pub(super) fn lookup(name: &str) -> Option<ApiSignatureMetadata> {
             ],
             "ProcessOpenResult",
         ),
-        "process.poll" => signature(parameters![required("job", "integer")], "ProcessJobEvent[]"),
         "process.signal" => signature(
             parameters![required("job", "integer"), required("signal", "string"),],
             "null",
@@ -44,7 +43,6 @@ pub(super) fn lookup(name: &str) -> Option<ApiSignatureMetadata> {
         ),
         "task.cancel" => signature(parameters![required("job", "integer")], "null"),
         "task.list" => signature(parameters![], "TaskInfo[]"),
-        "task.poll" => signature(parameters![required("job", "integer")], "TaskEvent[]"),
         "task.start" => signature(parameters![required("name", "string")], "TaskStartResult"),
         "task.status" => signature(parameters![required("job", "integer")], "TaskStatusResult"),
         "timer.after" => signature(

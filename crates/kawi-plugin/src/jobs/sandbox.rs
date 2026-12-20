@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use kawi_process::SandboxPolicy;
 
 use crate::capability::{Capability, CapabilityRegistry, Scope};
-use crate::environment::{expand_path, HostEnvironment};
+use crate::environment::{expand_path, plugin_data_contains, HostEnvironment};
 use crate::manifest::LoadedPlugin;
 
 #[cfg(target_os = "linux")]
@@ -104,6 +104,9 @@ impl<'a> Planner<'a> {
         let Some(path) = existing(&expanded) else {
             return;
         };
+        if !plugin_data_contains(raw, &path, self.environment) {
+            return;
+        }
         if capability == Capability::FsWrite {
             self.policy.read_write.push(path);
         } else {

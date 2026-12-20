@@ -170,13 +170,17 @@ impl PluginRuntime {
         plugin: &str,
         raw: &str,
     ) -> Option<std::path::PathBuf> {
-        let environment = self.environment.as_ref()?;
-        let plugin_dir = self
+        let loaded = self
             .catalog
             .plugins
             .iter()
-            .find(|loaded| loaded.manifest.name == plugin)
-            .map(|loaded| loaded.dir.as_path())?;
+            .find(|loaded| loaded.manifest.name == plugin)?;
+        let plugin_dir = loaded.dir.as_path();
+        let environment = self
+            .environment
+            .as_ref()?
+            .clone()
+            .with_plugin_data(loaded.data_dir.clone());
         let Scope::Paths(roots) = self
             .capabilities
             .scope(plugin, Capability::EditorBuffersWrite)?

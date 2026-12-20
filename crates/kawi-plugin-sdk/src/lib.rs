@@ -27,6 +27,7 @@ pub use kawi::plugin::{
     ui_panel, ui_picker, ui_progress, ui_prompt, ui_statusline,
 };
 pub use offsets::{byte_offset, position_at};
+pub use wit_bindgen::{FutureReader, StreamReader};
 
 #[cfg(test)]
 mod tests {

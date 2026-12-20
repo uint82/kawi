@@ -54,7 +54,7 @@ struct JobHandle {
     stdin: StdinHandle,
     status: Arc<Mutex<JobStatus>>,
     output: Arc<OutputBudget>,
-    events: Arc<Mutex<JobEventQueue>>,
+    events: Arc<JobEventQueue>,
     slot: Arc<Mutex<Option<kawi_process::ProcessSlot>>>,
 }
 
@@ -103,8 +103,12 @@ impl JobManager {
             .pool
             .acquire(&plugin.manifest.name)
             .ok_or_else(|| RpcError::child_process_limit(JOB_LIMIT, self.pool.limit()))?;
+        let environment = self
+            .environment
+            .clone()
+            .with_plugin_data(plugin.data_dir.clone());
         let (handle, stdout, stderr) =
-            open::spawn(plugin, &self.capabilities, &self.environment, params)?;
+            open::spawn(plugin, &self.capabilities, &environment, params)?;
         *lock(&handle.slot) = Some(slot);
         let job = self.next_job.fetch_add(1, Ordering::Relaxed);
         let tracker = OutputTracker::new(OUTPUT_STREAMS);
@@ -174,6 +178,13 @@ impl JobManager {
         Ok(())
     }
 
+    pub(crate) fn cancel(&self, plugin: &str, params: ProcessJobParams) -> Result<(), RpcError> {
+        let handle = self.entry(plugin, params.job)?;
+        handle.events.discard();
+        terminate(&handle);
+        Ok(())
+    }
+
     pub(crate) fn status(
         &self,
         plugin: &str,
@@ -194,8 +205,7 @@ impl JobManager {
         params: ProcessJobParams,
     ) -> Result<Vec<ProcessJobEvent>, RpcError> {
         let handle = self.entry(plugin, params.job)?;
-        let events = lock(&handle.events).drain();
-        Ok(events)
+        Ok(handle.events.drain(crate::protocol::MAX_JOB_POLL_EVENTS))
     }
 
     pub(crate) fn stop_plugin(&self, plugin: &str) {
@@ -213,6 +223,7 @@ impl JobManager {
             removed
         };
         for handle in removed {
+            handle.events.close();
             terminate(&handle);
         }
     }
@@ -220,6 +231,7 @@ impl JobManager {
     pub(crate) fn shutdown(&self) {
         let jobs = std::mem::take(&mut *lock(&self.jobs));
         for handle in jobs.into_values() {
+            handle.events.close();
             terminate(&handle);
         }
     }
@@ -234,12 +246,20 @@ impl JobManager {
 
     fn prune(&self) {
         let now = Instant::now();
+        let mut removed = Vec::new();
         lock(&self.jobs).retain(|_, handle| {
             let status = lock(&handle.status);
-            status
+            let keep = status
                 .exited_at
-                .is_none_or(|at| now.duration_since(at) < JOB_RETENTION)
+                .is_none_or(|at| now.duration_since(at) < JOB_RETENTION);
+            if !keep {
+                removed.push(handle.clone());
+            }
+            keep
         });
+        for handle in removed {
+            handle.events.close();
+        }
     }
 }
 
@@ -264,16 +284,19 @@ impl JobHandle {
         wake: &std::sync::mpsc::Sender<()>,
         event: ProcessJobEvent,
     ) {
-        lock(&self.events).push(event.clone());
-        send_event(
-            events,
-            wake,
-            PluginHostEvent::JobEvent {
-                plugin: self.plugin.clone(),
-                event: event.name().to_string(),
-                payload: event.payload(),
-            },
-        );
+        let queued = self.events.push(event.clone());
+        let notify = queued || matches!(event, ProcessJobEvent::Exited(_));
+        if notify {
+            send_event(
+                events,
+                wake,
+                PluginHostEvent::JobEvent {
+                    plugin: self.plugin.clone(),
+                    event: event.name().to_string(),
+                    payload: event.payload(),
+                },
+            );
+        }
     }
 }
 

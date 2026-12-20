@@ -14,17 +14,33 @@ impl PluginRuntime {
         leaders: &[KeyChord],
         plugin: Option<&str>,
     ) -> Result<Vec<String>, PluginError> {
-        let (Some(installed), Some(dev), Some(workspace), Some(wake)) = (
+        let (
+            Some(installed),
+            Some(dev),
+            Some(managed_data),
+            Some(dev_data),
+            Some(workspace),
+            Some(wake),
+        ) = (
             self.installed_dir.clone(),
             self.dev_dir.clone(),
+            self.managed_data.clone(),
+            self.dev_data.clone(),
             self.workspace.clone(),
             self.wake.clone(),
-        ) else {
+        )
+        else {
             return Ok(Vec::new());
         };
         self.drop_queues(plugin);
-        let (loaded, dev_plugins, mut warnings) =
-            load_catalogs(&installed, &dev, &self.lock, false);
+        let (loaded, dev_plugins, mut warnings) = load_catalogs(
+            &installed,
+            &dev,
+            &managed_data,
+            &dev_data,
+            &self.lock,
+            false,
+        );
         let catalog = merge_catalog(&self.catalog, loaded, plugin)?;
         self.dev_plugins = dev_plugins;
         self.capabilities.replace(capability_grants(&catalog));

@@ -80,7 +80,7 @@ fn inspects_component_imports_and_hash() {
         .unwrap();
     assert_eq!(
         inspection.imports,
-        vec!["kawi:plugin/editor-read@0.13.0".to_string()]
+        vec!["kawi:plugin/editor-read@0.14.0".to_string()]
     );
     assert_eq!(inspection.requested, vec![Capability::EditorRead]);
     assert!(inspection.hash.starts_with("sha256:"));
@@ -98,7 +98,7 @@ fn inspects_renamed_imports_by_their_implements_name() {
         .unwrap();
     assert_eq!(
         inspection.imports,
-        vec!["kawi:plugin/editor-read@0.13.0".to_string()]
+        vec!["kawi:plugin/editor-read@0.14.0".to_string()]
     );
 }
 
@@ -231,18 +231,36 @@ fn instantiates_and_calls_a_component() {
         },
     );
     store.set_epoch_deadline(100);
-    let instance =
-        super::super::bindings::Host_::instantiate(&mut store, &component, &linker).unwrap();
-    let init = instance
-        .kawi_plugin_lifecycle()
-        .call_init(&mut store, 1)
-        .unwrap();
+    let deadline = crate::wasm::bridge::CallDeadline::new(std::time::Duration::from_secs(10));
+    let instance = crate::wasm::async_streams::block_on(
+        super::super::bindings::Host_::instantiate_async(&mut store, &component, &linker),
+        &deadline,
+    )
+    .unwrap();
+    let init = crate::wasm::async_streams::block_on(
+        store.run_concurrent(async |accessor| {
+            instance
+                .kawi_plugin_lifecycle()
+                .call_init(accessor, 1)
+                .await
+        }),
+        &deadline,
+    )
+    .unwrap()
+    .unwrap();
     assert!(init.is_ok());
-    let result = instance
-        .kawi_plugin_lifecycle()
-        .call_invoke_command(&mut store, "ping", &[])
-        .unwrap()
-        .unwrap();
+    let result = crate::wasm::async_streams::block_on(
+        store.run_concurrent(async |accessor| {
+            instance
+                .kawi_plugin_lifecycle()
+                .call_invoke_command(accessor, "ping".to_string(), Vec::new())
+                .await
+        }),
+        &deadline,
+    )
+    .unwrap()
+    .unwrap()
+    .unwrap();
     assert!(matches!(
         result,
         super::super::bindings::kawi::plugin::types::Argument::Text(value)
@@ -304,6 +322,6 @@ fn accepts_structural_type_imports() {
     let inspection = runtime.inspect(&fixture("echo.wasm"), None, &[]).unwrap();
     assert_eq!(
         inspection.imports,
-        vec!["kawi:plugin/types@0.13.0".to_string()]
+        vec!["kawi:plugin/types@0.14.0".to_string()]
     );
 }

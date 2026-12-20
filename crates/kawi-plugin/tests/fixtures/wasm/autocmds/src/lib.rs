@@ -16,7 +16,7 @@ static CALLBACKS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 struct Plugin;
 
 impl Guest for Plugin {
-    fn init(host_protocol: u32) -> Result<(), Error> {
+    async fn init(host_protocol: u32) -> Result<(), Error> {
         if host_protocol == PROTOCOL_VERSION {
             Ok(())
         } else {
@@ -24,7 +24,7 @@ impl Guest for Plugin {
         }
     }
 
-    fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
         match id.as_str() {
             "register" => register(false),
             "register-once" => register(true),
@@ -38,11 +38,11 @@ impl Guest for Plugin {
         }
     }
 
-    fn on_event(_event: Event) {}
+    async fn on_event(_event: Event) {}
 }
 
 impl CallbackGuest for Plugin {
-    fn on_callback(callback: Callback) -> Result<(), Error> {
+    async fn on_callback(callback: Callback) -> Result<(), Error> {
         let Callback::Autocmd(callback) = callback else {
             return Ok(());
         };

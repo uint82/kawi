@@ -309,6 +309,7 @@ hidden = true
             path: std::path::PathBuf::new(),
             computed_hash: None,
             disabled_reason: None,
+            data_dir: None,
         }],
         warnings: Vec::new(),
     };

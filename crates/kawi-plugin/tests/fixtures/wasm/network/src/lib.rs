@@ -51,11 +51,11 @@ fn argument(args: &[Argument]) -> Result<&str, Error> {
 }
 
 impl Guest for Plugin {
-    fn init(_host_protocol: u32) -> Result<(), Error> {
+    async fn init(_host_protocol: u32) -> Result<(), Error> {
         Ok(())
     }
 
-    fn invoke_command(id: String, args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, args: Vec<Argument>) -> Result<Argument, Error> {
         if id == "ping" {
             return Ok(text("pong"));
         }
@@ -126,7 +126,7 @@ impl Guest for Plugin {
         }
     }
 
-    fn on_event(_event: Event) {}
+    async fn on_event(_event: Event) {}
 }
 
 export!(Plugin);

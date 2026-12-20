@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
+use std::thread::Thread;
 
 use serde_json::Value;
 
@@ -10,6 +11,7 @@ use crate::host::PluginStatus;
 use crate::protocol::{InvocationContext, RpcError};
 use crate::NotifyOutcome;
 
+use super::super::bridge::OperationWakes;
 use super::super::cancellation::Cancellation;
 use super::super::state::{fail_pending, PendingCalls};
 
@@ -45,6 +47,8 @@ pub(crate) struct WasmWorkerHandle {
     pub(super) pending: PendingCalls,
     pub(super) cancellation: Cancellation,
     pub(super) requirements: Arc<BTreeMap<String, Vec<Capability>>>,
+    pub(super) wake_thread: Arc<Mutex<Option<Thread>>>,
+    pub(super) operation_wakes: OperationWakes,
 }
 
 impl WasmWorkerHandle {
@@ -113,15 +117,37 @@ impl WasmWorkerHandle {
         let id = id
             .as_u64()
             .ok_or_else(|| PluginError::Protocol("invalid host request id".to_string()))?;
-        let sender = self
-            .pending
+        let waker = {
+            let mut pending = self
+                .pending
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(reply) = pending.get_mut(&id) else {
+                return Ok(());
+            };
+            reply.complete(result)
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+        self.unpark();
+        Ok(())
+    }
+
+    pub(crate) fn wake_operations(&self) {
+        self.operation_wakes.wake_all();
+        self.unpark();
+    }
+
+    fn unpark(&self) {
+        if let Some(thread) = self
+            .wake_thread
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .remove(&id);
-        if let Some(sender) = sender {
-            let _ = sender.send(result);
+            .as_ref()
+        {
+            thread.unpark();
         }
-        Ok(())
     }
 
     pub(crate) fn status(&self) -> PluginStatus {
@@ -138,6 +164,7 @@ impl WasmWorkerHandle {
     pub(crate) fn restart(&self) -> Result<(), PluginError> {
         self.cancellation.request_restart();
         self.cancel_pending("plugin restarting");
+        self.wake_operations();
         self.commands
             .try_send(WasmCommand::Restart)
             .map_err(|_| PluginError::WorkerStopped)
@@ -146,6 +173,7 @@ impl WasmWorkerHandle {
     pub(crate) fn shutdown(&self) {
         self.cancellation.request_shutdown();
         self.cancel_pending("plugin stopped");
+        self.wake_operations();
         let _ = self.commands.send(WasmCommand::Shutdown);
     }
 
@@ -154,6 +182,7 @@ impl WasmWorkerHandle {
             &self.pending,
             RpcError::new(crate::protocol::PLUGIN_UNAVAILABLE, reason),
         );
+        self.unpark();
     }
 
     pub(crate) fn invoke(

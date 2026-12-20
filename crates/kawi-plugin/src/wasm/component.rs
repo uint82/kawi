@@ -101,6 +101,7 @@ impl WasmRuntime {
         }
         let component = Component::from_binary(&self.engine, bytes)
             .map_err(|error| PluginError::Initialize(format!("invalid component: {error}")))?;
+
         let warning = self
             .cache_dir
             .as_deref()
@@ -266,6 +267,8 @@ fn build_engine() -> Result<Engine, String> {
     config
         .wasm_component_model(true)
         .wasm_component_model_implements(true)
+        .wasm_component_model_async(true)
+        .wasm_component_model_async_stackful(true)
         .epoch_interruption(true)
         .max_wasm_stack(MAX_STACK_BYTES);
     let engine = Engine::new(&config).map_err(|error| format!("wasm engine: {error}"))?;

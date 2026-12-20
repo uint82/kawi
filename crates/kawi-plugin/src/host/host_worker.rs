@@ -62,7 +62,10 @@ impl HostWorker {
     pub(super) fn notify_internal(&self, event: &str, payload: Value) -> NotifyOutcome {
         match self {
             #[cfg(feature = "wasm")]
-            Self::Wasm(_) => NotifyOutcome::NotRunning,
+            Self::Wasm(worker) => {
+                worker.wake_operations();
+                NotifyOutcome::NotRunning
+            }
             Self::Disabled(worker) => worker.notify_internal(event, payload),
         }
     }
@@ -98,6 +101,14 @@ impl HostWorker {
             #[cfg(feature = "wasm")]
             Self::Wasm(worker) => worker.restart(),
             Self::Disabled(worker) => worker.restart(),
+        }
+    }
+
+    pub(super) fn wake(&self) {
+        match self {
+            #[cfg(feature = "wasm")]
+            Self::Wasm(worker) => worker.wake_operations(),
+            Self::Disabled(_) => {}
         }
     }
 

@@ -24,6 +24,11 @@ fn output_is_capped() {
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut truncated = false;
     while Instant::now() < deadline {
+        for event in manager.poll("cap", ProcessJobParams { job }).expect("poll") {
+            if matches!(event, ProcessJobEvent::Output(output) if output.truncated) {
+                truncated = true;
+            }
+        }
         let event = match receiver.recv_timeout(Duration::from_millis(100)) {
             Ok(event) => event,
             Err(_) => continue,

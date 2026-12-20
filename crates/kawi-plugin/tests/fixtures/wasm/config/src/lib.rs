@@ -9,7 +9,7 @@ const INVALID_PARAMS: i32 = -32602;
 struct Config;
 
 impl Guest for Config {
-    fn init(host_protocol: u32) -> Result<(), Error> {
+    async fn init(host_protocol: u32) -> Result<(), Error> {
         if host_protocol == PROTOCOL_VERSION {
             Ok(())
         } else {
@@ -17,7 +17,7 @@ impl Guest for Config {
         }
     }
 
-    fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
+    async fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {
         match id.as_str() {
             "read" => read_setting(),
             "list" => list_settings(),
@@ -27,7 +27,7 @@ impl Guest for Config {
         }
     }
 
-    fn on_event(_event: Event) {}
+    async fn on_event(_event: Event) {}
 }
 
 fn read_setting() -> Result<Argument, Error> {
@@ -83,7 +83,7 @@ fn error(code: i32, message: &str) -> Error {
 kawi_plugin_sdk::export!(Config);
 
 impl CallbackGuest for Config {
-    fn on_callback(_callback: Callback) -> Result<(), Error> {
+    async fn on_callback(_callback: Callback) -> Result<(), Error> {
         Ok(())
     }
 }

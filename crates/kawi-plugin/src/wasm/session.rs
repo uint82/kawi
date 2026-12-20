@@ -13,9 +13,11 @@ use crate::host::{send_event, PluginHostEvent};
 use crate::manifest::LoadedPlugin;
 use crate::protocol::PROTOCOL_VERSION;
 
+use super::async_streams::block_on;
 use super::bindings::kawi::plugin::types::Argument;
 use super::bindings::Host_;
 use super::bindings::{AutocmdCallback, Callback, Callbacks, TimerFired};
+use super::bridge::{CallDeadline, OperationWakes};
 use super::cancellation::Cancellation;
 use super::convert::{
     argument_from_json, argument_to_json, callback_event_from_json, event_from_json,
@@ -42,6 +44,7 @@ pub(crate) struct Session {
     pub(crate) store: Store<WasmState>,
     pub(crate) instance: Host_,
     raw_instance: wasmtime::component::Instance,
+    deadline: CallDeadline,
 }
 
 pub(crate) struct SessionInit {
@@ -50,15 +53,26 @@ pub(crate) struct SessionInit {
     pub(crate) pending: PendingCalls,
     pub(crate) cancellation: Cancellation,
     pub(crate) pool: ProcessPool,
+    pub(crate) operation_wakes: OperationWakes,
 }
 
 impl Session {
     pub(crate) fn initialize(&mut self) -> Result<(), PluginError> {
         self.begin_call();
-        let result = self.instance.kawi_plugin_lifecycle().call_init(
-            &mut self.store,
-            u32::try_from(PROTOCOL_VERSION).unwrap_or(u32::MAX),
-        );
+        let instance = &self.instance;
+        let deadline = self.deadline.clone();
+        let result = flatten(block_on(
+            self.store.run_concurrent(async move |accessor| {
+                instance
+                    .kawi_plugin_lifecycle()
+                    .call_init(
+                        accessor,
+                        u32::try_from(PROTOCOL_VERSION).unwrap_or(u32::MAX),
+                    )
+                    .await
+            }),
+            &deadline,
+        ));
         match self.finish_call(result) {
             Err(error @ (PluginError::Timeout | PluginError::Restart | PluginError::Shutdown)) => {
                 Err(error)
@@ -71,12 +85,19 @@ impl Session {
 
     pub(crate) fn invoke(&mut self, command: &str, args: Value) -> Result<Value, PluginError> {
         let args = wasm_arguments(args)?;
+        let command = command.to_string();
         self.begin_call();
-        let result = self.instance.kawi_plugin_lifecycle().call_invoke_command(
-            &mut self.store,
-            command,
-            &args,
-        );
+        let instance = &self.instance;
+        let deadline = self.deadline.clone();
+        let result = flatten(block_on(
+            self.store.run_concurrent(async move |accessor| {
+                instance
+                    .kawi_plugin_lifecycle()
+                    .call_invoke_command(accessor, command, args)
+                    .await
+            }),
+            &deadline,
+        ));
         let result = self.finish_call(result)?;
         match result {
             Ok(value) => argument_to_json(value),
@@ -87,10 +108,17 @@ impl Session {
     pub(crate) fn event(&mut self, event: &str, payload: Value) -> Result<(), PluginError> {
         let event = event_from_json(event, payload).map_err(PluginError::Rpc)?;
         self.begin_call();
-        let result = self
-            .instance
-            .kawi_plugin_lifecycle()
-            .call_on_event(&mut self.store, &event);
+        let instance = &self.instance;
+        let deadline = self.deadline.clone();
+        let result = flatten(block_on(
+            self.store.run_concurrent(async move |accessor| {
+                instance
+                    .kawi_plugin_lifecycle()
+                    .call_on_event(accessor, event)
+                    .await
+            }),
+            &deadline,
+        ));
         self.finish_call(result)
     }
 
@@ -104,13 +132,7 @@ impl Session {
             registration,
             event: callback_event_from_json(event, payload).map_err(PluginError::Rpc)?,
         });
-        let callbacks = Callbacks::new(&mut self.store, &self.raw_instance)
-            .map_err(|error| PluginError::Trap(format!("wasm callback: {error:#}")))?;
-        self.begin_call();
-        let result = callbacks
-            .kawi_plugin_callback_handler()
-            .call_on_callback(&mut self.store, &callback);
-        self.finish_call(result)?.map_err(rpc_from_wit_error)
+        self.call_callback(callback)
     }
 
     pub(crate) fn timer_callback(
@@ -118,13 +140,23 @@ impl Session {
         timer: u64,
         payload: Option<String>,
     ) -> Result<(), PluginError> {
-        let callback = Callback::Timer(TimerFired { timer, payload });
+        self.call_callback(Callback::Timer(TimerFired { timer, payload }))
+    }
+
+    fn call_callback(&mut self, callback: Callback) -> Result<(), PluginError> {
         let callbacks = Callbacks::new(&mut self.store, &self.raw_instance)
             .map_err(|error| PluginError::Trap(format!("wasm callback: {error:#}")))?;
         self.begin_call();
-        let result = callbacks
-            .kawi_plugin_callback_handler()
-            .call_on_callback(&mut self.store, &callback);
+        let deadline = self.deadline.clone();
+        let result = flatten(block_on(
+            self.store.run_concurrent(async move |accessor| {
+                callbacks
+                    .kawi_plugin_callback_handler()
+                    .call_on_callback(accessor, callback)
+                    .await
+            }),
+            &deadline,
+        ));
         self.finish_call(result)?.map_err(rpc_from_wit_error)
     }
 
@@ -139,6 +171,10 @@ impl Session {
         self.store.data_mut().drain_output();
         finish_wasm_result(failure, result)
     }
+}
+
+fn flatten<T>(result: wasmtime::Result<wasmtime::Result<T>>) -> wasmtime::Result<T> {
+    result.and_then(|inner| inner)
 }
 
 fn finish_wasm_result<T>(
@@ -163,6 +199,30 @@ fn wasm_arguments(value: Value) -> Result<Vec<Argument>, PluginError> {
         .collect()
 }
 
+fn ensure_plugin_data(
+    plugin: &LoadedPlugin,
+    environment: &HostEnvironment,
+) -> Result<(), PluginError> {
+    let needs_data = plugin
+        .manifest
+        .capability_requests
+        .iter()
+        .any(|(_, scope)| {
+            matches!(
+                scope,
+                crate::capability::Scope::Paths(paths)
+                    if paths.iter().any(|path| crate::environment::uses_plugin_data(path))
+            )
+        });
+    if !needs_data {
+        return Ok(());
+    }
+    environment
+        .ensure_plugin_data()
+        .map(|_| ())
+        .map_err(|error| PluginError::Initialize(format!("cannot create plugin data: {error}")))
+}
+
 impl Session {
     pub(crate) fn open(
         plugin: &LoadedPlugin,
@@ -176,7 +236,9 @@ impl Session {
             pending,
             cancellation,
             pool,
+            operation_wakes,
         } = init;
+        ensure_plugin_data(plugin, environment)?;
         let path = plugin
             .component_path()
             .ok_or_else(|| PluginError::Initialize("missing component path".to_string()))?;
@@ -275,6 +337,7 @@ impl Session {
             pending,
             cancellation,
             timeout,
+            operation_wakes,
         );
         let process = ProcessRunner::with_pool(
             plugin.clone(),
@@ -297,8 +360,8 @@ impl Session {
         let pre = linker
             .instantiate_pre(&component)
             .map_err(|error| PluginError::Initialize(format!("wasm instantiate: {error}")))?;
-        let raw_instance = pre
-            .instantiate(&mut store)
+        let deadline = store.data().bridge.deadline();
+        let raw_instance = block_on(pre.instantiate_async(&mut store), &deadline)
             .map_err(|error| PluginError::Initialize(format!("wasm instantiate: {error}")))?;
         let instance = Host_::new(&mut store, &raw_instance)
             .map_err(|error| PluginError::Initialize(format!("wasm instantiate: {error}")))?;
@@ -307,6 +370,7 @@ impl Session {
             store,
             instance,
             raw_instance,
+            deadline,
         })
     }
 }

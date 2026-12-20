@@ -5,8 +5,8 @@ use kawi_process::{signal_group, ProcessSignal, ProcessSlot};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -15,6 +15,7 @@ mod reader;
 use reader::{spawn_reader, RawLine};
 
 const READER_BUFFER: usize = 1_024;
+const EVENT_BUFFER: usize = 64;
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const CANCEL_GRACE: Duration = Duration::from_millis(500);
 const EXIT_DRAIN: Duration = Duration::from_millis(250);
@@ -46,7 +47,7 @@ pub enum TaskEvent {
 }
 
 pub struct TaskRunner {
-    events: Receiver<TaskEvent>,
+    events: Mutex<Option<Receiver<TaskEvent>>>,
     cancel: Arc<AtomicBool>,
     force_kill: Arc<AtomicBool>,
     monitor: Option<JoinHandle<()>>,
@@ -116,7 +117,7 @@ impl TaskRunner {
             kawi_process::terminate(&mut child);
             return Err(anyhow::anyhow!("start task output readers"));
         }
-        let (sender, events) = mpsc::channel();
+        let (sender, events) = mpsc::sync_channel(EVENT_BUFFER);
         let cancel = Arc::new(AtomicBool::new(false));
         let force_kill = Arc::new(AtomicBool::new(false));
         let parser = Parser::new(spec.parser.clone());
@@ -147,7 +148,7 @@ impl TaskRunner {
             }
         };
         Ok(Self {
-            events,
+            events: Mutex::new(Some(events)),
             cancel,
             force_kill,
             monitor: Some(monitor),
@@ -155,7 +156,11 @@ impl TaskRunner {
     }
 
     pub fn try_recv(&self) -> Option<TaskEvent> {
-        self.events.try_recv().ok()
+        self.events
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_ref()
+            .and_then(|events| events.try_recv().ok())
     }
 
     pub fn cancel(&self) {
@@ -166,6 +171,12 @@ impl TaskRunner {
 impl Drop for TaskRunner {
     fn drop(&mut self) {
         self.force_kill.store(true, Ordering::SeqCst);
+        let receiver = self
+            .events
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        drop(receiver);
         if let Some(monitor) = self.monitor.take() {
             let _ = monitor.join();
         }
@@ -177,7 +188,7 @@ fn monitor(
     mut child: Child,
     raw: Receiver<RawLine>,
     mut parser: Parser,
-    events: Sender<TaskEvent>,
+    events: SyncSender<TaskEvent>,
     wake: Sender<()>,
     cancel: Arc<AtomicBool>,
     force_kill: Arc<AtomicBool>,
@@ -251,7 +262,7 @@ fn monitor(
 }
 
 fn emit_line(
-    events: &Sender<TaskEvent>,
+    events: &SyncSender<TaskEvent>,
     wake: &Sender<()>,
     parser: &mut Parser,
     root: &Path,

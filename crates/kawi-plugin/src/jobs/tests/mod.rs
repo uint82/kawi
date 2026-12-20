@@ -40,6 +40,7 @@ fn plugin(name: &str) -> LoadedPlugin {
         path: std::env::temp_dir().join("plugin.toml"),
         computed_hash: None,
         disabled_reason: None,
+        data_dir: None,
     }
 }
 

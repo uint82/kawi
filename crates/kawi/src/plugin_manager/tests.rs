@@ -28,7 +28,9 @@ fn manager(root: &Path) -> PluginManager {
     manager.configure_for_test(
         root.join("installed"),
         root.join("dev"),
+        root.join("plugin-data"),
         root.join("plugins.lock"),
+        root.join("plugins.toml"),
     );
     fs::create_dir_all(root.join("installed")).unwrap();
     fs::create_dir_all(root.join("dev")).unwrap();
@@ -196,5 +198,144 @@ fn failed_lock_write_restores_the_previous_install() {
     fs::create_dir_all(&manager.lock_path).unwrap();
     assert!(manager.apply_update(&update).is_err());
     assert!(root.join("installed/echo/old-marker").is_file());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn remove_deletes_plugin_code_data_and_settings() {
+    let root = temp_dir("remove-storage");
+    let mut manager = manager(&root);
+    set_client(&mut manager, client(""));
+    let prepared = manager
+        .prepare_install(&PluginSpec::parse("owner/repo").unwrap())
+        .unwrap();
+    manager.apply_install(&prepared).unwrap();
+    fs::create_dir_all(root.join("plugin-data/echo")).unwrap();
+    fs::write(root.join("plugin-data/echo/state"), "private").unwrap();
+    fs::write(
+        root.join("plugins.toml"),
+        "[echo]\nsize = 4\n[other]\nkeep = true\n",
+    )
+    .unwrap();
+
+    manager.remove("echo").unwrap();
+
+    assert!(!root.join("installed/echo").exists());
+    assert!(!root.join("plugin-data/echo").exists());
+    assert!(!manager.lock().plugins.contains_key("echo"));
+    let settings = fs::read_to_string(root.join("plugins.toml")).unwrap();
+    assert!(!settings.contains("[echo]"));
+    assert!(settings.contains("[other]"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn failed_lock_write_restores_removed_code_data_and_settings() {
+    let root = temp_dir("remove-rollback");
+    let mut manager = manager(&root);
+    set_client(&mut manager, client(""));
+    let prepared = manager
+        .prepare_install(&PluginSpec::parse("owner/repo").unwrap())
+        .unwrap();
+    manager.apply_install(&prepared).unwrap();
+    fs::create_dir_all(root.join("plugin-data/echo")).unwrap();
+    fs::write(root.join("plugin-data/echo/state"), "private").unwrap();
+    let settings = "[echo]\nsize = 4\n";
+    fs::write(root.join("plugins.toml"), settings).unwrap();
+    manager.lock_path = root.join("lockdir");
+    fs::create_dir_all(&manager.lock_path).unwrap();
+
+    let error = manager.remove("echo").unwrap_err();
+
+    assert!(error.contains("lockdir"));
+    assert!(root.join("installed/echo/plugin.toml").is_file());
+    assert_eq!(
+        fs::read_to_string(root.join("plugin-data/echo/state")).unwrap(),
+        "private"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("plugins.toml")).unwrap(),
+        settings
+    );
+    assert!(manager.lock().plugins.contains_key("echo"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn invalid_settings_abort_removal_without_changing_plugin_state() {
+    let root = temp_dir("remove-invalid-settings");
+    let mut manager = manager(&root);
+    set_client(&mut manager, client(""));
+    let prepared = manager
+        .prepare_install(&PluginSpec::parse("owner/repo").unwrap())
+        .unwrap();
+    manager.apply_install(&prepared).unwrap();
+    fs::create_dir_all(root.join("plugin-data/echo")).unwrap();
+    fs::write(root.join("plugins.toml"), "[echo\n").unwrap();
+
+    let error = manager.remove("echo").unwrap_err();
+
+    assert!(error.contains("plugin settings"));
+    assert!(root.join("installed/echo/plugin.toml").is_file());
+    assert!(root.join("plugin-data/echo").is_dir());
+    assert_eq!(
+        fs::read_to_string(root.join("plugins.toml")).unwrap(),
+        "[echo\n"
+    );
+    assert!(manager.lock().plugins.contains_key("echo"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn update_preserves_plugin_data() {
+    let root = temp_dir("update-data");
+    let mut manager = manager(&root);
+    set_client(&mut manager, client(""));
+    let prepared = manager
+        .prepare_install(&PluginSpec::parse("owner/repo").unwrap())
+        .unwrap();
+    manager.apply_install(&prepared).unwrap();
+    fs::create_dir_all(root.join("plugin-data/echo")).unwrap();
+    fs::write(root.join("plugin-data/echo/state"), "private").unwrap();
+
+    set_client(
+        &mut manager,
+        client_at("", "1123456789abcdef0123456789abcdef01234567"),
+    );
+    let update = manager.prepare_update("echo").unwrap();
+    manager.apply_update(&update).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(root.join("plugin-data/echo/state")).unwrap(),
+        "private"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn failed_update_preserves_plugin_data() {
+    let root = temp_dir("update-data-rollback");
+    let mut manager = manager(&root);
+    set_client(&mut manager, client(""));
+    let prepared = manager
+        .prepare_install(&PluginSpec::parse("owner/repo").unwrap())
+        .unwrap();
+    manager.apply_install(&prepared).unwrap();
+    fs::create_dir_all(root.join("plugin-data/echo")).unwrap();
+    fs::write(root.join("plugin-data/echo/state"), "private").unwrap();
+    set_client(
+        &mut manager,
+        client_at("", "1123456789abcdef0123456789abcdef01234567"),
+    );
+    let update = manager.prepare_update("echo").unwrap();
+    manager.lock_path = root.join("lockdir");
+    fs::create_dir_all(&manager.lock_path).unwrap();
+
+    assert!(manager.apply_update(&update).is_err());
+
+    assert_eq!(
+        fs::read_to_string(root.join("plugin-data/echo/state")).unwrap(),
+        "private"
+    );
     fs::remove_dir_all(root).unwrap();
 }

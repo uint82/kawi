@@ -51,6 +51,7 @@ fn plugin_with_subscriptions(component: &str, subscribes: Vec<String>) -> Loaded
         path: dir.join("plugin.toml"),
         computed_hash: None,
         disabled_reason: None,
+        data_dir: None,
     }
 }
 

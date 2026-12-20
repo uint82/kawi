@@ -117,11 +117,6 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires a live child process; covered by app WASM job tests",
     },
     Uncovered {
-        name: "process.poll",
-        reason:
-            "requires a live child process and queued WASM events; covered by app WASM job tests",
-    },
-    Uncovered {
         name: "task.list",
         reason: "requires configured project tasks; covered by app WASM task tests",
     },
@@ -131,10 +126,6 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
     },
     Uncovered {
         name: "task.status",
-        reason: "requires configured project tasks; covered by app WASM task tests",
-    },
-    Uncovered {
-        name: "task.poll",
         reason: "requires configured project tasks; covered by app WASM task tests",
     },
     Uncovered {
