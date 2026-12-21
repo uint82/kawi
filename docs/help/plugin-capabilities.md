@@ -154,7 +154,7 @@ editor_keymaps::set(&editor_keymaps::KeymapSpec {
 
 ## Visual customization
 
-`editor.decorations` enables `editor.set_decorations` and the WASM `editor-decorations` and `editor-signs` interfaces. Visual decorations and signs are stored independently, so updating one does not clear the other. The call selects `all`, `visual`, or `signs`; it defaults to `all`. Decorations are data: the host owns layout, colors, and rendering. They remain until the plugin replaces them, the buffer closes, or the plugin stops. A revision change can leave them briefly stale until the next publish.
+`editor.decorations` enables `editor.set_decorations` and the WASM `editor-decorations` and `editor-signs` interfaces. Visual decorations and signs are stored independently, so updating one does not clear the other. The call selects `all`, `visual`, or `signs`; it defaults to `all`. Decorations are data: the host owns layout, colors, rendering, and rebasing them across buffer edits. They remain until the plugin replaces them, the buffer closes, the plugin stops, or so many edits arrive that the host can no longer rebase them.
 
 Plugins declare named decoration groups in `plugin.toml`:
 
