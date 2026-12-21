@@ -81,9 +81,9 @@ Work:
   version interact during install and load.
 - Decouple SDK and WIT versions in tests, release checklist, authoring docs,
   and scaffold metadata. Expose the SDK target WIT version and test it. Add a
-  CI guard against the last released contract: a WIT content change needs a
-  WIT minor bump and an SDK minor bump. Release host support before a new
-  contract SDK.
+  CI guard against the last release and the change base: contract edits need a
+  version bump in the same change and, since the last release, the next WIT
+  minor plus an SDK minor bump. Release host support before a new contract SDK.
 - Add pinned fixtures built against an older WIT revision and the current
   revision. Test that the current fixture loads and the old one fails closed
   with a message naming the required and found versions and the rebuild step.
@@ -270,7 +270,7 @@ milestones.
 | Milestone | Scope | Exit criteria |
 | --- | --- | --- |
 | R0 | Accept this plan and mark Phase 4 postponed in `plugin-v2.md`. | This document is linked from `plugin-v2.md`. |
-| R1 | Compatibility policy, SDK/WIT version decoupling and bump guard, version fixtures, load errors, contract checklist. | SDK and WIT versions release independently with enforced contract bumps; current and old fixtures behave as documented; policy is published. |
+| R1 | Compatibility policy, SDK/WIT version decoupling and bump guard, version fixtures, load errors, contract checklist. | SDK and WIT versions release independently with enforced contract bumps and an SDK-only release proven in supporting released Kawi; current and old fixtures behave as documented; policy is published. |
 | R2 | Safety matrix and gap fixes. | No unexplained matrix gaps; high and medium findings closed or accepted in writing. |
 | R3 | Headless test harness, template test, error message pass, authoring docs. | Template plugin can test, build, inspect, and run headlessly. |
 | R4 | Formatter stress plugin and triage. | Formatter is usable; findings logged; blockers fixed or split into slices. |
