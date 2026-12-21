@@ -29,12 +29,19 @@ pub use kawi::plugin::{
 pub use offsets::{byte_offset, position_at};
 pub use wit_bindgen::{FutureReader, StreamReader};
 
+/// The `kawi:plugin` WIT contract version this SDK targets.
+///
+/// It tracks the bundled WIT package, not the SDK crate version.
+pub const WIT_VERSION: &str = "0.14.0";
+
 #[cfg(test)]
 mod tests {
+    use super::WIT_VERSION;
+
     #[test]
-    fn wit_package_version_matches_the_crate_version() {
+    fn wit_package_matches_the_sdk_target() {
         let wit = include_str!("../wit/plugin.wit");
-        let expected = format!("package kawi:plugin@{};", env!("CARGO_PKG_VERSION"));
-        assert!(wit.contains(&expected));
+        let package = format!("package kawi:plugin@{WIT_VERSION};");
+        assert!(wit.starts_with(&package));
     }
 }
