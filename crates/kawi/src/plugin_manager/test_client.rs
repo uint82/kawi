@@ -10,6 +10,7 @@ pub(crate) struct FakeClient {
     component: Vec<u8>,
     tag: String,
     commit: String,
+    signer: String,
 }
 
 impl ReleaseClient for FakeClient {
@@ -17,6 +18,7 @@ impl ReleaseClient for FakeClient {
         Ok(ResolvedRelease {
             tag: self.tag.clone(),
             commit: self.commit.clone(),
+            signer: self.signer.clone(),
             author: "owner".to_string(),
             manifest: self.manifest.clone(),
             component: "plugin.wasm".to_string(),
@@ -30,19 +32,26 @@ impl ReleaseClient for FakeClient {
 }
 
 pub(crate) fn client(extra: &str) -> FakeClient {
+    client_signed(
+        extra,
+        "0123456789abcdef0123456789abcdef01234567",
+        "Owner <owner@example.com>",
+    )
+}
+
+pub(crate) fn client_at(extra: &str, commit: &str) -> FakeClient {
+    client_signed(extra, commit, "Owner <owner@example.com>")
+}
+
+pub(crate) fn client_signed(extra: &str, commit: &str, signer: &str) -> FakeClient {
     let component = fixture();
     FakeClient {
         manifest: manifest(&component, extra),
         component,
         tag: "v1.0.0".to_string(),
-        commit: "0123456789abcdef0123456789abcdef01234567".to_string(),
+        commit: commit.to_string(),
+        signer: signer.to_string(),
     }
-}
-
-pub(crate) fn client_at(extra: &str, commit: &str) -> FakeClient {
-    let mut client = client(extra);
-    client.commit = commit.to_string();
-    client
 }
 
 fn fixture() -> Vec<u8> {

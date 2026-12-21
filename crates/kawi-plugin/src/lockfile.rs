@@ -26,6 +26,8 @@ pub struct LockedPlugin {
     #[serde(default)]
     pub reference: Option<String>,
     pub commit: String,
+    #[serde(default)]
+    pub signer: Option<String>,
     pub sha256: String,
     pub api: u64,
     #[serde(default = "default_enabled")]
@@ -160,6 +162,7 @@ mod tests {
             source: "owner/repo".to_string(),
             reference: Some("v1.0.0".to_string()),
             commit: "abc".to_string(),
+            signer: Some("Owner <owner@example.com>".to_string()),
             sha256: "sha256:def".to_string(),
             api: 1,
             enabled: true,
@@ -174,6 +177,19 @@ mod tests {
         lock.plugins.insert("echo".to_string(), locked());
         lock.save(&path).unwrap();
         assert_eq!(PluginLock::load(&path).unwrap().plugins["echo"], locked());
+    }
+
+    #[test]
+    fn legacy_lockfile_without_signer_loads() {
+        let dir = temp_dir("legacy");
+        let path = dir.join("plugins.lock");
+        fs::write(
+            &path,
+            "version = 1\n\n[plugins.echo]\nsource = \"owner/repo\"\ncommit = \"abc\"\nsha256 = \"sha256:def\"\napi = 1\n",
+        )
+        .unwrap();
+        let lock = PluginLock::load(&path).unwrap();
+        assert_eq!(lock.plugins["echo"].signer, None);
     }
 
     #[test]

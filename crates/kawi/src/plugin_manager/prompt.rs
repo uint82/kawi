@@ -32,6 +32,7 @@ impl PluginPrompt {
             format!("repository: {}", prepared.spec.source()),
             format!("release: {}", prepared.tag),
             format!("commit: {}", prepared.commit),
+            format!("signer: {}", prepared.signer),
             format!("api: {}", prepared.api),
             format!("sha256: {}", prepared.sha256),
             "host apis:".to_string(),
@@ -60,6 +61,7 @@ impl PluginPrompt {
             format!("plugin: {}", prepared.name),
             format!("version: {}", prepared.version),
             format!("commit: {}", prepared.commit),
+            format!("signer: {}", prepared.signer),
             format!("api: {}", prepared.api),
             "new or widened host apis:".to_string(),
         ];
