@@ -10,8 +10,15 @@ use ropey::Rope;
 use super::style::PluginStyles;
 
 mod items;
+mod rebase;
 
 use items::{Highlight, PluginVirtualText, SignMark};
+use rebase::{rebase_items, RemapEdits};
+
+pub(crate) struct DecorationSnapshot<'a> {
+    pub(crate) rope: &'a Rope,
+    pub(crate) revision: u64,
+}
 
 #[derive(Default)]
 pub(crate) struct PluginDecorations {
@@ -23,6 +30,8 @@ struct DecorationSet {
     highlights: Vec<Highlight>,
     virtual_texts: Vec<PluginVirtualText>,
     signs: Vec<SignMark>,
+    revision: u64,
+    snapshot: Rope,
 }
 
 impl PluginDecorations {
@@ -32,12 +41,12 @@ impl PluginDecorations {
         buffer: usize,
         scope: DecorationScope,
         decorations: &[ProtocolDecoration],
-        snapshot: &Rope,
+        snapshot: DecorationSnapshot<'_>,
         styles: &PluginStyles,
     ) -> Result<(), RpcError> {
-        let incoming = DecorationSet::new(decorations, snapshot, plugin, styles)?;
+        let incoming = DecorationSet::new(decorations, snapshot.rope, plugin, styles)?;
         let key = (plugin.to_string(), buffer);
-        let set = match scope {
+        let mut set = match scope {
             DecorationScope::All => incoming,
             DecorationScope::Visual => {
                 let mut set = self.sets.remove(&key).unwrap_or_default();
@@ -51,6 +60,7 @@ impl PluginDecorations {
                 set
             }
         };
+        set.anchor(snapshot.revision, snapshot.rope.clone());
         self.sets.insert(key, set);
         Ok(())
     }
@@ -63,6 +73,25 @@ impl PluginDecorations {
 
     pub(crate) fn remove_plugin(&mut self, plugin: &str) {
         self.sets.retain(|(name, _), _| name != plugin);
+    }
+
+    pub(crate) fn rebase(&mut self, editor: &Editor) -> bool {
+        self.rebase_sets(editor, None)
+    }
+
+    pub(crate) fn rebase_buffer(&mut self, editor: &Editor, buffer: usize) -> bool {
+        self.rebase_sets(editor, Some(buffer))
+    }
+
+    fn rebase_sets(&mut self, editor: &Editor, only: Option<usize>) -> bool {
+        let mut changed = false;
+        for ((_, buffer), set) in &mut self.sets {
+            if only.is_some_and(|only| only != *buffer) {
+                continue;
+            }
+            changed |= set.rebase(*buffer, editor);
+        }
+        changed
     }
 
     pub(crate) fn retain_live(&mut self, editor: &Editor) {
@@ -172,6 +201,43 @@ impl DecorationSet {
             }
         }
         Ok(())
+    }
+
+    fn rebase(&mut self, buffer: usize, editor: &Editor) -> bool {
+        let Some(revision) = editor.buffer_revision_at(buffer) else {
+            return false;
+        };
+        if self.revision == revision {
+            return false;
+        }
+        let Some(snapshot) = editor.buffer_snapshot(buffer) else {
+            return false;
+        };
+        let Some(edits) = editor.buffer_text_edits_since(buffer, self.revision) else {
+            self.clear();
+            self.anchor(revision, snapshot);
+            return true;
+        };
+        let remap = RemapEdits::new(edits, snapshot.len_chars());
+        let changed = !remap.is_empty();
+        if changed {
+            rebase_items(&mut self.highlights, &remap, &self.snapshot, &snapshot);
+            rebase_items(&mut self.virtual_texts, &remap, &self.snapshot, &snapshot);
+            rebase_items(&mut self.signs, &remap, &self.snapshot, &snapshot);
+        }
+        self.anchor(revision, snapshot);
+        changed
+    }
+
+    fn anchor(&mut self, revision: u64, snapshot: Rope) {
+        self.revision = revision;
+        self.snapshot = snapshot;
+    }
+
+    fn clear(&mut self) {
+        self.highlights.clear();
+        self.virtual_texts.clear();
+        self.signs.clear();
     }
 
     fn retheme(&mut self, plugin: &str, styles: &PluginStyles) {

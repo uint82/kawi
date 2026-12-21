@@ -23,6 +23,7 @@ impl App {
         self.plugins
             .sync_plugin_state(&mut self.editor, &mut self.problems, &self.windows, focus);
         self.plugins.dispatch_due_timers(Instant::now());
+        redraw |= self.plugin_decorations.rebase(&self.editor);
         self.plugin_decorations.retain_live(&self.editor);
         redraw
     }

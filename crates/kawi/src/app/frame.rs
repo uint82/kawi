@@ -30,6 +30,7 @@ impl App {
         out: &mut Stdout,
         renderer: &mut render::Renderer,
     ) -> Result<()> {
+        self.plugin_decorations.rebase(&self.editor);
         self.refresh_bracket_match();
         self.prepare_completion_overlay();
         self.sync_explorer_marks();

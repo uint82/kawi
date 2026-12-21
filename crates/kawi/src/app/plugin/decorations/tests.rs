@@ -9,21 +9,21 @@ use ropey::Rope;
 use super::*;
 use crate::app::plugin::style::PluginStyles;
 
-fn position(line: usize, byte_column: usize) -> Position {
+pub(super) fn position(line: usize, byte_column: usize) -> Position {
     Position { line, byte_column }
 }
 
-fn styles() -> PluginStyles {
+pub(super) fn styles() -> PluginStyles {
     PluginStyles::new(&PluginCatalog::default(), &Theme::default())
 }
 
-fn ui_style(style: ProtocolStyle) -> PluginStyle {
+pub(super) fn ui_style(style: ProtocolStyle) -> PluginStyle {
     styles()
         .resolve("demo", &DecorationRef::Style(style))
         .expect("style")
 }
 
-fn highlight(start: Position, end: Position, style: ProtocolStyle) -> Decoration {
+pub(super) fn highlight(start: Position, end: Position, style: ProtocolStyle) -> Decoration {
     Decoration::Highlight {
         start,
         end,
@@ -32,7 +32,7 @@ fn highlight(start: Position, end: Position, style: ProtocolStyle) -> Decoration
     }
 }
 
-fn virtual_text(line: usize, text: &str, style: ProtocolStyle) -> Decoration {
+pub(super) fn virtual_text(line: usize, text: &str, style: ProtocolStyle) -> Decoration {
     Decoration::VirtualText {
         line,
         text: text.to_string(),
@@ -41,7 +41,7 @@ fn virtual_text(line: usize, text: &str, style: ProtocolStyle) -> Decoration {
     }
 }
 
-fn sign(line: usize, text: &str, style: ProtocolStyle) -> Decoration {
+pub(super) fn sign(line: usize, text: &str, style: ProtocolStyle) -> Decoration {
     Decoration::Sign {
         line,
         text: text.to_string(),
@@ -59,7 +59,10 @@ fn set(
         1,
         DecorationScope::All,
         decorations_list,
-        &Rope::from_str("alpha\nbeta\ngamma\n"),
+        DecorationSnapshot {
+            rope: &Rope::from_str("alpha\nbeta\ngamma\n"),
+            revision: 0,
+        },
         &styles(),
     )
 }
@@ -177,7 +180,10 @@ fn retain_live_drops_closed_buffers_only() {
                 position(0, 1),
                 ProtocolStyle::Info,
             )],
-            &Rope::from_str("alpha\n"),
+            DecorationSnapshot {
+                rope: &Rope::from_str("alpha\n"),
+                revision: 0,
+            },
             &styles(),
         )
         .unwrap();

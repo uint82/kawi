@@ -1,11 +1,12 @@
 use kawi_plugin::{
-    validate_decoration_scope, validate_decorations, validate_statusline, RpcError,
-    SetDecorationsParams, SetStatuslineParams,
+    validate_decoration_scope, validate_decorations, validate_statusline, DecorationScope,
+    RpcError, SetDecorationsParams, SetStatuslineParams,
 };
 use serde_json::Value;
 
 use super::super::App;
 use super::host_methods::invalid_params;
+use super::DecorationSnapshot;
 
 impl App {
     pub(super) fn plugin_set_decorations(
@@ -28,12 +29,18 @@ impl App {
         let snapshot = self.editor.buffer_snapshot(buffer).ok_or_else(|| {
             RpcError::stale_buffer(params.buffer, self.editor.buffer_number() as u64)
         })?;
+        if params.scope != DecorationScope::All {
+            self.plugin_decorations.rebase_buffer(&self.editor, buffer);
+        }
         self.plugin_decorations.set(
             plugin,
             buffer,
             params.scope,
             &params.decorations,
-            &snapshot,
+            DecorationSnapshot {
+                rope: &snapshot,
+                revision: current,
+            },
             &self.plugin_styles,
         )?;
         Ok(Value::Null)

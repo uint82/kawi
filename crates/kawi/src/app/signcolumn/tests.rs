@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::git::GitSession;
+use crate::app::plugin::DecorationSnapshot;
 use crate::keymap::Flavor;
 use crate::options::SignColumnMode;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -307,6 +308,7 @@ fn plugin_signs_show_and_outrank_git_signs() {
     app.signcolumn = SignColumnMode::Auto;
     let buffer = app.editor.buffer_number();
     let snapshot = app.editor.document_snapshot();
+    let revision = app.editor.buffer_revision();
     app.plugin_decorations
         .set(
             "visual",
@@ -318,7 +320,10 @@ fn plugin_signs_show_and_outrank_git_signs() {
                 group: None,
                 style: Some(DecorationStyle::Error),
             }],
-            &snapshot,
+            DecorationSnapshot {
+                rope: &snapshot,
+                revision,
+            },
             &app.plugin_styles,
         )
         .unwrap();
