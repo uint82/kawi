@@ -68,39 +68,35 @@ find awkward APIs and provide evidence for any new host API.
 
 ### 1. Compatibility
 
-WIT is already versioned and components built against another package version
-fail to load because imports carry the versioned interface name. We still need
-a written rule for contract changes and fixtures that prove both the load and
-failure paths stay clear.
+WIT is versioned. During Experimental, each contract revision bumps the WIT
+minor, the breaking boundary under 0.x semver, so components built for the old
+contract fail to load. SDK crate releases must not do that: SDK and WIT
+versions release independently. Policy and slices:
+`docs/design/plugin-versioning.md`.
 
 Work:
 
-- Write one compatibility policy for the Experimental contract:
-  - The WIT package version identifies the exact contract. The SDK crate version
-    and WIT package version stay in sync.
-  - Removing or renaming an interface, function, type, record field, or variant
-    case is breaking. Changing a signature, async shape, error contract,
-    capability requirement, or scope semantics is breaking.
-  - Additive WIT changes still need a package revision while Experimental, so
-    components must be rebuilt. Do not imply old components keep loading.
-  - A component targeting another version fails before activation with a
-    message naming the required and found versions and the rebuild step.
-  - The manifest `protocol` field and WIT package version have separate jobs.
-    Document both and how they interact during install and load.
+- Publish the Experimental compatibility policy: what is breaking, contract
+  and SDK version rules, and how the manifest `protocol` field and WIT package
+  version interact during install and load.
+- Decouple SDK and WIT versions in tests, release checklist, authoring docs,
+  and scaffold metadata. Remove the test that ties the crate version to the
+  WIT package version. SDK-only releases update only SDK metadata.
 - Add pinned fixtures built against an older WIT revision and the current
   revision. Test that the current fixture loads and the old one fails closed
-  with the documented error. Include a malformed or missing-version case if the
-  runtime can reach it without inventing a new format.
-- Add a contract-change checklist to the existing release and freeze workflow:
-  classify the change, update the WIT package, metadata, frozen snapshot, SDK
-  version, fixtures, and docs together.
+  with a message naming the required and found versions and the rebuild step.
+  Include a malformed or missing-version case if the runtime can reach it
+  without inventing a new format.
+- Add a contract-change checklist to the release and freeze workflow: classify
+  the change, update WIT, metadata, frozen snapshot, host outputs, fixtures,
+  and docs; bump the SDK version only for its own changes.
 
-Done when the policy is published, old and current fixtures prove the promised
-behavior with readable errors, and contract PRs have one checklist to follow.
+Done when the policy is published, SDK and WIT versions can release
+independently, old and current fixtures prove the promised behavior with
+readable errors, and contract PRs have one checklist to follow.
 
-The full compatibility and deprecation policy with conformance tests remains
-P4.5. This workstream pulls forward the version compatibility part because the
-Rust path needs it now.
+Full compatibility and deprecation policy with conformance tests remain P4.5.
+This pulls forward version compatibility because the Rust path needs it now.
 
 ### 2. Safety
 
@@ -272,7 +268,7 @@ milestones.
 | Milestone | Scope | Exit criteria |
 | --- | --- | --- |
 | R0 | Accept this plan and mark Phase 4 postponed in `plugin-v2.md`. | This document is linked from `plugin-v2.md`. |
-| R1 | Compatibility policy, version fixtures, load errors, contract checklist. | Current and old fixtures behave as documented; policy is published. |
+| R1 | Compatibility policy, SDK/WIT version decoupling, version fixtures, load errors, contract checklist. | SDK and WIT versions release independently; current and old fixtures behave as documented; policy is published. |
 | R2 | Safety matrix and gap fixes. | No unexplained matrix gaps; high and medium findings closed or accepted in writing. |
 | R3 | Headless test harness, template test, error message pass, authoring docs. | Template plugin can test, build, inspect, and run headlessly. |
 | R4 | Formatter stress plugin and triage. | Formatter is usable; findings logged; blockers fixed or split into slices. |
