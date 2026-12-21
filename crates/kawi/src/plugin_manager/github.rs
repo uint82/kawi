@@ -18,6 +18,7 @@ const MAX_RELEASES: usize = 30;
 pub(crate) struct ResolvedRelease {
     pub(crate) tag: String,
     pub(crate) commit: String,
+    pub(crate) signer: String,
     pub(crate) author: String,
     pub(crate) manifest: String,
     pub(crate) component: String,
@@ -104,7 +105,7 @@ impl GithubClient {
         spec: &PluginSpec,
         release: ApiRelease,
     ) -> Result<ReleaseInfo, String> {
-        let commit = self.resolve_commit(spec, &release.tag_name)?;
+        let signed = self.verify_release_tag(spec, &release.tag_name)?;
         let author = release
             .author
             .map(|author| author.login)
@@ -112,7 +113,8 @@ impl GithubClient {
             .unwrap_or_else(|| spec.owner.clone());
         Ok(ReleaseInfo {
             tag: release.tag_name,
-            commit,
+            commit: signed.commit,
+            signer: signed.signer,
             author,
             assets: release
                 .assets
@@ -123,6 +125,23 @@ impl GithubClient {
                 })
                 .collect(),
         })
+    }
+
+    fn verify_release_tag(&self, spec: &PluginSpec, tag: &str) -> Result<VerifiedTag, String> {
+        let url = format!(
+            "{API_ROOT}/repos/{}/{}/git/ref/tags/{}",
+            spec.owner,
+            spec.repo,
+            encode_ref_path(tag)
+        );
+        let reference: ApiRef = self.http.get_json(&url, MAX_MANIFEST_BYTES)?;
+        let tag_sha = tag_object_sha(tag, &reference)?;
+        let url = format!(
+            "{API_ROOT}/repos/{}/{}/git/tags/{tag_sha}",
+            spec.owner, spec.repo
+        );
+        let tag_object: ApiTag = self.http.get_json(&url, MAX_MANIFEST_BYTES)?;
+        validate_signed_tag(tag, tag_object)
     }
 
     fn resolve_commit(&self, spec: &PluginSpec, reference: &str) -> Result<String, String> {
@@ -187,6 +206,7 @@ impl ReleaseClient for GithubClient {
         Ok(ResolvedRelease {
             tag: release.tag,
             commit: release.commit,
+            signer: release.signer,
             author: release.author,
             manifest,
             component: component.to_string(),
@@ -203,8 +223,15 @@ impl ReleaseClient for GithubClient {
 struct ReleaseInfo {
     tag: String,
     commit: String,
+    signer: String,
     author: String,
     assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Debug)]
+struct VerifiedTag {
+    commit: String,
+    signer: String,
 }
 
 #[derive(Debug)]
@@ -238,4 +265,181 @@ struct ApiAsset {
 #[derive(Debug, Deserialize)]
 struct ApiCommit {
     sha: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiRef {
+    object: ApiGitObject,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiGitObject {
+    #[serde(rename = "type")]
+    kind: String,
+    sha: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiTag {
+    tag: String,
+    #[serde(default)]
+    tagger: Option<ApiTagger>,
+    object: ApiGitObject,
+    verification: ApiVerification,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiTagger {
+    name: String,
+    email: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiVerification {
+    verified: bool,
+    reason: String,
+}
+
+fn tag_object_sha(tag: &str, reference: &ApiRef) -> Result<String, String> {
+    if reference.object.kind != "tag" {
+        return Err(format!("release tag {tag} is not a signed annotated tag"));
+    }
+    Ok(reference.object.sha.clone())
+}
+
+fn validate_signed_tag(tag: &str, tag_object: ApiTag) -> Result<VerifiedTag, String> {
+    if tag_object.tag != tag {
+        return Err(format!(
+            "release tag object names {} instead of {tag}",
+            tag_object.tag
+        ));
+    }
+    if tag_object.object.kind != "commit" {
+        return Err(format!("release tag {tag} does not point to a commit"));
+    }
+    if !tag_object.verification.verified || tag_object.verification.reason != "valid" {
+        return Err(format!(
+            "release tag {tag} is not signed with a verified key ({})",
+            tag_object.verification.reason
+        ));
+    }
+    let Some(tagger) = tag_object.tagger else {
+        return Err(format!("release tag {tag} has no tagger identity"));
+    };
+    let name = tagger.name.trim();
+    let email = tagger.email.trim();
+    if name.is_empty() || email.is_empty() {
+        return Err(format!("release tag {tag} has no tagger identity"));
+    }
+    Ok(VerifiedTag {
+        commit: tag_object.object.sha,
+        signer: format!("{name} <{email}>"),
+    })
+}
+
+fn encode_ref_path(value: &str) -> String {
+    value
+        .split('/')
+        .map(encode_path_segment)
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference(kind: &str) -> ApiRef {
+        ApiRef {
+            object: ApiGitObject {
+                kind: kind.to_string(),
+                sha: "tag-sha".to_string(),
+            },
+        }
+    }
+
+    fn tag_object(verified: bool, reason: &str) -> ApiTag {
+        ApiTag {
+            tag: "v1.0.0".to_string(),
+            tagger: Some(ApiTagger {
+                name: "Owner".to_string(),
+                email: "owner@example.com".to_string(),
+            }),
+            object: ApiGitObject {
+                kind: "commit".to_string(),
+                sha: "commit-sha".to_string(),
+            },
+            verification: ApiVerification {
+                verified,
+                reason: reason.to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn accepts_an_annotated_tag_reference() {
+        assert_eq!(
+            tag_object_sha("v1.0.0", &reference("tag")).unwrap(),
+            "tag-sha"
+        );
+    }
+
+    #[test]
+    fn rejects_a_lightweight_tag_reference() {
+        let error = tag_object_sha("v1.0.0", &reference("commit")).unwrap_err();
+        assert!(error.contains("not a signed annotated tag"));
+    }
+
+    #[test]
+    fn parses_and_accepts_a_verified_tag() {
+        let json = r#"{
+            "tag": "v1.0.0",
+            "tagger": {"name": "Owner", "email": "owner@example.com"},
+            "object": {"type": "commit", "sha": "commit-sha"},
+            "verification": {"verified": true, "reason": "valid"}
+        }"#;
+        let tag: ApiTag = serde_json::from_str(json).unwrap();
+        let signed = validate_signed_tag("v1.0.0", tag).unwrap();
+        assert_eq!(signed.commit, "commit-sha");
+        assert_eq!(signed.signer, "Owner <owner@example.com>");
+    }
+
+    #[test]
+    fn rejects_an_unsigned_tag() {
+        let error = validate_signed_tag("v1.0.0", tag_object(false, "unsigned")).unwrap_err();
+        assert!(error.contains("unsigned"));
+    }
+
+    #[test]
+    fn rejects_a_tag_signed_with_an_unknown_key() {
+        let error = validate_signed_tag("v1.0.0", tag_object(false, "unknown_key")).unwrap_err();
+        assert!(error.contains("unknown_key"));
+    }
+
+    #[test]
+    fn rejects_a_tag_pointing_to_a_tree() {
+        let mut tag = tag_object(true, "valid");
+        tag.object.kind = "tree".to_string();
+        let error = validate_signed_tag("v1.0.0", tag).unwrap_err();
+        assert!(error.contains("does not point to a commit"));
+    }
+
+    #[test]
+    fn rejects_a_tag_object_for_another_tag() {
+        let error = validate_signed_tag("v2.0.0", tag_object(true, "valid")).unwrap_err();
+        assert!(error.contains("instead of v2.0.0"));
+    }
+
+    #[test]
+    fn rejects_a_tag_without_a_tagger_identity() {
+        let mut tag = tag_object(true, "valid");
+        tag.tagger = None;
+        let error = validate_signed_tag("v1.0.0", tag).unwrap_err();
+        assert!(error.contains("no tagger identity"));
+    }
+
+    #[test]
+    fn encodes_tag_names_with_slashes() {
+        assert_eq!(encode_ref_path("release/v1.0.0"), "release/v1.0.0");
+    }
 }

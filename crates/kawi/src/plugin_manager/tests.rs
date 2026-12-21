@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use kawi_plugin::PluginLock;
 
 use super::source::PluginSpec;
-use super::test_client::{client, client_at, FakeClient};
+use super::test_client::{client, client_at, client_signed, FakeClient};
 use super::PluginManager;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -56,6 +56,10 @@ fn installs_wasm_plugin_and_writes_lockfile() {
     let lock = PluginLock::load(&manager.lock_path).unwrap();
     assert_eq!(lock.plugins["echo"].source, "owner/repo");
     assert_eq!(lock.plugins["echo"].commit, prepared.commit);
+    assert_eq!(
+        lock.plugins["echo"].signer.as_deref(),
+        Some("Owner <owner@example.com>")
+    );
     assert!(lock.plugins["echo"].enabled);
     fs::remove_dir_all(root).unwrap();
 }
@@ -91,6 +95,32 @@ fn update_detects_added_host_apis() {
     manager.apply_update(&update).unwrap();
     let lock = PluginLock::load(&manager.lock_path).unwrap();
     assert!(lock.plugins["echo"].enabled);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn update_records_the_new_signer() {
+    let root = temp_dir("update-signer");
+    let mut manager = manager(&root);
+    set_client(&mut manager, client(""));
+    let spec = PluginSpec::parse("owner/repo").unwrap();
+    let prepared = manager.prepare_install(&spec).unwrap();
+    manager.apply_install(&prepared).unwrap();
+    set_client(
+        &mut manager,
+        client_signed(
+            "",
+            "1123456789abcdef0123456789abcdef01234567",
+            "Maintainer <maintainer@example.com>",
+        ),
+    );
+    let update = manager.prepare_update("echo").unwrap();
+    manager.apply_update(&update).unwrap();
+    let lock = PluginLock::load(&manager.lock_path).unwrap();
+    assert_eq!(
+        lock.plugins["echo"].signer.as_deref(),
+        Some("Maintainer <maintainer@example.com>")
+    );
     fs::remove_dir_all(root).unwrap();
 }
 

@@ -7,7 +7,7 @@ related = ["plugin-capabilities", "plugin-authoring", "keymaps", "configuration"
 
 Plugins are an experimental escape hatch, not part of the stable editor surface. The component contract is `kawi:plugin@0.14.0`, and the plugin API is Experimental. The runtime is built by default; `--no-default-features` builds Kawi without it. Contract changes ship in coordinated revisions that require rebuilding components.
 
-Kawi installs managed plugins from GitHub releases. A managed plugin is a WebAssembly component with a versioned manifest. Kawi verifies the release artifact, pins the resolved commit and checksum, and enables the plugin after one confirmation. There is no permission file and no per-capability prompt. Installing or updating a plugin is the trust decision.
+Kawi installs managed plugins from GitHub releases. A managed plugin is a WebAssembly component with a versioned manifest. Kawi verifies the signed release tag, pins the resolved commit, signer, and checksum, and enables the plugin after one confirmation. There is no permission file and no per-capability prompt. Installing or updating a plugin is the trust decision.
 
 Local plugins in `$XDG_CONFIG_HOME/kawi/plugins` are a separate development mode. They are loaded with a warning and are never updated or removed by `:plugin`. They run with the same WebAssembly sandbox as managed plugins.
 
@@ -22,12 +22,13 @@ Plugin data is plain files readable by the user's processes, not a secret store.
 :plugin install owner/repo@v1.2.3
 ```
 
-The source may also be a GitHub URL. Without a reference, Kawi uses the latest release. Kawi resolves the release tag to a commit, reads `plugin.toml` at that commit, checks the plugin API version, and downloads the prebuilt `.wasm` release asset named by `component`.
+The source may also be a GitHub URL. Without a reference, Kawi uses the latest release. Kawi resolves the release tag to an annotated tag signed with a key registered to a GitHub account, verifies the signature through GitHub, resolves the commit, reads `plugin.toml` at that commit, checks the plugin API version, and downloads the prebuilt `.wasm` release asset named by `component`. Lightweight tags and tags whose signature GitHub cannot verify are rejected before anything is downloaded.
 
-Before installing, Kawi shows one confirmation with the repository, author, commit, API version, checksum, and declared host APIs. Enter installs and enables the plugin. Esc cancels.
+Before installing, Kawi shows one confirmation with the repository, author, commit, signer, API version, checksum, and declared host APIs. Enter installs and enables the plugin. Esc cancels.
 
 The release must contain:
 
+- An annotated release tag signed with a key registered to a GitHub account.
 - `plugin.toml` at the repository root for the release commit.
 - A release asset whose file name matches the manifest `component` file name.
 - `runtime = "wasm"`.
@@ -47,19 +48,20 @@ version = 1
 source = "owner/repo"
 reference = "v1.2.3"
 commit = "0123456789abcdef0123456789abcdef01234567"
+signer = "Owner <owner@example.com>"
 sha256 = "sha256:..."
 api = 1
 enabled = true
 ```
 
-The lockfile is machine-managed. `reference` is omitted when the plugin was installed from the latest release. The commit and checksum are the identity used for updates.
+The lockfile is machine-managed. `reference` is omitted when the plugin was installed from the latest release. The commit, checksum, and signer identity are the identity used for updates. Entries written before signer verification have no `signer` and still load; the next update requires a signed tag and records the new signer.
 
 On startup Kawi ignores an installed plugin that is missing from the lockfile, or whose component hash or API version does not match the locked values. A corrupt lockfile blocks `:plugin` mutations until you fix or remove it.
 
 ## Commands
 
-- `:plugin install <owner/repo[@ref]>` resolves, verifies, confirms, installs, and enables a managed plugin.
-- `:plugin update <plugin>` resolves the configured source again. If the commit is unchanged, Kawi reports that the plugin is up to date. If the API surface is unchanged, Kawi updates immediately and reports the new commit. If a host API was added or widened, Kawi shows one confirmation with the new commit and the changed APIs.
+- `:plugin install <owner/repo[@ref]>` resolves, verifies the signed release, confirms, installs, and enables a managed plugin.
+- `:plugin update <plugin>` resolves the configured source again and verifies the signed release. If the commit is unchanged, Kawi reports that the plugin is up to date. If the API surface is unchanged, Kawi updates immediately and reports the new commit. If a host API was added or widened, Kawi shows one confirmation with the new commit, signer, and the changed APIs.
 - `:plugin disable <plugin>` keeps the plugin installed but stops loading it.
 - `:plugin enable <plugin>` loads a disabled plugin again.
 - `:plugin remove <plugin>` confirms the code, lockfile entry, settings, and private data paths, then removes them together. If cleanup fails after code removal, Kawi reports the paths that remain so you can remove them manually.

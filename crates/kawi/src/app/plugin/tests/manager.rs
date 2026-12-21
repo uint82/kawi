@@ -52,6 +52,7 @@ fn install_shows_one_confirmation_and_enables_the_plugin() {
     let (lines, _) = app.plugin_prompt_items().expect("prompt lines");
     for expected in [
         "author: owner",
+        "signer: Owner <owner@example.com>",
         "api: 1",
         "repository: owner/repo",
         "ui.message unscoped",
@@ -100,6 +101,9 @@ fn update_with_new_host_apis_prompts_once() {
     assert!(app.is_plugin_prompt_active());
     let (lines, _) = app.plugin_prompt_items().expect("prompt lines");
     assert!(lines.iter().any(|line| line == "editor.read"));
+    assert!(lines
+        .iter()
+        .any(|line| line == "signer: Owner <owner@example.com>"));
     confirm(&mut app);
     assert!(!app.is_plugin_prompt_active());
     assert!(app.plugin_manager.lock().plugins["echo"].enabled);

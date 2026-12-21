@@ -67,7 +67,16 @@ It copies the component to the path in `plugin.toml`, computes SHA-256 over the 
 
 ## Publish a release
 
-Managed installation expects a GitHub release. The release commit must contain `plugin.toml` at the repository root. The release must include the component as an asset whose file name matches the manifest `component` file name.
+Managed installation expects a GitHub release. The release tag must be an annotated tag signed with a key registered to your GitHub account, and the release commit must contain `plugin.toml` at the repository root. The release must include the component as an asset whose file name matches the manifest `component` file name.
+
+Sign the tag before publishing the release:
+
+```sh
+git tag -s v0.1.0 -m "v0.1.0"
+git push origin v0.1.0
+```
+
+Create the GitHub release from that existing tag. GitHub must show the tag as Verified. Lightweight tags and signatures GitHub cannot verify are rejected.
 
 ```toml
 name = "hello-plugin"
@@ -78,7 +87,7 @@ component = "hello-plugin.wasm"
 sha256 = "sha256:..."
 ```
 
-Attach `hello-plugin.wasm` to the release. Kawi downloads that asset, checks it against `sha256`, and validates the component imports before installing.
+Attach `hello-plugin.wasm` to the release. Kawi verifies the signed tag, downloads that asset, checks it against `sha256`, and validates the component imports before installing.
 
 A plugin author does not need to publish a registry entry. The repository is the package identity, and the release tag or commit is the version.
 
@@ -91,7 +100,7 @@ For a released plugin:
 :plugin install owner/repo@v0.1.0
 ```
 
-Kawi resolves the release, reads the manifest, checks the API version, and shows one confirmation with the repository, author, commit, API version, checksum, and declared host APIs. Enter installs and enables the plugin. The commit and checksum are pinned in `$XDG_CONFIG_HOME/kawi/plugins.lock`.
+Kawi resolves the signed release, reads the manifest, checks the API version, and shows one confirmation with the repository, author, commit, signer, API version, checksum, and declared host APIs. Enter installs and enables the plugin. The commit, checksum, and signer are pinned in `$XDG_CONFIG_HOME/kawi/plugins.lock`.
 
 There is no grant step. Installing the plugin is the trust decision. Declared host APIs are enabled automatically.
 
@@ -628,6 +637,10 @@ The runtime refuses the component with a message naming the unauthorized import.
 ### The component hash does not match
 
 Run `kawi plugin build <dir>` again. Do not edit `sha256` manually. For a managed plugin, publish a new release and run `:plugin update`. For a development plugin, run `:plugin restart <name>`.
+
+### The release tag is not signed
+
+Kawi requires an annotated tag signed with a key registered to your GitHub account. Create one with `git tag -s <tag> -m <message>`, push it, and publish the release from that existing tag. Open the tag on GitHub and confirm it shows Verified. If GitHub reports an unknown key, add the signing key to your GitHub account and create a new tag.
 
 ### The plugin traps or stays in backoff
 
