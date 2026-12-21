@@ -183,9 +183,15 @@ Phase 3 implementation status, last updated 2026-12-21:
   install. Install and update verify a GitHub-verified annotated release tag,
   reject missing or invalid signatures before download, and record the tagger
   identity as `signer` in the lockfile.
-- P3.2 (open, criterion 7): Decide the macOS sandbox boundary. Done when macOS
-  has an equivalent process sandbox boundary, or the accepted residual risk is
-  documented in help and doctor.
+- P3.2 (done in `d1d33e52`, `e72f31c4`, and `424e4ad2`, criterion 7): Accept
+  the macOS process sandbox gap. The WebAssembly sandbox stays the plugin
+  security boundary. `process.spawn` trusts the spawned program: Linux Landlock
+  limits its filesystem and executable access when available, and macOS has no
+  equivalent boundary. Apple deprecated the Seatbelt `sandbox-exec` and
+  `sandbox_init` interfaces in favor of App Sandbox, which requires an entitled
+  app bundle and does not cover arbitrary child processes. Help and
+  `kawi doctor` state the residual risk. `task.run` runs user-configured tasks
+  outside the plugin process sandbox on every platform.
 - P3.3 (open, optional): Show changed scope values in the update prompt. Not
   required for stabilization; done when the prompt lists added and widened
   scope values.
