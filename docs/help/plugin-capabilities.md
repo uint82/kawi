@@ -7,7 +7,7 @@ related = ["plugins", "plugin-authoring", "configuration", "troubleshooting"]
 
 Plugins declare the host APIs they use in `plugin.toml`. Kawi enables every declared API for a managed plugin. There is no `permissions.toml` and no per-capability prompt. Installing or updating a plugin is the trust decision. The buffer, window, control, option, runtime command, runtime keymap, autocmd, schedule, variable, overlay, picker, and task APIs are available only to WebAssembly components. The `window_created`, `window_closed`, `language_changed`, and `user` events are delivered to autocmds, not to `on-event` subscribers. An autocmd can register only for events allowed by the plugin's other capabilities; `editor.read` covers buffer and language events, `editor.windows` covers window events, and `editor.autocmds` covers user events.
 
-Declarations are a compatibility and audit surface. They tell the user what the plugin can do and let Kawi reject a component that imports an undeclared interface. The WebAssembly sandbox and the fixed WIT contract remain the enforcement boundary. A plugin cannot gain access by editing its installed files because the manifest and component hash are pinned in the lockfile.
+Declarations are a compatibility and audit surface. They tell the user what the plugin can do and let Kawi reject a component that imports an undeclared interface. The WebAssembly sandbox and the fixed WIT contract are the plugin security boundary. A plugin cannot gain access by editing its installed files because the manifest and component hash are pinned in the lockfile.
 
 ## API list
 
@@ -86,6 +86,8 @@ Path scope is a component prefix. `/home/u/proj/src` is narrower than `/home/u/p
 ## Process commands
 
 `process.spawn` takes `commands`, an array of executable names or absolute paths. Relative paths are rejected. Bare names are resolved with the host `PATH` when the sandbox is built. Arguments are not scoped.
+
+`process.spawn` trusts the spawned program. Kawi checks the executable against the declared command scope, then starts it as a native process. On Linux with a full Landlock ABI, Kawi limits the child and its descendants to the declared filesystem and executable scopes; Landlock does not limit network access or process creation. On macOS there is no Landlock and no equivalent process sandbox, so the child and its descendants run with your user permissions. Install only plugins whose spawned programs you trust.
 
 `process.spawn` also enables background jobs through the `process-jobs` WIT interface. A job command must resolve to an entry in the same command scope. Jobs run in the plugin directory by default. A job `cwd` may be the plugin directory, the workspace, the configuration directory, or the plugin data directory; relative paths resolve from the plugin directory. Job environment entries add to or override the inherited environment. Each plugin may run 16 jobs, each job may emit 8 MiB of output, stdin is bounded at 1 MiB, and each write may send 1 MiB. Kawi kills a plugin's jobs when the plugin stops, restarts, reloads, or is disabled.
 
@@ -367,7 +369,7 @@ An ungated command runs whenever the plugin runs.
 - Host-mediated editor, UI, and diagnostics calls require the matching declaration. Interactive prompts also require an integer JSON-RPC request id. `config.get` and `config.list` need no declaration because they only expose the plugin's own settings.
 - `editor.execute` calls are limited to the declared command allowlist. Only built-in commands that take no arguments are composable.
 - Events require the matching declaration. A plugin that does not declare `editor.read` receives no editor events.
-- Plugin-spawned commands run under the host process sandbox. On Linux with a full Landlock ABI, Kawi applies filesystem and executable scopes from the declarations. macOS does not provide Landlock.
+- `process.spawn` trusts the spawned program. On Linux with a full Landlock ABI, Kawi applies filesystem and executable scopes from the declarations to the child and its descendants. macOS has no Landlock, so the child and its descendants run with the user's permissions.
 - `task.run` starts user-configured tasks outside the plugin process sandbox.
 
 ## Updates

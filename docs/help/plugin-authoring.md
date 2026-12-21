@@ -158,6 +158,7 @@ Kawi enforces no per-plugin storage quota; host filesystem capacity is the bound
 - Kawi enables every declared API for a managed plugin. Declarations are a compatibility and audit surface, not a per-capability grant. Buffer listing and reading use `editor.buffers`; opening files and editing a path buffer use the path-scoped `editor.buffers.write`. Owned scratch buffers use the same capability and stay editable without a path. Window operations use `editor.windows`, cursor and selection control use `editor.control`, option reads use `options.read`, and option changes use `options.write`.
 - `capabilities` on a command is an optional invocation gate. It must be a subset of `[capabilities]`.
 - `editor.execute` is scoped by an explicit `commands` allowlist. Declare it with `"editor.execute" = { commands = ["edit.format", "file.save"] }`.
+- `process.spawn` is scoped by an explicit `commands` allowlist. Declare it with `"process.spawn" = { commands = ["git", "rg"] }`. The listed executables are trusted; they run without an OS process sandbox on macOS.
 - `task.run` is scoped by an explicit `tasks` allowlist. Declare it with `"task.run" = { tasks = ["check", "test"] }`.
 - Settings are declared with `[settings.<name>]` tables. The `config-read` interface needs no capability declaration because it only reads the plugin's own namespace.
 - `editor.commands` enables runtime command registration; `editor.keymaps` enables runtime key bindings. Both are WebAssembly-only, namespaced to the plugin, and cleared when it stops.
@@ -561,7 +562,7 @@ while let Some(event) = stream.next().await {
 let status = future.await?;
 ```
 
-A task outside the declared scope returns `-32012`. A declared name that is not configured returns `-32062`. Four tasks may run at once; a fifth returns `-32063`. A failed spawn returns `-32064`. Output lines are capped at 4096 bytes. Event buffers are bounded and apply backpressure to slow consumers rather than dropping events. Dropping the event stream requests cancellation, `cancel` stops a running task gracefully, and finished tasks remain queryable for 300 seconds.
+A task outside the declared scope returns `-32012`. A declared name that is not configured returns `-32062`. Four tasks may run at once; a fifth returns `-32063`. A failed spawn returns `-32064`. Output lines are capped at 4096 bytes. Event buffers are bounded and apply backpressure to slow consumers rather than dropping events. Dropping the event stream requests cancellation, `cancel` stops a running task gracefully, and finished tasks remain queryable for 300 seconds. Task definitions are configured by the user and run outside the plugin process sandbox.
 
 ## Settings
 
