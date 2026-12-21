@@ -21,6 +21,14 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Test contract version check
+        run: scripts/test-check-contract-version.sh
+      - name: Check contract version
+        env:
+          CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: scripts/check-contract-version.sh
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
