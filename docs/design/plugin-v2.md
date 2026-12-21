@@ -116,7 +116,8 @@ The plan is ordered so packaging work does not wait on API design, while API
 changes wait for one design decision record. Each phase ships in a separate
 PR unless noted. Phase 1 and the coordinated Phase 2 revision described in
 `docs/design/plugin-contract.md` are implemented; Phase 3 and Phase 4 remain
-open.
+open. Per-item status is below; mark an item `done in <hash>` once its
+acceptance condition holds.
 
 ### Phase 1: default-on packaging and supply chain
 
@@ -176,6 +177,19 @@ independent breaking revisions unless the design ADR chooses that.
   `plugin_manager/plan.rs` and prompts once. Showing the changed scope values
   in the prompt is optional polish, not new policy.
 
+Phase 3 implementation status, last updated 2026-12-21:
+
+- P3.1 (open, criteria 4 and 7): Verify signed releases at install. Done when
+  install and update verify a signed release or provenance attestation, fail
+  closed when it is missing or invalid, and record the verified identity in
+  the lockfile.
+- P3.2 (open, criterion 7): Decide the macOS sandbox boundary. Done when macOS
+  has an equivalent process sandbox boundary, or the accepted residual risk is
+  documented in help and doctor.
+- P3.3 (open, optional): Show changed scope values in the update prompt. Not
+  required for stabilization; done when the prompt lists added and widened
+  scope values.
+
 ### Phase 4: stabilization enablement
 
 These are prerequisites for the stabilization criteria, not work started
@@ -188,6 +202,23 @@ after the criteria pass:
   install/update trust path.
 - Size and startup regression budget in CI.
 - Compatibility and deprecation policy and its conformance tests.
+
+Phase 4 implementation status, last updated 2026-12-21:
+
+- P4.1 (open, criterion 5): Non-Rust SDK and shared conformance kit. Done when
+  a non-Rust SDK passes the shared conformance kit.
+- P4.2 (open, criterion 6): External plugin dogfooding. Done when several
+  external plugins with named maintainers have been used daily through a
+  release cycle without trap, quota, or sandbox-escape problems.
+- P4.3 (open, criterion 7): Security review and threat model. Done when a
+  security review of the default-on runtime and install/update trust path is
+  complete, including the Wasmtime update and advisory policy and the
+  resource-limit bounds.
+- P4.4 (open, criterion 8): Size and startup regression budget in CI. Done
+  when CI enforces a binary size and startup regression budget.
+- P4.5 (open, criterion 9): Compatibility and deprecation policy with
+  conformance tests. Done when a written policy exists with conformance tests
+  for its supported path.
 
 ## Stabilization criteria
 
