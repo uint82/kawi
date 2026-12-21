@@ -5,7 +5,7 @@
 version = "0.10"
 
 [policy.kawi-plugin-sdk]
-audit-as-crates-io = true
+audit-as-crates-io = false
 
 [[exemptions.addr2line]]
 version = "0.26.1"
@@ -397,10 +397,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.itoa]]
 version = "1.0.18"
-criteria = "safe-to-deploy"
-
-[[exemptions.kawi-plugin-sdk]]
-version = "0.13.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.kqueue]]
