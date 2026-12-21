@@ -209,20 +209,25 @@ after the criteria pass:
 - Size and startup regression budget in CI.
 - Compatibility and deprecation policy and its conformance tests.
 
-Phase 4 implementation status, last updated 2026-12-21:
+Phase 4 implementation status, last updated 2026-12-21.
 
-- P4.1 (open, criterion 5): Non-Rust SDK and shared conformance kit. Done when
-  a non-Rust SDK passes the shared conformance kit.
-- P4.2 (open, criterion 6): External plugin dogfooding. Done when several
+Phase 4 is postponed while `docs/design/rust-sdk-roadmap.md` hardens the Rust
+path first. The items stay open as stabilization prerequisites. Compatibility
+version rules are pulled into that roadmap; its full deprecation policy stays
+here.
+
+- P4.1 (deferred, criterion 5): Non-Rust SDK and shared conformance kit. Done
+  when a non-Rust SDK passes the shared conformance kit.
+- P4.2 (deferred, criterion 6): External plugin dogfooding. Done when several
   external plugins with named maintainers have been used daily through a
   release cycle without trap, quota, or sandbox-escape problems.
-- P4.3 (open, criterion 7): Security review and threat model. Done when a
+- P4.3 (deferred, criterion 7): Security review and threat model. Done when a
   security review of the default-on runtime and install/update trust path is
   complete, including the Wasmtime update and advisory policy and the
   resource-limit bounds.
-- P4.4 (open, criterion 8): Size and startup regression budget in CI. Done
+- P4.4 (deferred, criterion 8): Size and startup regression budget in CI. Done
   when CI enforces a binary size and startup regression budget.
-- P4.5 (open, criterion 9): Compatibility and deprecation policy with
+- P4.5 (deferred, criterion 9): Compatibility and deprecation policy with
   conformance tests. Done when a written policy exists with conformance tests
   for its supported path.
 
@@ -262,6 +267,8 @@ all of the following:
   design, superseded by the install-time trust model. Update-time scope checks
   already exist in `crates/kawi/src/plugin_manager/plan.rs`; do not revive
   per-capability approvals.
+- `docs/design/rust-sdk-roadmap.md`: Rust SDK hardening order and stress plugin
+  plan that runs while Phase 4 is postponed.
 - `crates/kawi/src/plugin_manager/plan.rs` and `prompt.rs`: update-time
   added and widened scope check and prompt.
 - `.github/workflows/ci.yml` and `.github/workflows/release.yml`: current

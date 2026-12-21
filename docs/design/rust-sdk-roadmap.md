@@ -1,0 +1,300 @@
+# Rust plugin SDK roadmap
+
+Status: Accepted, 2026-12-21. Phase 4 of `docs/design/plugin-v2.md` is
+postponed while this plan runs.
+
+## Context and Problem Statement
+
+The plugin runtime ships by default while the plugin contract is Experimental
+at `kawi:plugin@0.14.0`. Rust is the only SDK with a template, example, and
+tested authoring path. The next Phase 4 items were stabilization prerequisites,
+starting with a non-Rust SDK and shared conformance kit. That order puts
+breadth ahead of making the Rust path solid.
+
+The Rust path is usable, but it has not been tested against enough real plugin
+workflows. Compatibility rules are implicit, the safety test matrix is spread
+across several suites, and plugin authors still need to run the editor to test
+most behavior. Building a non-Rust SDK now would lock in those rough edges in a
+second language.
+
+This plan postpones Phase 4 and hardens the Rust path first. It follows four
+workstreams in order: compatibility, safety, developer experience, and API
+width. Real stress plugins sit between developer experience and width: they
+find awkward APIs and provide evidence for any new host API.
+
+## Goals
+
+- State what breaks between contract revisions and prove old components load
+  or fail closed with a clear message.
+- Verify that the host, not the SDK, enforces capabilities, limits, and
+  timeouts, and close any gaps with regression tests.
+- Let a Rust plugin author build, test, inspect, and run a plugin without
+  starting the editor for every change.
+- Exercise real plugin workflows and record where the SDK, contract, or host
+  API is awkward.
+- Add host APIs only when a named plugin and scenario need them.
+- Keep every change in small, reviewable PRs with tests and docs.
+
+## Non-goals
+
+- No stable plugin API or 1.0 contract promise.
+- No non-Rust SDK, shared cross-language conformance kit, external maintainer
+  dogfooding program, formal security review, or size/startup CI budget while
+  Phase 4 stays postponed.
+- No new host APIs before a stress plugin needs one.
+- No change to the install-time trust model, Wasm sandbox, or accepted
+  `process.spawn` platform limits.
+- Stress plugins are development probes, not products that Kawi promises to
+  maintain or ship.
+
+## Principles
+
+- Compatibility comes first. A clear version failure is better than an
+  accidental partial load.
+- The host enforces security. SDK helpers improve ergonomics and never replace
+  host checks.
+- Reuse existing tools before adding new ones: the conformance suite, fixture
+  styles, WIT metadata generator, plugin CLI, and `examples/wasm-trim`.
+- A behavior change includes its tests and docs in the same PR.
+- A contract or safety defect found by a stress plugin is fixed immediately,
+  regardless of the current roadmap milestone.
+- Add an API only with a real workflow, an explicit capability and scope, and
+  conformance coverage. "It might be useful later" is not a reason.
+- Do not grow a long-lived branch. Each slice is one branch from `main`, merged
+  before the next slice starts. Split a slice if its diff grows beyond its
+  single purpose.
+
+## Workstreams
+
+### 1. Compatibility
+
+WIT is already versioned and components built against another package version
+fail to load because imports carry the versioned interface name. We still need
+a written rule for contract changes and fixtures that prove both the load and
+failure paths stay clear.
+
+Work:
+
+- Write one compatibility policy for the Experimental contract:
+  - The WIT package version identifies the exact contract. The SDK crate version
+    and WIT package version stay in sync.
+  - Removing or renaming an interface, function, type, record field, or variant
+    case is breaking. Changing a signature, async shape, error contract,
+    capability requirement, or scope semantics is breaking.
+  - Additive WIT changes still need a package revision while Experimental, so
+    components must be rebuilt. Do not imply old components keep loading.
+  - A component targeting another version fails before activation with a
+    message naming the required and found versions and the rebuild step.
+  - The manifest `protocol` field and WIT package version have separate jobs.
+    Document both and how they interact during install and load.
+- Add pinned fixtures built against an older WIT revision and the current
+  revision. Test that the current fixture loads and the old one fails closed
+  with the documented error. Include a malformed or missing-version case if the
+  runtime can reach it without inventing a new format.
+- Add a contract-change checklist to the existing release and freeze workflow:
+  classify the change, update the WIT package, metadata, frozen snapshot, SDK
+  version, fixtures, and docs together.
+
+Done when the policy is published, old and current fixtures prove the promised
+behavior with readable errors, and contract PRs have one checklist to follow.
+
+The full compatibility and deprecation policy with conformance tests remains
+P4.5. This workstream pulls forward the version compatibility part because the
+Rust path needs it now.
+
+### 2. Safety
+
+The runtime already rejects undeclared imports, checks capabilities, runs
+plugins off the editor loop, enforces invocation timeouts, and covers memory,
+table, stack, payload, network, and trap recovery limits in the conformance
+suite. This workstream audits those guarantees for gaps and fixes what it
+finds. It is not a rewrite.
+
+Work:
+
+- Build a coverage matrix: every host method and event, its capability, the
+  denied-call test, and the relevant scope or limit tests. Mark unknowns as
+  gaps instead of assuming coverage.
+- Audit capability checks at load time and call time, including path, command,
+  host, task, and editor-command scopes. Check that a denial has no editor
+  effect and returns a documented error.
+- Audit limits and failure isolation: infinite loops, out-of-memory, table and
+  stack limits, oversized requests, responses, events, and diagnostics, traps
+  and recovery, restart backoff, revocation during work, and plugin stop or
+  disable cleanup.
+- Check that a blocked or slow host operation cannot stall the editor loop and
+  that cancellation and cleanup do not leak jobs, tasks, streams, or futures.
+- Fix each gap in its own PR with a regression test. Reuse the conformance
+  harness and fuzz targets before adding new test machinery.
+
+Done when the matrix has no unexplained gaps, every high or medium finding is
+fixed or documented with an accepted boundary, and stress plugins cannot freeze
+or crash the editor through normal or broken behavior.
+
+The accepted `process.spawn` trust boundary and `task.run` placement stay as
+documented. The formal security review and threat model belong to P4.3 and stay
+postponed; findings from this audit should feed it later.
+
+### 3. Developer experience
+
+Several pieces already exist: `kawi plugin new`, `build`, `inspect`, and `api`,
+a generated template, `examples/wasm-trim`, the development plugin directory,
+and the authoring guide. The main missing piece is testing a plugin without
+launching Kawi.
+
+Work:
+
+- Add a headless plugin test harness. It should load a plugin manifest and
+  component against a test host, invoke commands, deliver events and callbacks,
+  capture host requests, return scripted host responses, and assert results,
+  capability denials, and errors. It should not simulate the whole editor.
+- Add one way to run those tests from a plugin project, either a small helper
+  crate used from `cargo test` or a `kawi plugin test` command. Pick the smaller
+  shape for the common cases; do not build both.
+- Update the generated template to include one test that uses the harness.
+  Keep the template small and add richer patterns to examples instead.
+- Audit user-facing failures and make them actionable: WIT version mismatch,
+  undeclared import, manifest path and field errors, hash mismatch, invalid
+  component, denied capability call, timeout, and trap. Say what failed and
+  what to change.
+- Update the authoring guide around the real workflow: scaffold, edit, test,
+  build, inspect, run as a development plugin. Add examples for workflows that
+  the stress plugins prove, not for every host API.
+
+Done when a new plugin from the template can build, pass a headless test,
+inspect, and run without starting a full editor session, and the common
+failures explain themselves.
+
+### 4. Stress plugins
+
+These are real, useful plugins with narrow scope. They are not benchmarks or
+throwaway demos. Each one exercises a different combination of host APIs and
+records friction for the workstreams above.
+
+Keep each plugin in its own small crate under `examples/plugins/` and out of the
+main workspace default build so `cargo test --workspace` stays fast. Add a CI
+job that builds and tests them against the local SDK. If one becomes useful
+outside development, give it a separate repository and release path.
+
+Build them in this order:
+
+1. **Formatter.** Format the current buffer with an external formatter from a
+   command and, optionally, a save event. Stream process output, compute a
+   minimal edit, apply it with retry, and surface failures through status or
+   diagnostics.
+   - Exercises: buffer snapshots, byte and character positions, stale revision
+     retry, process job streams and futures, cancellation, timeouts, config and
+     command scopes, save-trigger loops, undo behavior, and large-buffer
+     latency.
+   - Likely friction: edit positions, document identity checks, job output
+     handling, and error mapping from formatter failures.
+2. **Git gutter.** Show signs for added, changed, and deleted lines on the
+   current buffer. Refresh from a background `git diff` job with debounce and
+   cancellation when the buffer changes, saves, or closes.
+   - Exercises: signs and decoration lifecycle, timers, buffer change events,
+     async jobs and cancellation, process output parsing, file and process
+     scopes, multiple buffers, untracked files, non-repositories, and large
+     diffs.
+   - Likely friction: sign update and cleanup, event ordering, and job
+     cancellation without stale results.
+3. **Project search and replace.** Stream search results from a process job
+   into a picker, preview or select a result, and apply selected replacements
+   with stale-revision handling and cancel support.
+   - Exercises: picker and prompt APIs, async stream backpressure, focus,
+     bulk edits, undo, cancellation, and large result sets.
+   - Likely friction: picker lifecycle, preview data ownership, and applying
+     many edits across buffers.
+4. **Test and task panel.** Run a project command through the task or process
+   API, show status and output in a panel or statusline, publish findings or
+   diagnostics, and support cancellation and completion messages.
+   - Exercises: `task.run` and process job differences, stream and future
+     cleanup, panel and statusline lifecycle, diagnostics caps, task scope
+     policy, and concurrent runs.
+   - Likely friction: choosing between task and process APIs, output limits,
+     and UI cleanup after cancel or exit.
+5. **Network-backed helper, optional.** Call a configured HTTP endpoint with
+   `net.connect`, show streamed output in an overlay, panel, or prompt, and
+   handle cancellation and failures.
+   - Exercises: network scopes and errors, async host calls, overlay and prompt
+     focus, cancellation, and configuration without secret storage.
+   - Likely friction: network error clarity, UI request ownership, and documenting
+     that configuration files are not a secret vault.
+
+Build each plugin using the public SDK and docs first. Workarounds are findings,
+not something to hide in the plugin. Add at least one headless test covering the
+main workflow, then use the plugin in the editor. Stop and fix blocker or major
+findings before moving to the next plugin. If the same workaround appears in
+two plugins, fix the shared cause instead of copying it.
+
+The existing `markers` plugin stays a real external plugin for the install and
+update path. Use it as a baseline for signed install, update prompts, and
+decoration behavior instead of duplicating it here.
+
+### 5. Width
+
+API growth is last because it depends on stress plugin evidence. This workstream
+is a review and small additions, not an API expansion project.
+
+An API request enters the queue only when:
+
+- a named plugin and workflow are blocked or have an unacceptable workaround;
+- the existing host API cannot express the need, not just the SDK helpers;
+- the minimum new capability and scope are defined;
+- the effect on sandboxing, compatibility, docs, and conformance is understood;
+- no existing API can be adjusted or documented instead.
+
+Accepted requests are added one at a time through a deliberate contract
+revision, with metadata, registry entries, SDK exposure, docs, fixtures, and
+conformance tests in the same change. Rejected requests are recorded with the
+reason and the existing alternative. Do not add aliases or guesses about what
+future plugins might need.
+
+## Findings log
+
+Record findings here as stress plugins are built. Keep entries short and link
+the PR that resolves them.
+
+Severity: **blocker** means the plugin cannot work safely, or the editor can
+freeze, crash, or lose data. **Major** means an expensive workaround or a
+confusing failure. **Minor** means docs, naming, or small ergonomics.
+
+Decision: host API, SDK helper, docs, harness, example, or no change.
+
+| ID | Source | Area | Finding | Severity | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+|  |  |  |  |  |  |  |
+
+## Roadmap
+
+Each milestone is a series of small PRs. Do not keep one branch open across
+milestones.
+
+| Milestone | Scope | Exit criteria |
+| --- | --- | --- |
+| R0 | Accept this plan and mark Phase 4 postponed in `plugin-v2.md`. | This document is linked from `plugin-v2.md`. |
+| R1 | Compatibility policy, version fixtures, load errors, contract checklist. | Current and old fixtures behave as documented; policy is published. |
+| R2 | Safety matrix and gap fixes. | No unexplained matrix gaps; high and medium findings closed or accepted in writing. |
+| R3 | Headless test harness, template test, error message pass, authoring docs. | Template plugin can test, build, inspect, and run headlessly. |
+| R4 | Formatter stress plugin and triage. | Formatter is usable; findings logged; blockers fixed or split into slices. |
+| R5 | Git gutter stress plugin and triage. | Git gutter is usable; findings logged and handled. |
+| R6 | Project search stress plugin and triage. | Search plugin is usable; findings logged and handled. |
+| R7 | Task panel stress plugin and triage. | Task panel is usable; findings logged and handled. |
+| R8 | Optional network helper and width review. | Accepted API requests are either scheduled or implemented one per PR; rejected requests are documented. |
+| R9 | Reassess Phase 4. | Decide when to resume P4.1 through P4.5 based on the findings and contract state. Do not declare stability without all criteria. |
+
+## Phase 4 relationship
+
+Phase 4 remains a prerequisite for stabilization and is not canceled. This plan
+changes its order:
+
+- P4.1 non-Rust SDK and shared conformance kit stay postponed.
+- P4.2 external dogfooding stays postponed. Stress plugins are internal API
+  probes, not the external release-cycle dogfooding that P4.2 requires.
+- P4.3 security review stays postponed, though the safety workstream should
+  leave it a cleaner starting point.
+- P4.4 size and startup CI budget stays postponed.
+- P4.5 deprecation policy stays postponed. The version compatibility part of the
+  policy is pulled into R1 so the Rust path has clear rules now.
+
+Revisit Phase 4 after R8 or earlier if stress plugin findings show the contract
+needs it.
