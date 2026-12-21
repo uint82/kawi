@@ -264,4 +264,6 @@ fn resolve_style(
 }
 
 #[cfg(test)]
+mod rebase_tests;
+#[cfg(test)]
 mod tests;

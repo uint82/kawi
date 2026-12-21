@@ -129,6 +129,43 @@ fn all_scope_replaces_visuals_and_signs() {
 }
 
 #[test]
+fn visual_scope_rebases_existing_signs_after_an_edit() {
+    let mut app = app();
+    set_decorations_scoped(&mut app, DecorationScope::Signs, vec![sign()]).unwrap();
+    app.editor.apply(kawi_editor::Action::OpenLineAbove);
+    set_decorations_scoped(
+        &mut app,
+        DecorationScope::Visual,
+        vec![Decoration::Highlight {
+            start: Position {
+                line: 1,
+                byte_column: 0,
+            },
+            end: Position {
+                line: 1,
+                byte_column: 5,
+            },
+            group: None,
+            style: Some(DecorationStyle::Info),
+        }],
+    )
+    .unwrap();
+    let buffer = app.editor.buffer_number();
+    assert!(app.plugin_decorations.signs(buffer, &[1])[0].is_some());
+    assert_eq!(app.plugin_decorations.spans(buffer, &[1]).len(), 1);
+}
+
+#[test]
+fn poll_plugins_rebases_decorations_after_an_edit() {
+    let mut app = app();
+    set_decorations_scoped(&mut app, DecorationScope::All, vec![sign()]).unwrap();
+    app.editor.apply(kawi_editor::Action::OpenLineAbove);
+    assert!(app.poll_plugins());
+    let buffer = app.editor.buffer_number();
+    assert!(app.plugin_decorations.signs(buffer, &[1])[0].is_some());
+}
+
+#[test]
 fn rejects_decoration_outside_scope() {
     let mut app = app();
     let error =
