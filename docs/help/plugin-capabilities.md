@@ -99,7 +99,7 @@ The `task-runner` WIT interface exposes `list-tasks`, async `start`, `status`, a
 
 Task output is line-oriented. Each line is at most 4096 bytes and is truncated on a UTF-8 boundary. A finding path and message are each at most 4096 bytes. Task event queues are bounded at 10000 events or 8 MiB and apply backpressure to slow consumers instead of dropping events. Dropping the event stream requests cancellation, and `cancel` stops a running task gracefully. Finished tasks remain queryable for 300 seconds.
 
-Tasks run with the workspace root as the default working directory. A task `cwd` may be relative to the workspace root. Task commands are not sandboxed by `process.spawn`; `task.run` is the permission to run the configured project tasks.
+Tasks run with the workspace root as the default working directory. A task `cwd` may be relative to the workspace root. Task commands are user-configured and run outside the plugin process sandbox: the plugin can start only the tasks in its `task.run` scope, and the task definition is trusted.
 
 ## Editor commands
 
@@ -367,7 +367,8 @@ An ungated command runs whenever the plugin runs.
 - Host-mediated editor, UI, and diagnostics calls require the matching declaration. Interactive prompts also require an integer JSON-RPC request id. `config.get` and `config.list` need no declaration because they only expose the plugin's own settings.
 - `editor.execute` calls are limited to the declared command allowlist. Only built-in commands that take no arguments are composable.
 - Events require the matching declaration. A plugin that does not declare `editor.read` receives no editor events.
-- Plugin-spawned commands and tasks run under the host process sandbox. On Linux with a full Landlock ABI, Kawi applies filesystem and executable scopes from the declarations. macOS does not provide Landlock.
+- Plugin-spawned commands run under the host process sandbox. On Linux with a full Landlock ABI, Kawi applies filesystem and executable scopes from the declarations. macOS does not provide Landlock.
+- `task.run` starts user-configured tasks outside the plugin process sandbox.
 
 ## Updates
 
