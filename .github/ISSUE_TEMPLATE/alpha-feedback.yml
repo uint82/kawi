@@ -12,7 +12,7 @@ body:
     attributes:
       label: Kawi version
       description: Paste the output of `kawi --version` and the release tag.
-      placeholder: "kawi 0.1.0-alpha.1, v0.1.0-alpha.1"
+      placeholder: "kawi 0.1.0-alpha.2, v0.1.0-alpha.2"
     validations:
       required: true
   - type: input
