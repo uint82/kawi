@@ -1,14 +1,36 @@
-## Unreleased
+## 0.14.1 - 2026-12-22
+
+### Added
+
+- Add `WIT_VERSION`, which reports the bundled `kawi:plugin@0.14.0` contract version.
 
 ### Changed
 
-- Kawi no longer runs plugins as OS processes. The WIT contract remains frozen at `kawi:plugin@0.13.0`.
-- The editor plugin runtime is optional and off by default.
+- Bump only the SDK crate to 0.14.1. Components built for `kawi:plugin@0.14.0` load without a rebuild.
+
+## 0.14.0 - 2026-12-20
+
+### Breaking
+
+- Bump the SDK and WIT package to 0.14.0 (`kawi:plugin@0.14.0`).
+- Components built against `kawi:plugin@0.13.0` must be rebuilt with this release.
+- Make `lifecycle.init`, `invoke-command`, `on-event`, and `callback-handler.on-callback` async.
+- Make `ui_prompt::input`, `select`, `confirm`, `ui_overlay::wait`, and `ui_picker::pick` async.
+- Replace `process_jobs::open` and `task_runner::start` polling with async calls that return streams and terminal futures. Remove `poll` and exited event variants.
+- Kawi no longer runs plugins as OS processes.
 
 ### Added
 
 - Add `editor_buffers_write::create` and `close` for plugin-owned scratch buffers.
-- Add `BUFFER_MODIFIED` and `BUFFER_NOT_OWNED` error codes with matching `ErrorKind` variants.
+- Add `$PLUGIN_DATA` managed storage for persistent plugin files.
+- Allow panels, progress items, prompts, pickers, and overlays from different plugins to coexist within host UI limits.
+- Add a foreground focus queue for prompts, pickers, and overlays with `UI_LIMIT` when full.
+- Re-export `FutureReader`, `StreamReader`, and `OVERLAY_NOT_FOUND`.
+- Add `PROGRESS_NOT_FOUND`, `UI_LIMIT`, `JOB_NOT_FOUND`, `JOB_LIMIT`, `JOB_CLOSED`, `JOB_QUEUE_FULL`, `BUFFER_MODIFIED`, and `BUFFER_NOT_OWNED` error codes with matching `ErrorKind` variants.
+
+### Changed
+
+- Build the plugin runtime by default. `--no-default-features` omits it.
 
 ## 0.13.0 - 2026-11-16
 
