@@ -33,19 +33,23 @@ targets one WIT package version.
 
 ## Rules
 
-1. The WIT package version is the only contract version. The SDK crate version
-   never selects or implies a different contract.
-2. The SDK crate follows Cargo SemVer for its Rust API. Pre-1.0, a breaking SDK
-   change bumps the minor version and a compatible fix or addition bumps the
-   patch version.
+1. The WIT package version is the only contract version. The SDK exposes its
+   target as `pub const WIT_VERSION: &str`; a test ties that value to
+   `plugin.wit`. The SDK crate version never selects or implies a contract.
+2. The SDK crate follows Cargo SemVer for its Rust API and host compatibility.
+   Pre-1.0, a breaking SDK change or any change to the targeted WIT version
+   bumps the SDK minor version. A compatible fix or addition bumps the patch
+   version.
 3. An SDK-only release keeps `crates/kawi-plugin-sdk/wit/plugin.wit`,
    `plugin.metadata.toml`, the WIT freeze snapshot, host-generated bindings and
    policy, and WASM fixtures unchanged. Existing plugin components keep
    loading without a rebuild.
 4. A contract revision updates the WIT package, metadata, frozen snapshot,
-   host-generated outputs, fixtures, and authoring docs together. The SDK
-   crate version bumps only according to its own Rust API changes, not to copy
-   the WIT number.
+   host-generated outputs, fixtures, authoring docs, and `WIT_VERSION`
+   together. It bumps the SDK minor version because the target contract
+   changed, even when the Rust API stays source-compatible. The supporting Kawi
+   host release ships before the SDK release. The SDK version is chosen from
+   its own release rules; it does not copy the WIT number.
 5. During Experimental, every contract revision bumps the WIT minor version,
    for example `0.14.0` to `0.15.0`. A `0.x` minor is the breaking boundary, so
    old components are not accidentally linked to the new contract. Do not
@@ -65,15 +69,15 @@ targets one WIT package version.
 ## Current coupling points
 
 - `crates/kawi-plugin-sdk/src/lib.rs:35` tests that the WIT package version
-  matches the crate version. Remove this test.
+  matches the crate version. Replace it with `pub const WIT_VERSION` and a test
+  tying that constant to the bundled WIT package.
 - `crates/kawi-plugin-sdk/tests/wit_freeze.rs` pins the WIT source. Keep it.
   Update it only for a deliberate contract revision.
 - `crates/kawi-plugin-sdk/wit/plugin.metadata.toml` and
   `crates/kawi-plugin/src/bin/plugin-contract/` describe the contract. They
   stay unchanged for an SDK-only release.
 - `crates/kawi/src/plugin_cli/scaffold.rs:6` pins the latest published SDK
-  version for new projects. It changes with an SDK release, not with a
-  contract revision.
+  version for new projects. It follows the SDK release, not the WIT version.
 - `docs/design/plugin-sdk-release.md` currently requires the versions to
   match and mixes SDK-only and contract steps in one checklist. Split that
   checklist.
@@ -104,19 +108,27 @@ Changes:
 - Describe the WIT contract version and SDK crate version as separate
   versions.
 - Split the release checklist into an SDK-only release and a contract
-  revision. The SDK-only path changes crate metadata and the scaffold pin, and
-  leaves WIT, metadata, freeze snapshot, host outputs, and fixtures untouched.
+  revision. The SDK-only path changes crate metadata, `Cargo.lock`, and the
+  scaffold pin, and leaves WIT, metadata, freeze snapshot, host outputs, and
+  fixtures untouched.
 - State that an SDK-only release does not require plugin rebuilds, while a
   contract revision does.
-- Explain that the next contract revision uses WIT `0.15.0`, not an SDK
-  version.
+- Require a minor SDK bump whenever the targeted WIT version changes, and put
+  the supporting Kawi host release before the SDK release.
+- Document the release commit order: update `Cargo.toml`, refresh
+  `Cargo.lock` with `cargo update --workspace`, and update the scaffold and
+  docs pins before tagging. The `release-sdk` workflow runs the published
+  scaffold test after publishing, so the tagged commit must already name the
+  new SDK version.
+- Explain that the next contract revision uses WIT `0.15.0` and a new SDK minor
+  version, but neither number is derived from the other.
 
 Done when a maintainer can follow either checklist without touching files that
 belong to the other kind of release.
 
-### R1.2 Remove the SDK and WIT equality test
+### R1.2 Remove the equality test and expose the WIT target
 
-Type: test cleanup.
+Type: test change with one public constant.
 
 Files:
 
@@ -125,36 +137,75 @@ Files:
 Changes:
 
 - Remove `wit_package_version_matches_the_crate_version`.
+- Add `pub const WIT_VERSION: &str = "0.14.0";` with a doc comment explaining
+  that it names the bundled WIT contract, not the SDK crate version.
+- Add one test that reads `wit/plugin.wit` and asserts its package declaration
+  is `kawi:plugin@<WIT_VERSION>`.
 - Leave `plugin_wit_is_frozen` as the WIT snapshot guard. The host contract
   validation and `wit_package_matches_the_import_table` already keep the WIT
   package, metadata, and host policy aligned.
 
 Tests:
 
+- The new target test passes on the current `0.14.0` contract.
 - Existing SDK and contract tests pass.
-- A later SDK-only version bump passes without changing the WIT package. That
-  is checked in R1.3 rather than by a unit test that would require bumping the
+- A later SDK-only version bump keeps the same `WIT_VERSION` and passes. That
+  is checked in R1.4 rather than by a unit test that would require bumping the
   crate version in normal CI.
 
-### R1.3 Prove an SDK-only release
+### R1.3 Guard contract version bumps against the last release
+
+Type: CI check.
+
+Files:
+
+- `scripts/check-contract-version.sh`
+- `.github/workflows/ci.yml`
+
+Changes:
+
+- Find the newest released `kawi-plugin-sdk-v*` tag reachable from the branch
+  and read `crates/kawi-plugin-sdk/wit/plugin.wit` and the SDK crate version at
+  that tag. Fetch tags in CI; fail with a clear message if the baseline is
+  missing or unreadable instead of silently passing.
+- Compare that WIT with the current file. If it is unchanged, pass.
+- If the WIT changed, require the current WIT package version to be the next
+  Experimental minor version, and require a minor SDK bump from the released
+  version. A contract revision cannot ship later as an SDK patch.
+- Check these cases before merging: unchanged WIT passes; changed WIT with the
+  same version fails; a patch-only WIT bump fails; a minor WIT bump with an
+  unchanged SDK version fails; a minor WIT bump with a minor SDK bump passes.
+
+Done when CI blocks a WIT content change without the required version bumps
+and normal SDK-only changes pass.
+
+### R1.4 Prove an SDK-only release
 
 Type: release gate, not a separate source-code change.
 
 Use the next SDK-only release branch as the proof:
 
-1. Bump only `crates/kawi-plugin-sdk/Cargo.toml` and the release metadata
-   required by the R1.1 SDK-only checklist. Do not edit WIT, contract metadata,
-   the freeze snapshot, host-generated files, or fixtures.
+1. Bump the SDK crate version in `crates/kawi-plugin-sdk/Cargo.toml`, refresh
+   `Cargo.lock` with `cargo update --workspace`, and update the scaffold and
+   docs pins from the R1.1 SDK-only checklist in the release commit before
+   tagging. Accept the short window where `main` names an unpublished SDK
+   version; the tag must already point at the version that `release-sdk` will
+   publish. Leave WIT, contract metadata, freeze snapshot, host-generated
+   files, and fixtures untouched.
 2. Run `cargo fmt --check`, `cargo clippy -q --workspace --all-targets -- -D
    warnings`, and `cargo test -q --workspace`.
 3. Run `cargo publish --dry-run -p kawi-plugin-sdk --locked`.
 4. Confirm checked-in fixture components still target the current contract
    (presently `kawi:plugin@0.14.0`) and load without being rebuilt.
-5. Publish with tag `kawi-plugin-sdk-v<version>` and confirm the published
-   scaffold test passes.
+5. Publish with tag `kawi-plugin-sdk-v<version>` and confirm the workflow
+   publishes the SDK and passes the published scaffold test.
+6. Build a fresh scaffold from crates.io with the new SDK, without
+   `--sdk-path`, and load and invoke it in the latest released Kawi. Record
+   both versions in the findings log.
 
 Done when the release publishes with unchanged contract files, existing
-fixtures still load, and the generated scaffold builds from crates.io.
+fixtures still load, and a plugin built from the new published SDK loads and
+runs in released Kawi.
 
 ## R1 boundary
 
@@ -171,7 +222,7 @@ this plan.
 - An SDK that targets more than one WIT contract version.
 - Changing the manifest `protocol` field or the JSON protocol version.
 - Non-Rust SDKs and cross-language conformance.
-- Changes to `release-sdk.yml` unless the R1.3 rehearsal finds a real gap.
+- Changes to `release-sdk.yml` unless the R1.4 rehearsal finds a real gap.
 
 ## References
 
@@ -181,3 +232,7 @@ this plan.
   https://docs.wasmtime.dev/api/wasmtime/component/struct.Linker.html
 - Cargo SemVer compatibility:
   https://doc.rust-lang.org/cargo/reference/semver.html
+- Cargo lockfile refresh for workspace versions:
+  https://doc.rust-lang.org/cargo/commands/cargo-update.html
+- Cargo publish dry run and `--locked`:
+  https://doc.rust-lang.org/cargo/commands/cargo-publish.html
