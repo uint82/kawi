@@ -260,7 +260,7 @@ Decision: host API, SDK helper, docs, harness, example, or no change.
 
 | ID | Source | Area | Finding | Severity | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |
+| R1.4 | SDK-only release | Release proof | `kawi-plugin-sdk` 0.14.1 built a fresh crates.io scaffold and loaded and invoked it in released Kawi 0.1.0-alpha.2 (`kawi:plugin@0.14.0`). | None | No change | Verified 2026-12-22 |
 
 ## Roadmap
 
