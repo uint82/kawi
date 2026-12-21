@@ -203,6 +203,23 @@ after the criteria pass:
 - Size and startup regression budget in CI.
 - Compatibility and deprecation policy and its conformance tests.
 
+Phase 4 implementation status, last updated 2026-12-21:
+
+- P4.1 (open, criterion 5): Non-Rust SDK and shared conformance kit. Done when
+  a non-Rust SDK passes the shared conformance kit.
+- P4.2 (open, criterion 6): External plugin dogfooding. Done when several
+  external plugins with named maintainers have been used daily through a
+  release cycle without trap, quota, or sandbox-escape problems.
+- P4.3 (open, criterion 7): Security review and threat model. Done when a
+  security review of the default-on runtime and install/update trust path is
+  complete, including the Wasmtime update and advisory policy and the
+  resource-limit bounds.
+- P4.4 (open, criterion 8): Size and startup regression budget in CI. Done
+  when CI enforces a binary size and startup regression budget.
+- P4.5 (open, criterion 9): Compatibility and deprecation policy with
+  conformance tests. Done when a written policy exists with conformance tests
+  for its supported path.
+
 ## Stabilization criteria
 
 The plugin API may be declared stable only when a superseding ADR records
