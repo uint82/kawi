@@ -179,10 +179,10 @@ independent breaking revisions unless the design ADR chooses that.
 
 Phase 3 implementation status, last updated 2026-12-21:
 
-- P3.1 (open, criteria 4 and 7): Verify signed releases at install. Done when
-  install and update verify a signed release or provenance attestation, fail
-  closed when it is missing or invalid, and record the verified identity in
-  the lockfile.
+- P3.1 (done in `79f489b1`, criteria 4 and 7): Verify signed releases at
+  install. Install and update verify a GitHub-verified annotated release tag,
+  reject missing or invalid signatures before download, and record the tagger
+  identity as `signer` in the lockfile.
 - P3.2 (open, criterion 7): Decide the macOS sandbox boundary. Done when macOS
   has an equivalent process sandbox boundary, or the accepted residual risk is
   documented in help and doctor.
