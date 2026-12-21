@@ -8,9 +8,3 @@ fn plugin_wit_is_frozen() {
     let digest = Sha256::digest(WIT);
     assert_eq!(format!("{digest:x}"), FROZEN_SHA256);
 }
-
-#[test]
-fn plugin_wit_stays_on_0_14_0() {
-    let source = std::str::from_utf8(WIT).expect("wit is utf-8");
-    assert!(source.starts_with("package kawi:plugin@0.14.0;"));
-}
