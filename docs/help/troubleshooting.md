@@ -15,7 +15,7 @@ Use `kawi doctor --json` for a machine-readable report and `kawi doctor --strict
 
 ## macOS
 
-Kawi checks the platform and process sandbox status in `kawi doctor`. Plugin-spawned commands run without Landlock on macOS, so install only trusted plugins. Text and file operations use the native `pbcopy`, `pbpaste`, and `~/.Trash` integrations.
+Kawi checks the platform and process sandbox status in `kawi doctor`. The WebAssembly sandbox still applies to plugin code. `process.spawn` trusts the spawned program: macOS has no Landlock, so the program and its descendants run with your user permissions. Configured tasks started through `task.run` also run outside the plugin process sandbox. Install only trusted plugins. Text and file operations use the native `pbcopy`, `pbpaste`, and `~/.Trash` integrations.
 
 Files deleted to `~/.Trash` cannot use Finder's Put Back because Kawi does not write a Finder origin record.
 

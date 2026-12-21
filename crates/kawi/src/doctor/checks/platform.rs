@@ -2,12 +2,10 @@ use super::super::report::{Check, Level};
 use kawi_process::{sandbox_status, SandboxStatus};
 
 #[cfg(target_os = "macos")]
-const SANDBOX_HINT: &str =
-    "Plugin-spawned commands run without an OS sandbox on macOS; install only trusted plugins.";
+const SANDBOX_HINT: &str = "process.spawn trusts the spawned program. macOS has no OS sandbox for it, so it runs with your user permissions; install only trusted plugins.";
 
 #[cfg(not(target_os = "macos"))]
-const SANDBOX_HINT: &str =
-    "Plugin-spawned commands run without a landlock sandbox on this system; install only trusted plugins.";
+const SANDBOX_HINT: &str = "process.spawn trusts the spawned program. No Landlock sandbox is available on this system, so it runs with your user permissions; install only trusted plugins.";
 
 pub(crate) fn check() -> Check {
     let status = sandbox_status();
@@ -72,6 +70,11 @@ mod tests {
         assert_eq!(sandbox_level(SandboxStatus::Unavailable), Level::Info);
         assert_eq!(sandbox_level(SandboxStatus::Partial), Level::Ok);
         assert_eq!(sandbox_level(SandboxStatus::Enforced), Level::Ok);
+    }
+
+    #[test]
+    fn the_sandbox_hint_marks_process_spawn_as_trusted() {
+        assert!(SANDBOX_HINT.contains("process.spawn trusts the spawned program"));
     }
 
     #[test]
