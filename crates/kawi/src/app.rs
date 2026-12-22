@@ -77,6 +77,7 @@ mod overlay_scroll;
 mod path_match;
 mod picker;
 mod plugin;
+mod position_remap;
 mod preview;
 mod problems;
 mod project;
