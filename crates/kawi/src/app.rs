@@ -692,8 +692,6 @@ impl App {
             let timeout = shortest_timeout(timeout, self.keyguide_wait_timeout());
             let timeout = shortest_timeout(timeout, self.mapping_wait_timeout());
             let timeout = shortest_timeout(timeout, self.plugin_wait_timeout());
-            let change_timeout = self.lsp.change_wait_timeout(Instant::now());
-            let timeout = shortest_timeout(timeout, change_timeout);
             let editor_timeout = self.deferred_editor_sync_timeout(Instant::now());
             let timeout = shortest_timeout(timeout, editor_timeout);
             match timeout {
@@ -701,9 +699,6 @@ impl App {
                     self.events.wait_timeout(timeout)?;
                     if spinner_timeout.is_some_and(|spinner| spinner <= timeout) {
                         self.advance_status_spinner();
-                        return Ok(Redraw::Redraw);
-                    }
-                    if change_timeout.is_some_and(|change| change <= timeout) {
                         return Ok(Redraw::Redraw);
                     }
                     if editor_timeout.is_some_and(|editor| editor <= timeout) {

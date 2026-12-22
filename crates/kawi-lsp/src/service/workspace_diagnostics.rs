@@ -1,4 +1,6 @@
 use super::diagnostics::convert_diagnostics;
+use super::workspace_diagnostics_state::PendingWorkspace;
+pub(super) use super::workspace_diagnostics_state::WorkspaceDiagnostics;
 use super::*;
 use crate::protocol::{Message, RequestId, ResponseError};
 use crate::workspace::{self, file_uri, path_from_uri};
@@ -8,42 +10,37 @@ use lsp_types::{
 };
 use serde_json::Value;
 
-#[derive(Default)]
-pub(super) struct WorkspaceDiagnostics {
-    pending: HashMap<RequestId, ClientKey>,
-    latest: HashMap<ClientKey, RequestId>,
-    result_ids: HashMap<(ClientKey, PathBuf), String>,
-}
-
-impl WorkspaceDiagnostics {
-    pub(super) fn is_pending(&self, id: &RequestId) -> bool {
-        self.pending.contains_key(id)
-    }
-
-    pub(super) fn fail_client(&mut self, key: &ClientKey) {
-        self.pending.retain(|_, client| client != key);
-        self.latest.remove(key);
-        self.result_ids.retain(|(client, _), _| client != key);
-    }
-}
-
 impl Manager {
     pub(super) fn request_workspace_diagnostics(&mut self) {
-        let keys: Vec<ClientKey> = self
+        let targets: Vec<(ClientKey, Option<String>)> = self
             .clients
             .iter()
-            .filter(|(_, client)| {
-                client.status == ServerState::Ready && client.support.workspace_diagnostics
+            .filter(|(_, client)| client.status == ServerState::Ready)
+            .flat_map(|(key, client)| {
+                client
+                    .workspace_providers()
+                    .into_iter()
+                    .map(|identifier| (key.clone(), identifier))
             })
-            .map(|(key, _)| key.clone())
             .collect();
-        for key in keys {
-            self.start_workspace_diagnostics(&key);
+        for (key, identifier) in targets {
+            self.start_workspace_diagnostics(&key, identifier);
         }
     }
 
-    fn start_workspace_diagnostics(&mut self, key: &ClientKey) {
-        if let Some(previous) = self.workspace_diagnostics.latest.remove(key) {
+    pub(super) fn reset_client_workspace_diagnostics(&mut self, key: &ClientKey) {
+        let (pending, active) = self.workspace_diagnostics.forget_client(key);
+        for id in pending {
+            self.cancel_workspace_request(key, &id);
+        }
+        for _ in 0..active {
+            self.finish_workspace_diagnostics(key);
+        }
+    }
+
+    fn start_workspace_diagnostics(&mut self, key: &ClientKey, identifier: Option<String>) {
+        let provider = (key.clone(), identifier.clone());
+        if let Some(previous) = self.workspace_diagnostics.latest.remove(&provider) {
             if self
                 .workspace_diagnostics
                 .pending
@@ -57,17 +54,16 @@ impl Manager {
             .workspace_diagnostics
             .result_ids
             .iter()
-            .filter(|((client, _), _)| client == key)
-            .filter_map(|((_, path), value)| {
+            .filter(|((client, candidate, _), _)| client == key && candidate == &identifier)
+            .filter_map(|((_, _, path), value)| {
                 file_uri(path).ok().map(|uri| PreviousResultId {
                     uri,
                     value: value.clone(),
                 })
             })
             .collect();
-        let identifier = self.diagnostic_identifier(key);
         let params = WorkspaceDiagnosticParams {
-            identifier,
+            identifier: identifier.clone(),
             previous_result_ids,
             work_done_progress_params: WorkDoneProgressParams::default(),
             partial_result_params: PartialResultParams::default(),
@@ -76,12 +72,16 @@ impl Manager {
             return;
         };
         let id = self.request_id();
-        self.workspace_diagnostics
-            .pending
-            .insert(id.clone(), key.clone());
+        self.workspace_diagnostics.pending.insert(
+            id.clone(),
+            PendingWorkspace {
+                key: key.clone(),
+                identifier: identifier.clone(),
+            },
+        );
         self.workspace_diagnostics
             .latest
-            .insert(key.clone(), id.clone());
+            .insert(provider.clone(), id.clone());
         self.emit(LspEvent::WorkspaceDiagnostics(WorkspaceDiagnosticEvent {
             server: key.server.clone(),
             state: WorkspaceDiagnosticState::Started,
@@ -95,7 +95,7 @@ impl Manager {
         });
         if !sent {
             self.workspace_diagnostics.pending.remove(&id);
-            self.workspace_diagnostics.latest.remove(key);
+            self.workspace_diagnostics.latest.remove(&provider);
             self.finish_workspace_diagnostics(key);
         }
     }
@@ -118,13 +118,14 @@ impl Manager {
         let Some(pending) = self.workspace_diagnostics.pending.remove(&id) else {
             return;
         };
-        if pending != key {
+        if pending.key != key {
             return;
         }
-        if self.workspace_diagnostics.latest.get(&key) != Some(&id) {
+        let provider = (key.clone(), pending.identifier.clone());
+        if self.workspace_diagnostics.latest.get(&provider) != Some(&id) {
             return;
         }
-        self.workspace_diagnostics.latest.remove(&key);
+        self.workspace_diagnostics.latest.remove(&provider);
         let report = match result {
             Ok(value) => value,
             Err(error) => {
@@ -158,8 +159,8 @@ impl Manager {
             .workspace_diagnostics
             .result_ids
             .keys()
-            .filter(|(client, _)| client == &key)
-            .map(|(_, path)| path.clone())
+            .filter(|(client, identifier, _)| client == &key && identifier == &pending.identifier)
+            .map(|(_, _, path)| path.clone())
             .collect();
         let encoding = self
             .clients
@@ -169,12 +170,12 @@ impl Manager {
             });
         let mut seen = HashSet::new();
         for item in items {
-            self.apply_workspace_report(&key, &encoding, item, &mut seen);
+            self.apply_workspace_report(&key, &pending.identifier, &encoding, item, &mut seen);
         }
         if complete {
             for path in known {
                 if !seen.contains(&path) {
-                    self.clear_workspace_path(&key, path);
+                    self.clear_workspace_path(&key, &pending.identifier, path);
                 }
             }
         }
@@ -184,6 +185,7 @@ impl Manager {
     fn apply_workspace_report(
         &mut self,
         key: &ClientKey,
+        identifier: &Option<String>,
         encoding: &PositionEncodingKind,
         report: WorkspaceDocumentDiagnosticReport,
         seen: &mut HashSet<PathBuf>,
@@ -215,14 +217,14 @@ impl Manager {
                 );
                 self.record_workspace_result_id(
                     key,
+                    identifier,
                     &path,
                     report.full_document_diagnostic_report.result_id,
                 );
-                let identifier = self.diagnostic_identifier(key);
                 self.emit(LspEvent::Diagnostics(DiagnosticsEvent {
                     server: key.server.clone(),
                     origin: DiagnosticOrigin::Pull,
-                    identifier,
+                    identifier: identifier.clone(),
                     path,
                     version: None,
                     diagnostics,
@@ -236,6 +238,7 @@ impl Manager {
                 seen.insert(path.clone());
                 self.record_workspace_result_id(
                     key,
+                    identifier,
                     &path,
                     Some(report.unchanged_document_diagnostic_report.result_id),
                 );
@@ -264,10 +267,11 @@ impl Manager {
     fn record_workspace_result_id(
         &mut self,
         key: &ClientKey,
+        identifier: &Option<String>,
         path: &Path,
         result_id: Option<String>,
     ) {
-        let cache_key = (key.clone(), path.to_path_buf());
+        let cache_key = (key.clone(), identifier.clone(), path.to_path_buf());
         match result_id {
             Some(result_id) => {
                 self.workspace_diagnostics
@@ -280,15 +284,21 @@ impl Manager {
         }
     }
 
-    fn clear_workspace_path(&mut self, key: &ClientKey, path: PathBuf) {
-        self.workspace_diagnostics
-            .result_ids
-            .remove(&(key.clone(), path.clone()));
-        let identifier = self.diagnostic_identifier(key);
+    fn clear_workspace_path(
+        &mut self,
+        key: &ClientKey,
+        identifier: &Option<String>,
+        path: PathBuf,
+    ) {
+        self.workspace_diagnostics.result_ids.remove(&(
+            key.clone(),
+            identifier.clone(),
+            path.clone(),
+        ));
         self.emit(LspEvent::Diagnostics(DiagnosticsEvent {
             server: key.server.clone(),
             origin: DiagnosticOrigin::Pull,
-            identifier,
+            identifier: identifier.clone(),
             path,
             version: None,
             diagnostics: Vec::new(),

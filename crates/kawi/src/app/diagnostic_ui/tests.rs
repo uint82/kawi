@@ -183,7 +183,7 @@ fn virtual_text_does_not_change_cursor_selection_search_or_horizontal_scroll() {
 }
 
 #[test]
-fn diagnostic_updates_are_deferred_until_insert_mode_ends() {
+fn diagnostic_state_updates_during_insert_mode() {
     let path = PathBuf::from("/tmp/deferred_diagnostic.rs");
     let mut app = App::new(
         kawi_buffer::Buffer::from_string("value\n"),
@@ -201,18 +201,22 @@ fn diagnostic_updates_are_deferred_until_insert_mode_ends() {
             vec![diagnostic(0, DiagnosticSeverity::Error, "message")],
         ),
     ));
-    assert!(!app.apply_diagnostic_updates());
-    assert_eq!(app.problems.diagnostic_counts(&path).highest(), None);
+    assert!(app.apply_diagnostic_updates());
+    assert_eq!(
+        app.problems.diagnostic_counts(&path).highest(),
+        Some(ProblemSeverity::Error)
+    );
+    assert!(!app.diagnostics_visible());
     app.handle_key(crossterm::event::KeyEvent::new(
         crossterm::event::KeyCode::Esc,
         crossterm::event::KeyModifiers::NONE,
     ))
     .expect("normal");
-    app.apply_diagnostic_updates();
     assert_eq!(
         app.problems.diagnostic_counts(&path).highest(),
         Some(ProblemSeverity::Error)
     );
+    assert!(app.diagnostics_visible());
 }
 
 #[test]
@@ -237,7 +241,7 @@ fn diagnostic_updates_apply_immediately_in_normal_mode() {
 }
 
 #[test]
-fn deferred_clear_updates_apply_when_insert_mode_ends() {
+fn clear_updates_apply_during_insert_mode() {
     let path = PathBuf::from("/tmp/deferred_clear.rs");
     let mut app = App::new(
         kawi_buffer::Buffer::from_string("value\n"),
@@ -255,18 +259,16 @@ fn deferred_clear_updates_apply_when_insert_mode_ends() {
     .expect("insert");
     app.lsp
         .queue_diagnostic_update(DiagnosticUpdate::Clear("fake".to_string()));
-    assert!(!app.apply_diagnostic_updates());
-    assert_eq!(
-        app.problems.diagnostic_counts(&path).highest(),
-        Some(ProblemSeverity::Error)
-    );
+    assert!(app.apply_diagnostic_updates());
+    assert_eq!(app.problems.diagnostic_counts(&path).highest(), None);
+    assert!(!app.diagnostics_visible());
     app.handle_key(crossterm::event::KeyEvent::new(
         crossterm::event::KeyCode::Esc,
         crossterm::event::KeyModifiers::NONE,
     ))
     .expect("normal");
-    app.apply_diagnostic_updates();
     assert_eq!(app.problems.diagnostic_counts(&path).highest(), None);
+    assert!(app.diagnostics_visible());
 }
 
 #[test]

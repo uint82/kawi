@@ -3,8 +3,8 @@ use std::path::Path;
 
 use super::diagnostic_deferral::diagnostics_deferred;
 use super::diagnostic_index::DiagnosticCounts;
-use super::lsp_diagnostics::{spans_for, ui_severity};
-use super::problems::{Problem, ProblemSeverity, Problems};
+use super::lsp_diagnostics::ui_severity;
+use super::problems::{ProblemSeverity, Problems};
 use super::App;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -256,7 +256,15 @@ impl App {
         if !self.diagnostics_visible() {
             return Vec::new();
         }
-        let mut spans = self.lsp.diagnostic_spans(lines, rows);
+        let Some(path) = self
+            .problem_path()
+            .or_else(|| self.lsp.active_path().map(Path::to_path_buf))
+        else {
+            return Vec::new();
+        };
+        let mut spans = self
+            .problems
+            .active_lsp_diagnostic_spans(&path, lines, rows);
         spans.retain(|span| self.severity_shown(span.severity.into()));
         spans
     }
@@ -273,14 +281,9 @@ impl App {
         let Some(path) = path else {
             return Vec::new();
         };
-        let diagnostics: Vec<kawi_lsp::Diagnostic> = self
-            .problems
-            .lsp_problems_for_path(path)
-            .into_iter()
-            .filter(|problem| self.severity_shown(problem.severity))
-            .map(Problem::to_diagnostic)
-            .collect();
-        spans_for(&diagnostics, lines, rows)
+        let mut spans = self.problems.lsp_diagnostic_spans(path, lines, rows);
+        spans.retain(|span| self.severity_shown(span.severity.into()));
+        spans
     }
 
     pub(super) fn virtual_texts(

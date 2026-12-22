@@ -170,3 +170,28 @@ fn warning_filter_hides_hint_virtual_text() {
     app.diagnostic_options.virtual_severity = SeverityFilter::Warning;
     assert!(!has_virtual_text(&app, &path));
 }
+
+#[test]
+fn editing_clears_active_underlines_immediately() {
+    let dir = crate::test_support::temp_dir("diagnostic_underline_immediate");
+    let path = dir.join("main.rs");
+    fs::write(&path, "value\n").unwrap();
+    let mut app = App::new(
+        Buffer::from_file(path.to_str().unwrap()).unwrap(),
+        crate::keymap::Flavor::Vim,
+    );
+    app.sync_lsp();
+    let diagnostics = vec![diagnostic(0, DiagnosticSeverity::Error, "message")];
+    app.problems
+        .replace_lsp_test("fake", &path, diagnostics.clone());
+    app.lsp
+        .apply_diagnostics_for_test(diagnostic_event("fake", &path, diagnostics));
+    let lines = vec!["value".to_string()];
+    let rows = [0];
+    assert!(has_underlines(&app, &lines, &rows));
+    press(&mut app, KeyCode::Char('x'));
+    app.sync_lsp();
+    let edited = vec!["alue".to_string()];
+    assert!(!has_underlines(&app, &edited, &rows));
+    let _ = fs::remove_dir_all(dir);
+}

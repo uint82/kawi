@@ -1,4 +1,6 @@
 use super::diagnostics::convert_diagnostics;
+use super::pull_diagnostics_state::PendingDiagnostic;
+pub(super) use super::pull_diagnostics_state::PullDiagnostics;
 use super::*;
 use crate::protocol::{Message, RequestId, ResponseError};
 use crate::workspace;
@@ -7,81 +9,46 @@ use lsp_types::{
     TextDocumentIdentifier,
 };
 use serde_json::Value;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub(super) const DIAGNOSTIC_DEBOUNCE: Duration = Duration::from_millis(180);
-
-#[derive(Default)]
-pub(super) struct PullDiagnostics {
-    deadlines: HashMap<PathBuf, Instant>,
-    pending: HashMap<RequestId, PendingDiagnostic>,
-    latest: HashMap<(ClientKey, PathBuf), RequestId>,
-    result_ids: HashMap<(ClientKey, PathBuf), String>,
-}
-
-struct PendingDiagnostic {
-    key: ClientKey,
-    path: PathBuf,
-    version: i32,
-    encoding: PositionEncodingKind,
-}
-
-impl PullDiagnostics {
-    pub(super) fn is_pending(&self, id: &RequestId) -> bool {
-        self.pending.contains_key(id)
-    }
-
-    pub(super) fn next_deadline(&self) -> Option<Duration> {
-        self.deadlines
-            .values()
-            .map(|deadline| deadline.saturating_duration_since(Instant::now()))
-            .min()
-    }
-
-    fn forget_path(&mut self, path: &Path) -> Vec<(ClientKey, RequestId)> {
-        self.deadlines.remove(path);
-        self.result_ids
-            .retain(|(_, candidate), _| candidate != path);
-        self.latest.retain(|(_, candidate), _| candidate != path);
-        self.take_pending(path)
-    }
-
-    fn take_pending(&mut self, path: &Path) -> Vec<(ClientKey, RequestId)> {
-        let ids: Vec<(ClientKey, RequestId)> = self
-            .pending
-            .iter()
-            .filter(|(_, pending)| pending.path == path)
-            .map(|(id, pending)| (pending.key.clone(), id.clone()))
-            .collect();
-        for (_, id) in &ids {
-            self.pending.remove(id);
-        }
-        ids
-    }
-
-    pub(super) fn fail_client(&mut self, key: &ClientKey) {
-        self.pending.retain(|_, pending| &pending.key != key);
-        self.latest.retain(|(client, _), _| client != key);
-        self.result_ids.retain(|(client, _), _| client != key);
-    }
-}
 
 impl Manager {
     pub(super) fn schedule_pull_diagnostics(&mut self, path: &Path, delay: Duration) {
         let path = workspace::absolute(path);
         if !self.has_pull_diagnostics(&path) {
             self.pull_diagnostics.deadlines.remove(&path);
+            self.pull_diagnostics.deferred.remove(&path);
             return;
         }
         self.cancel_pending_pull(&path);
+        if self.pull_diagnostics.paused {
+            self.pull_diagnostics.deferred.insert(path);
+            return;
+        }
         self.pull_diagnostics.deadlines.insert(
             path,
             Instant::now()
                 .checked_add(delay)
                 .unwrap_or_else(Instant::now),
         );
+    }
+
+    pub(super) fn set_document_diagnostics_paused(&mut self, paused: bool) {
+        if self.pull_diagnostics.paused == paused {
+            return;
+        }
+        self.pull_diagnostics.paused = paused;
+        if paused {
+            let deadlines = std::mem::take(&mut self.pull_diagnostics.deadlines);
+            self.pull_diagnostics.deferred.extend(deadlines.into_keys());
+            return;
+        }
+        let deferred = std::mem::take(&mut self.pull_diagnostics.deferred);
+        for path in deferred {
+            self.schedule_pull_diagnostics(&path, Duration::ZERO);
+        }
     }
 
     pub(super) fn schedule_all_diagnostics(&mut self) {
@@ -111,6 +78,11 @@ impl Manager {
         self.cancel_pull_requests(pending);
     }
 
+    pub(super) fn reset_client_pull_diagnostics(&mut self, key: &ClientKey) {
+        let pending = self.pull_diagnostics.forget_client(key);
+        self.cancel_pull_requests(pending);
+    }
+
     fn cancel_pending_pull(&mut self, path: &Path) {
         let pending = self.pull_diagnostics.take_pending(path);
         self.cancel_pull_requests(pending);
@@ -135,43 +107,39 @@ impl Manager {
             self.clients.get(key).is_some_and(|client| {
                 client.status == ServerState::Ready
                     && client.opened.contains(path)
-                    && client.support.pull_diagnostics
+                    && !client.pull_providers(path, document).is_empty()
             })
         })
     }
 
     fn send_pull_diagnostics(&mut self, path: &Path) {
-        let Some(document) = self.documents.get(path) else {
-            return;
-        };
-        let uri = document.uri.clone();
-        let version = document.version;
-        let keys: Vec<ClientKey> = document
-            .clients
-            .iter()
-            .filter(|key| {
-                self.clients.get(*key).is_some_and(|client| {
-                    client.status == ServerState::Ready
-                        && client.opened.contains(path)
-                        && client.support.pull_diagnostics
-                })
-            })
-            .cloned()
-            .collect();
-        for key in keys {
-            let Some(encoding) = self.clients.get(&key).map(|client| client.encoding.clone())
-            else {
-                continue;
+        let (uri, version, targets) = {
+            let Some(document) = self.documents.get(path) else {
+                return;
             };
+            let mut targets = Vec::new();
+            for key in &document.clients {
+                let Some(client) = self.clients.get(key) else {
+                    continue;
+                };
+                if client.status != ServerState::Ready || !client.opened.contains(path) {
+                    continue;
+                }
+                for identifier in client.pull_providers(path, document) {
+                    targets.push((key.clone(), identifier, client.encoding.clone()));
+                }
+            }
+            (document.uri.clone(), document.version, targets)
+        };
+        for (key, identifier, encoding) in targets {
             let previous = self
                 .pull_diagnostics
                 .result_ids
-                .get(&(key.clone(), path.to_path_buf()))
+                .get(&(key.clone(), path.to_path_buf(), identifier.clone()))
                 .cloned();
-            let identifier = self.diagnostic_identifier(&key);
             let params = DocumentDiagnosticParams {
                 text_document: TextDocumentIdentifier { uri: uri.clone() },
-                identifier,
+                identifier: identifier.clone(),
                 previous_result_id: previous,
                 work_done_progress_params: Default::default(),
                 partial_result_params: Default::default(),
@@ -187,11 +155,12 @@ impl Manager {
                     path: path.to_path_buf(),
                     version,
                     encoding,
+                    identifier: identifier.clone(),
                 },
             );
             self.pull_diagnostics
                 .latest
-                .insert((key.clone(), path.to_path_buf()), id.clone());
+                .insert((key.clone(), path.to_path_buf(), identifier), id.clone());
             let sent = self.clients.get(&key).is_some_and(|client| {
                 client.client.send(Message::request(
                     id.clone(),
@@ -203,7 +172,7 @@ impl Manager {
                 self.pull_diagnostics.pending.remove(&id);
                 self.pull_diagnostics
                     .latest
-                    .remove(&(key, path.to_path_buf()));
+                    .retain(|_, latest| latest != &id);
             }
         }
     }
@@ -220,7 +189,11 @@ impl Manager {
         if pending.key != key {
             return;
         }
-        let latest_key = (key.clone(), pending.path.clone());
+        let latest_key = (
+            key.clone(),
+            pending.path.clone(),
+            pending.identifier.clone(),
+        );
         if self.pull_diagnostics.latest.get(&latest_key) != Some(&id) {
             return;
         }
@@ -277,11 +250,10 @@ impl Manager {
                 return;
             }
         };
-        let identifier = self.diagnostic_identifier(&key);
         self.emit(LspEvent::Diagnostics(DiagnosticsEvent {
             server: key.server,
             origin: DiagnosticOrigin::Pull,
-            identifier,
+            identifier: pending.identifier,
             path: pending.path,
             version: Some(version),
             diagnostics,
@@ -289,7 +261,11 @@ impl Manager {
     }
 
     fn record_result_id(&mut self, pending: &PendingDiagnostic, result_id: Option<String>) {
-        let key = (pending.key.clone(), pending.path.clone());
+        let key = (
+            pending.key.clone(),
+            pending.path.clone(),
+            pending.identifier.clone(),
+        );
         match result_id {
             Some(result_id) => {
                 self.pull_diagnostics.result_ids.insert(key, result_id);

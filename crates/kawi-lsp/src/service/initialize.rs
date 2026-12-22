@@ -126,13 +126,13 @@ impl Manager {
         self.schedule_all_diagnostics();
     }
 
-    fn emit_diagnostic_mode(&self, key: &ClientKey) {
+    pub(super) fn emit_diagnostic_mode(&self, key: &ClientKey) {
         let Some(client) = self.clients.get(key) else {
             return;
         };
-        let mode = if client.support.workspace_diagnostics {
+        let mode = if client.has_workspace_diagnostics() {
             DiagnosticMode::Workspace
-        } else if client.support.pull_diagnostics {
+        } else if client.has_pull_diagnostics() {
             DiagnosticMode::Pull
         } else {
             DiagnosticMode::Push
@@ -185,6 +185,7 @@ impl Manager {
                 sync: SyncConfig::default(),
                 encoding: PositionEncodingKind::UTF16,
                 diagnostic_identifier: None,
+                dynamic_diagnostics: Default::default(),
                 initialization_options,
                 settings,
                 pending_initialize: None,
@@ -627,7 +628,7 @@ fn initialize_capabilities() -> ClientCapabilities {
                 dynamic_registration: Some(false),
             }),
             diagnostic: Some(lsp_types::DiagnosticClientCapabilities {
-                dynamic_registration: Some(false),
+                dynamic_registration: Some(true),
                 related_document_support: Some(false),
             }),
             document_symbol: Some(lsp_types::DocumentSymbolClientCapabilities {

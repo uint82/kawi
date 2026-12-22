@@ -1,6 +1,7 @@
 use super::color_preview::PreviewMode;
 use super::diagnostic::{Diagnostic as AppDiagnostic, DiagnosticSource};
-use super::lsp_diagnostics::DiagnosticState;
+use super::diagnostic_deferral::diagnostics_deferred;
+use super::lsp_diagnostics::DiagnosticVersion;
 use super::lsp_navigation::{
     HoverResult, LocationKind, LocationResult, LspNavigation, NavigationRequest,
 };
@@ -19,16 +20,13 @@ use kawi_lsp::{
     StatusEvent, WatchedFileChange, WorkspaceDiagnosticState,
 };
 use kawi_syntax::LanguageId;
-use kawi_tui::frame::DiagnosticSpan;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-mod changes;
 mod symbols;
 
-use changes::PendingChange;
 pub(crate) use symbols::SymbolEvent;
 
 #[derive(Default)]
@@ -41,9 +39,10 @@ pub struct LspUi {
     statuses: BTreeMap<String, ServerState>,
     status_messages: BTreeMap<String, String>,
     progress: BTreeMap<(String, String), ProgressSnapshot>,
-    diagnostics: DiagnosticState,
+    diagnostics: DiagnosticVersion,
     diagnostic_modes: BTreeMap<String, DiagnosticMode>,
-    workspace_diagnostics_loading: std::collections::BTreeSet<String>,
+    diagnostics_paused: bool,
+    workspace_diagnostics_loading: BTreeMap<String, usize>,
     workspace_diagnostics_requested: bool,
     diagnostics_activity: bool,
     navigation: LspNavigation,
@@ -62,7 +61,6 @@ pub struct LspUi {
     delete_files: bool,
     file_operation: Option<FileOperationEvent>,
     symbols: symbols::LspSymbols,
-    pending_change: Option<PendingChange>,
     // Servers can stack requests while a prompt is open. They wait here in
     // arrival order; the app takes one at a time so the message row always
     // names the question actually on screen.
@@ -85,11 +83,11 @@ struct ProgressSnapshot {
 impl LspUi {
     pub fn load(&mut self, path: &Path, wake: Sender<()>) -> Vec<LanguageWarning> {
         self.symbols = symbols::LspSymbols::default();
+        self.diagnostics_paused = false;
         self.colors = super::lsp_colors::DocumentColorState::default();
         self.rename_files = false;
         self.delete_files = false;
         self.file_operation = None;
-        self.pending_change = None;
         self.show_message_requests.clear();
         let languages = Languages::load(path);
         self.languages_path = Some(path.to_path_buf());
@@ -116,7 +114,6 @@ impl LspUi {
     }
 
     pub fn refresh(&mut self, editor: &Editor) -> bool {
-        self.flush_pending_change_if_due(Instant::now());
         let document = self.sync_editor(editor);
         self.color_tick();
         let events = self.poll_events(editor);
@@ -163,7 +160,23 @@ impl LspUi {
     }
 
     pub fn sync_editor(&mut self, editor: &Editor) -> bool {
-        self.sync_document(editor)
+        // Notify the service first so a mode change and document update from
+        // the same key cannot let a pull slip out ahead of the pause.
+        let paused = self.sync_diagnostics_paused(editor);
+        let document = self.sync_document(editor);
+        paused || document
+    }
+
+    fn sync_diagnostics_paused(&mut self, editor: &Editor) -> bool {
+        let paused = diagnostics_deferred(editor.mode());
+        if paused == self.diagnostics_paused {
+            return false;
+        }
+        self.diagnostics_paused = paused;
+        if let Some(service) = self.service.as_ref() {
+            service.set_document_diagnostics_paused(paused);
+        }
+        true
     }
 
     pub fn did_change_watched_files(&self, files: &[(PathBuf, WatchedFileChange)]) {
@@ -180,15 +193,13 @@ impl LspUi {
         self.delete_files
     }
 
-    pub fn will_rename_files(&mut self, files: &[(PathBuf, PathBuf)]) -> u64 {
-        self.flush_pending_change();
+    pub fn will_rename_files(&self, files: &[(PathBuf, PathBuf)]) -> u64 {
         self.service
             .as_ref()
             .map_or(0, |service| service.will_rename_files(files))
     }
 
-    pub fn will_delete_files(&mut self, files: &[PathBuf]) -> u64 {
-        self.flush_pending_change();
+    pub fn will_delete_files(&self, files: &[PathBuf]) -> u64 {
         self.service
             .as_ref()
             .map_or(0, |service| service.will_delete_files(files))
@@ -199,7 +210,6 @@ impl LspUi {
     }
 
     pub fn did_rename_files(&mut self, files: &[(PathBuf, PathBuf)]) {
-        self.flush_pending_change();
         if let Some(service) = self.service.as_ref() {
             service.did_rename_files(files);
         }
@@ -219,7 +229,6 @@ impl LspUi {
     }
 
     pub fn did_delete_files(&mut self, files: &[PathBuf]) {
-        self.flush_pending_change();
         if let Some(service) = self.service.as_ref() {
             service.did_delete_files(files);
         }
@@ -239,7 +248,6 @@ impl LspUi {
     }
 
     pub fn detach(&mut self) -> bool {
-        self.pending_change = None;
         self.show_message_requests.clear();
         self.text.cancel_all(self.service.as_ref());
         self.colors.reset(self.service.as_ref());
@@ -268,19 +276,16 @@ impl LspUi {
     }
 
     pub fn definition(&mut self, editor: &Editor) -> Option<AppDiagnostic> {
-        self.flush_pending_change();
         self.navigation
             .request(NavigationRequest::Definition, editor, self.service.as_ref())
     }
 
     pub fn references(&mut self, editor: &Editor) -> Option<AppDiagnostic> {
-        self.flush_pending_change();
         self.navigation
             .request(NavigationRequest::References, editor, self.service.as_ref())
     }
 
     pub fn hover(&mut self, editor: &Editor) -> Option<AppDiagnostic> {
-        self.flush_pending_change();
         self.navigation
             .request(NavigationRequest::Hover, editor, self.service.as_ref())
     }
@@ -299,13 +304,11 @@ impl LspUi {
         position: CursorPosition,
         trigger: CompletionTrigger,
     ) -> Result<u64, String> {
-        self.flush_pending_change();
         self.text
             .completion(self.service.as_ref(), path, position, trigger)
     }
 
     pub fn resolve_completion(&mut self, item_id: u64) -> Result<u64, String> {
-        self.flush_pending_change();
         self.text.resolve_completion(self.service.as_ref(), item_id)
     }
 
@@ -321,7 +324,6 @@ impl LspUi {
         let Some(path) = editor_path(editor) else {
             return Err(AppDiagnostic::no_file_name());
         };
-        self.flush_pending_change();
         self.text
             .signature_help(
                 self.service.as_ref(),
@@ -378,7 +380,6 @@ impl LspUi {
         let Some(path) = editor_path(editor) else {
             return Err(AppDiagnostic::no_file_name());
         };
-        self.flush_pending_change();
         self.text
             .code_actions(self.service.as_ref(), &path, range, diagnostics)
             .map_err(lsp_failure)
@@ -397,7 +398,6 @@ impl LspUi {
             tab_size: u32::try_from(editor.tabstop()).unwrap_or(u32::MAX),
             insert_spaces: editor.expandtab(),
         };
-        self.flush_pending_change();
         self.text
             .formatting(self.service.as_ref(), &path, range, settings)
             .map_err(lsp_failure)
@@ -409,7 +409,6 @@ impl LspUi {
         server: &str,
         command: &LspCommand,
     ) -> bool {
-        self.flush_pending_change();
         self.service
             .as_ref()
             .is_some_and(|service| service.execute_command(path, server, command))
@@ -483,14 +482,6 @@ impl LspUi {
         self.text.cancel_code_actions(self.service.as_ref())
     }
 
-    pub fn diagnostics_in_range(
-        &self,
-        start: CursorPosition,
-        end: CursorPosition,
-    ) -> Vec<Diagnostic> {
-        self.diagnostics.in_range(start, end)
-    }
-
     pub(super) fn take_diagnostic_updates(&mut self) -> Vec<DiagnosticUpdate> {
         std::mem::take(&mut self.diagnostic_updates)
     }
@@ -503,11 +494,16 @@ impl LspUi {
     #[cfg(test)]
     pub(super) fn apply_diagnostics_for_test(&mut self, event: DiagnosticsEvent) -> bool {
         let path = event.path.clone();
-        self.diagnostics.apply(event, &path)
+        let accepted = self.diagnostics.apply(&event, &path);
+        self.path.get_or_insert(path);
+        accepted
+    }
+
+    pub(super) fn active_path(&self) -> Option<&Path> {
+        self.path.as_deref()
     }
 
     pub(super) fn request_workspace_diagnostics(&mut self) -> bool {
-        self.flush_pending_change();
         self.workspace_diagnostics_requested = true;
         self.service
             .as_ref()
@@ -536,7 +532,6 @@ impl LspUi {
     }
 
     pub fn prepare_rename(&mut self, editor: &Editor) -> Result<u64, AppDiagnostic> {
-        self.flush_pending_change();
         let Some(service) = self.service.as_ref() else {
             return Err(lsp_failure("lsp unavailable"));
         };
@@ -555,7 +550,6 @@ impl LspUi {
     }
 
     pub fn rename(&mut self, request: u64, name: &str) -> bool {
-        self.flush_pending_change();
         self.service
             .as_ref()
             .is_some_and(|service| service.rename(request, name))
@@ -719,7 +713,6 @@ impl LspUi {
     }
 
     pub fn save_path(&mut self, path: &Path) {
-        self.flush_pending_change();
         let Some(service) = self.service.as_ref() else {
             return;
         };
@@ -770,10 +763,6 @@ impl LspUi {
         );
     }
 
-    pub fn diagnostic_spans(&self, window: &[String], rows: &[usize]) -> Vec<DiagnosticSpan> {
-        self.diagnostics.spans(window, rows)
-    }
-
     pub fn take_message(&mut self) -> Option<AppDiagnostic> {
         self.message.take()
     }
@@ -818,7 +807,6 @@ impl LspUi {
         let path = editor_path(editor);
         let revision = editor.buffer_revision();
         if path != self.path {
-            self.flush_pending_change();
             self.text.cancel_all(self.service.as_ref());
             self.close_current();
             self.progress.clear();
@@ -835,10 +823,15 @@ impl LspUi {
             return false;
         }
         self.revision = Some(revision);
+        self.diagnostics.invalidate();
         self.text.cancel_document_requests(self.service.as_ref());
         self.document_colors_changed();
         if let Some(path) = self.path.clone() {
-            self.queue_change(path, editor.document_snapshot());
+            if let Some(service) = self.service.as_ref() {
+                if service.change(&path, editor.document_snapshot()) {
+                    self.diagnostics.advance();
+                }
+            }
             return true;
         }
         false
@@ -885,20 +878,27 @@ impl LspUi {
                 self.diagnostics_activity = true;
                 match event.state {
                     WorkspaceDiagnosticState::Started => {
-                        self.workspace_diagnostics_loading.insert(event.server);
+                        *self
+                            .workspace_diagnostics_loading
+                            .entry(event.server)
+                            .or_default() += 1;
                     }
                     WorkspaceDiagnosticState::Finished => {
-                        self.workspace_diagnostics_loading.remove(&event.server);
+                        if let Some(count) =
+                            self.workspace_diagnostics_loading.get_mut(&event.server)
+                        {
+                            *count = count.saturating_sub(1);
+                            if *count == 0 {
+                                self.workspace_diagnostics_loading.remove(&event.server);
+                            }
+                        }
                     }
                 }
                 true
             }
             LspEvent::Diagnostics(diagnostics) => {
                 let active = self.path.as_deref() == Some(diagnostics.path.as_path());
-                let accepted = !active
-                    || self
-                        .diagnostics
-                        .apply(diagnostics.clone(), &diagnostics.path);
+                let accepted = !active || self.diagnostics.apply(&diagnostics, &diagnostics.path);
                 if accepted {
                     self.diagnostic_updates
                         .push(DiagnosticUpdate::Replace(diagnostics));
@@ -1013,7 +1013,6 @@ impl LspUi {
         let server = status.server;
         self.statuses.insert(server.clone(), status.state);
         if matches!(status.state, ServerState::Failed | ServerState::Stopped) {
-            self.diagnostics.remove_server(&server);
             self.colors.remove_server(&server);
             self.diagnostic_modes.remove(&server);
             self.workspace_diagnostics_loading.remove(&server);
@@ -1173,6 +1172,54 @@ fn indent_options(indent: kawi_lsp::IndentConfig) -> IndentOptions {
 mod tests {
     use super::*;
     use kawi_lsp::DiagnosticSeverity;
+
+    #[test]
+    fn sync_editor_pauses_document_diagnostics_in_insert_mode() {
+        let mut editor = Editor::new(kawi_buffer::Buffer::from_string("x\n"));
+        let mut ui = LspUi::default();
+        ui.sync_editor(&editor);
+        assert!(!ui.sync_editor(&editor));
+        editor.apply(kawi_editor::Action::EnterInsert);
+        assert!(ui.sync_editor(&editor));
+        assert!(ui.diagnostics_paused);
+        assert!(!ui.sync_editor(&editor));
+        editor.apply(kawi_editor::Action::ExitInsert);
+        assert!(ui.sync_editor(&editor));
+        assert!(!ui.diagnostics_paused);
+    }
+
+    #[test]
+    fn document_changes_advance_diagnostics_immediately() {
+        let root = std::env::temp_dir().join(format!("kawi_lsp_immediate_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let config = root.join("languages.toml");
+        std::fs::write(
+            &config,
+            "[[language]]\nname = \"rust\"\nlanguage_id = \"rust\"\nextensions = [\"rs\"]\nroot_markers = []\nservers = []\n",
+        )
+        .unwrap();
+        let path = root.join("main.rs");
+        let mut buffer = kawi_buffer::Buffer::from_string("fn main() {}\n");
+        buffer.path = Some(path.to_string_lossy().into_owned());
+        let mut editor = Editor::new(buffer);
+        let mut ui = LspUi::default();
+        let (wake, _) = std::sync::mpsc::channel();
+        ui.load(&config, wake);
+        ui.sync_document(&editor);
+        editor.apply(kawi_editor::Action::InsertChar('x'));
+        ui.sync_document(&editor);
+        let event = DiagnosticsEvent {
+            server: "fake".to_string(),
+            origin: kawi_lsp::DiagnosticOrigin::Push,
+            identifier: None,
+            path: path.clone(),
+            version: Some(2),
+            diagnostics: Vec::new(),
+        };
+        assert!(ui.diagnostics.apply(&event, &path));
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn inactive_workspace_diagnostics_reach_the_problem_store() {
