@@ -22,6 +22,7 @@ impl Picker {
             | PickerKind::GitCommitFiles => self.refresh_locations(),
         }
         self.selected = if self.rows.is_empty() { None } else { Some(0) };
+        self.reset_view_top();
     }
 
     fn refresh_files(&mut self) {
