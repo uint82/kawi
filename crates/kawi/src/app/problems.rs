@@ -1,4 +1,3 @@
-use kawi_buffer::RopeChange;
 use kawi_lsp::{
     Diagnostic, DiagnosticOrigin, DiagnosticPosition, DiagnosticRange,
     DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, DiagnosticsEvent,
@@ -9,16 +8,13 @@ use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use super::diagnostic_index::{DiagnosticCounts, DiagnosticIndex, DiagnosticNavigation};
 use super::file_ops::{path_under, rewrite_path};
-use pending::PendingShift;
 
-mod pending;
+mod rebase;
 
 const MAX_PROBLEMS: usize = 10_000;
-const SHIFT_DEBOUNCE: Duration = Duration::from_millis(120);
 const TASK_PREFIX: &str = "task:";
 const LSP_PREFIX: &str = "lsp:";
 const PLUGIN_PREFIX: &str = "plugin:";
@@ -369,7 +365,6 @@ pub(super) struct Problems {
     filter: ProblemFilter,
     current: Option<ProblemKey>,
     editor: Option<EditorText>,
-    pending_shifts: BTreeMap<PathBuf, PendingShift>,
     stale_sources: BTreeSet<String>,
     source_ranks: BTreeMap<String, usize>,
     next_source_rank: usize,
@@ -461,8 +456,17 @@ impl Problems {
     }
 
     pub(super) fn clear_plugin_paths(&mut self, path: &Path) {
+        self.clear_source_paths(PLUGIN_PREFIX, path);
+    }
+
+    fn clear_lsp_paths(&mut self, path: &Path) {
+        self.clear_source_paths(LSP_PREFIX, path);
+    }
+
+    fn clear_source_paths(&mut self, prefix: &str, path: &Path) {
         self.groups
-            .retain(|key, _| !key.source.starts_with(PLUGIN_PREFIX) || key.path != path);
+            .retain(|key, _| !key.source.starts_with(prefix) || key.path != path);
+        self.invalidate_index();
     }
 
     pub(super) fn replace_plugin(&mut self, plugin: &str, path: &Path, problems: Vec<Problem>) {
@@ -477,7 +481,6 @@ impl Problems {
     }
 
     pub(super) fn replace_lsp(&mut self, event: DiagnosticsEvent) {
-        self.pending_shifts.remove(&event.path);
         let key = GroupKey {
             source: lsp_source(&event.server),
             path: event.path,
@@ -585,31 +588,6 @@ impl Problems {
         };
         self.current = Some(problem.key());
         Some((index, total, problem))
-    }
-
-    #[cfg(test)]
-    pub(super) fn observe_editor(&mut self, path: Option<&Path>, revision: u64, rope: Rope) {
-        self.observe_editor_after(path, revision, rope, Duration::ZERO);
-    }
-
-    pub(super) fn observe_editor_deferred(
-        &mut self,
-        path: Option<&Path>,
-        revision: u64,
-        rope: Rope,
-    ) {
-        self.observe_editor_after(path, revision, rope, SHIFT_DEBOUNCE);
-    }
-
-    fn shift_lsp(&mut self, path: &Path, old: &Rope, new: &Rope, change: RopeChange) {
-        for (key, problems) in &mut self.groups {
-            if key.path != path || !key.source.starts_with(LSP_PREFIX) {
-                continue;
-            }
-            for problem in problems.iter_mut() {
-                shift_problem(problem, old, new, change);
-            }
-        }
     }
 
     fn push(&mut self, key: GroupKey, problem: Problem) -> bool {
@@ -773,63 +751,6 @@ fn navigation_index(visible: &[&Problem], current: Option<&ProblemKey>, forward:
             .rposition(|problem| problem.key() < *current)
             .unwrap_or(visible.len().saturating_sub(1))
     }
-}
-
-fn shift_problem(problem: &mut Problem, old: &Rope, new: &Rope, change: RopeChange) {
-    let start = offset_for(old, problem.line, problem.column);
-    let end = offset_for(old, problem.end_line, problem.end_column).max(start);
-    let start = remap_offset(start, change, new.len_chars());
-    let end = remap_offset(end, change, new.len_chars()).max(start);
-    let (line, column) = line_column(new, start);
-    let (end_line, end_column) = line_column(new, end);
-    problem.line = line;
-    problem.column = column;
-    problem.end_line = end_line;
-    problem.end_column = end_column;
-}
-
-fn remap_offset(offset: usize, change: RopeChange, new_len: usize) -> usize {
-    let remapped = if offset < change.start {
-        offset
-    } else if offset >= change.old_end {
-        offset
-            .saturating_sub(change.old_end)
-            .saturating_add(change.new_end)
-    } else {
-        change.new_end
-    };
-    remapped.min(new_len)
-}
-
-fn offset_for(rope: &Rope, line: usize, column: usize) -> usize {
-    let line = line
-        .saturating_sub(1)
-        .min(rope.len_lines().saturating_sub(1));
-    let start = rope.line_to_char(line);
-    start.saturating_add(column.saturating_sub(1).min(line_len(rope, line)))
-}
-
-fn line_column(rope: &Rope, offset: usize) -> (usize, usize) {
-    let offset = offset.min(rope.len_chars());
-    let line = rope.char_to_line(offset);
-    let start = rope.line_to_char(line);
-    (
-        line.saturating_add(1),
-        offset.saturating_sub(start).saturating_add(1),
-    )
-}
-
-fn line_len(rope: &Rope, line: usize) -> usize {
-    let start = rope.line_to_char(line);
-    let mut end = if line.saturating_add(1) < rope.len_lines() {
-        rope.line_to_char(line.saturating_add(1))
-    } else {
-        rope.len_chars()
-    };
-    while end > start && matches!(rope.char(end.saturating_sub(1)), '\n' | '\r') {
-        end = end.saturating_sub(1);
-    }
-    end.saturating_sub(start)
 }
 
 fn sanitize_message(message: &str) -> String {

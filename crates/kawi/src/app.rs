@@ -692,8 +692,6 @@ impl App {
             let timeout = shortest_timeout(timeout, self.keyguide_wait_timeout());
             let timeout = shortest_timeout(timeout, self.mapping_wait_timeout());
             let timeout = shortest_timeout(timeout, self.plugin_wait_timeout());
-            let shift_timeout = self.problems.shift_wait_timeout(Instant::now());
-            let timeout = shortest_timeout(timeout, shift_timeout);
             let change_timeout = self.lsp.change_wait_timeout(Instant::now());
             let timeout = shortest_timeout(timeout, change_timeout);
             let editor_timeout = self.deferred_editor_sync_timeout(Instant::now());
@@ -703,9 +701,6 @@ impl App {
                     self.events.wait_timeout(timeout)?;
                     if spinner_timeout.is_some_and(|spinner| spinner <= timeout) {
                         self.advance_status_spinner();
-                        return Ok(Redraw::Redraw);
-                    }
-                    if shift_timeout.is_some_and(|shift| shift <= timeout) {
                         return Ok(Redraw::Redraw);
                     }
                     if change_timeout.is_some_and(|change| change <= timeout) {
@@ -937,12 +932,17 @@ impl App {
 
     fn sync_lsp(&mut self) {
         self.lsp.set_color_preview(self.color_preview);
-        self.problems.flush_pending_shifts(Instant::now());
         let path = self.problem_path();
-        self.problems.observe_editor_deferred(
+        let number = self.editor.buffer_number();
+        let edits = path
+            .as_deref()
+            .and_then(|path| self.problems.editor_revision(path))
+            .and_then(|base| self.editor.buffer_text_edits_since(number, base));
+        self.problems.observe_editor(
             path.as_deref(),
             self.editor.buffer_revision(),
             self.editor.document_snapshot(),
+            edits,
         );
         if self.editor.current_buffer_is_readonly() {
             self.lsp.detach();
