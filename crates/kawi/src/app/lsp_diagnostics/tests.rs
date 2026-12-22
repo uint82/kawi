@@ -87,6 +87,53 @@ fn stale_and_foreign_diagnostics_are_ignored() {
 }
 
 #[test]
+fn invalidating_diagnostics_clears_them_immediately() {
+    let path = Path::new("/tmp/lsp_diagnostic_invalidate");
+    let mut state = DiagnosticState::default();
+    state.reset();
+    assert!(state.apply(
+        event(path, Some(1), vec![diagnostic((0, 0), (0, 1), "one")]),
+        path
+    ));
+    state.invalidate();
+    assert!(!state.has_diagnostics());
+}
+
+#[test]
+fn invalidated_diagnostics_only_accept_the_next_version() {
+    let path = Path::new("/tmp/lsp_diagnostic_invalidate_version");
+    let mut state = DiagnosticState::default();
+    state.reset();
+    state.invalidate();
+    assert!(!state.apply(
+        event(path, Some(1), vec![diagnostic((0, 0), (0, 1), "old")]),
+        path
+    ));
+    assert!(!state.apply(
+        event(path, None, vec![diagnostic((0, 0), (0, 1), "versionless")]),
+        path
+    ));
+    state.advance();
+    assert!(state.apply(
+        event(path, Some(2), vec![diagnostic((0, 0), (0, 1), "new")]),
+        path
+    ));
+}
+
+#[test]
+fn resetting_after_invalidation_accepts_the_open_document_version() {
+    let path = Path::new("/tmp/lsp_diagnostic_invalidate_reset");
+    let mut state = DiagnosticState::default();
+    state.reset();
+    state.invalidate();
+    state.reset();
+    assert!(state.apply(
+        event(path, Some(1), vec![diagnostic((0, 0), (0, 1), "one")]),
+        path
+    ));
+}
+
+#[test]
 fn server_diagnostics_are_merged_and_removable() {
     let path = Path::new("/tmp/lsp_diagnostic_merge");
     let mut state = DiagnosticState::default();
