@@ -173,6 +173,7 @@ mod tests {
             lines: &lines,
             first_line: 0,
             total_lines: 1,
+            top_line: 0,
             focus_line: None,
             syntax_spans: &[],
             tabstop: 8,

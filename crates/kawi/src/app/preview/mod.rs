@@ -1,6 +1,7 @@
 mod menu;
 mod state;
 mod target;
+mod view;
 mod worker;
 
 pub(crate) use menu::preview_menu;
