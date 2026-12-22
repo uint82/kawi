@@ -53,6 +53,7 @@ fn draw_title(
     rect: Rect,
 ) -> Result<()> {
     out.move_to(rect.x, rect.y);
+    paint::apply_colors(out, frame.theme.line_number, frame.theme.float_background);
     let icon = preview.icon.filter(|_| rect.width >= ICON_CELLS);
     let icon_width = if icon.is_some() { ICON_CELLS } else { 0 };
     if let Some(icon) = icon {
@@ -338,5 +339,20 @@ mod tests {
         draw(&mut out, &theme, &preview, rect);
         assert_eq!(out.cell(0, 0).expect("icon").text(), icon.glyph);
         assert_eq!(out.cell(2, 0).expect("title").text(), "f");
+    }
+
+    #[test]
+    fn title_icon_resets_a_stale_selection_background() {
+        let theme = Theme::default();
+        let mut preview = preview(&[], 0, None);
+        preview.icon = Some(crate::icons::for_file("file.rs"));
+        let rect = Rect::new(0, 0, 16, 1);
+        let mut out = Surface::new(16, 1, theme.base.foreground, theme.base.background);
+        out.set_colors(theme.selection.foreground, theme.selection.background);
+        draw(&mut out, &theme, &preview, rect);
+        assert_eq!(
+            out.cell(0, 0).expect("icon").style().background(),
+            theme.float_background
+        );
     }
 }
