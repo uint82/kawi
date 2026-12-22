@@ -26,7 +26,7 @@ const QUERY_TABSTOP: usize = 4;
 
 pub(super) fn draw(surface: &mut Surface, frame: &Frame, picker: &PickerMenu<'_>) -> Result<()> {
     draw_surface(surface, frame)?;
-    let layout = picker_layout::layout(picker_area(frame), picker.preview_enabled);
+    let layout = picker_layout::layout(picker_layout::area(frame.viewport), picker.preview_enabled);
     if layout.prompt.width <= PROMPT_PREFIX_WIDTH || layout.prompt.height == 0 {
         return Ok(());
     }
@@ -42,17 +42,8 @@ pub(super) fn draw(surface: &mut Surface, frame: &Frame, picker: &PickerMenu<'_>
 }
 
 pub(super) fn place_cursor(out: &mut Stdout, frame: &Frame, picker: &PickerMenu<'_>) -> Result<()> {
-    let layout = picker_layout::layout(picker_area(frame), picker.preview_enabled);
+    let layout = picker_layout::layout(picker_layout::area(frame.viewport), picker.preview_enabled);
     place_prompt_cursor(out, picker, layout.prompt)
-}
-
-fn picker_area(frame: &Frame) -> Rect {
-    Rect::new(
-        0,
-        0,
-        frame.viewport.width().max(1),
-        frame.viewport.height().saturating_add(1).max(1),
-    )
 }
 
 fn draw_prompt(

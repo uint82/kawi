@@ -1,3 +1,4 @@
+pub(super) mod layout;
 mod preview;
 
 use std::path::{Path, PathBuf};

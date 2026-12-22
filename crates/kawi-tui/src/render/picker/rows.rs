@@ -19,7 +19,9 @@ pub(super) fn draw_results(
     if rect.height == 0 {
         return Ok(());
     }
-    let start = picker_start(rect.height, picker.selected);
+    let start = picker
+        .top
+        .unwrap_or_else(|| picker_start(rect.height, picker.selected));
     for offset in 0..rect.height {
         let row = rect.y.saturating_add(offset);
         out.move_to(rect.x, row);

@@ -1,3 +1,5 @@
+use kawi_editor::Viewport;
+
 use crate::frame::Rect;
 
 const WIDTH_PERCENT: usize = 85;
@@ -20,6 +22,15 @@ const PROMPT_HEIGHT: usize = 1;
 const RULE_HEIGHT: usize = 1;
 const FOOTER_HEIGHT: usize = 1;
 const BORDER_WIDTH: usize = 2;
+
+pub fn area(viewport: &Viewport) -> Rect {
+    Rect::new(
+        0,
+        0,
+        viewport.width().max(1),
+        viewport.height().saturating_add(1).max(1),
+    )
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PickerLayout {
@@ -154,6 +165,12 @@ mod tests {
 
     fn area(width: usize, height: usize) -> Rect {
         Rect::new(0, 0, width, height)
+    }
+
+    #[test]
+    fn viewport_area_adds_the_prompt_row() {
+        let rect = super::area(&Viewport::new(22, 80));
+        assert_eq!(rect, Rect::new(0, 0, 80, 23));
     }
 
     #[test]

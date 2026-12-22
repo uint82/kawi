@@ -66,6 +66,10 @@ impl SymbolSession {
         &self.picker
     }
 
+    pub(in crate::app) fn set_view_height(&mut self, height: usize) {
+        self.picker.set_view_height(height);
+    }
+
     pub(super) fn set_document_request(&mut self, request: u64) {
         self.document_request = Some(request);
     }
