@@ -55,11 +55,13 @@ impl Picker {
 
     fn navigate(&mut self, forward: bool, amount: usize) -> PickerOutcome {
         self.selected = wrapped_selection(self.selected, self.rows.len(), forward, amount);
+        self.reveal_selection();
         PickerOutcome::Consumed
     }
 
     fn set_selected(&mut self, index: usize) -> PickerOutcome {
         self.selected = selection_at(index, self.rows.len());
+        self.reveal_selection();
         PickerOutcome::Consumed
     }
 
@@ -82,6 +84,7 @@ impl Picker {
             self.hits.clear();
             self.rows.clear();
             self.selected = None;
+            self.reset_view_top();
             self.status = None;
             self.loading = true;
             return PickerOutcome::QueryChanged;

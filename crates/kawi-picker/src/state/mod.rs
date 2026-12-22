@@ -7,8 +7,10 @@ pub(super) const PAGE_ROWS: usize = 10;
 
 mod keys;
 mod refresh;
+mod view;
 
 use refresh::{buffer_candidate, file_candidate};
+use view::PickerView;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PickerKind {
@@ -53,6 +55,7 @@ pub struct Picker {
     locations: Vec<Candidate>,
     rows: Vec<PickerRow>,
     selected: Option<usize>,
+    view: PickerView,
     loading: bool,
     status: Option<String>,
 }
@@ -127,6 +130,7 @@ impl Picker {
             locations: Vec::new(),
             rows: Vec::new(),
             selected: None,
+            view: PickerView::default(),
             loading: false,
             status: None,
         }
@@ -197,6 +201,7 @@ impl Picker {
             .and_then(|selected| self.rows.iter().position(|row| row.key() == selected))
             .or_else(|| selected_index.and_then(|index| selection_at(index, self.rows.len())))
             .or_else(|| (!self.rows.is_empty()).then_some(0));
+        self.reveal_selection();
     }
 
     fn selected_row_key(&self) -> Option<RowKey> {
@@ -210,6 +215,7 @@ impl Picker {
             return false;
         };
         self.selected = Some(index);
+        self.reveal_selection();
         true
     }
 
@@ -257,6 +263,7 @@ impl Picker {
         self.hits.clear();
         self.rows.clear();
         self.selected = None;
+        self.reset_view_top();
         self.loading = false;
         self.status = None;
     }
@@ -284,3 +291,9 @@ impl PickerRow {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod view_selection_tests;
+#[cfg(test)]
+mod view_test_support;
+#[cfg(test)]
+mod view_tests;
