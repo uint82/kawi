@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) struct PreviewView {
     top: usize,
@@ -48,8 +50,32 @@ impl PreviewView {
         self.top = focus_line.saturating_sub(self.height / 2).min(max_top);
     }
 
+    pub(super) fn scroll(&mut self, delta: isize, loaded: Range<usize>, total_lines: usize) {
+        if self.height == 0 || total_lines == 0 || loaded.is_empty() {
+            return;
+        }
+        let (min_top, max_top) = self.scroll_bounds(loaded, total_lines);
+        let top = self.top.clamp(min_top, max_top);
+        self.top = if delta < 0 {
+            top.saturating_sub(delta.unsigned_abs()).max(min_top)
+        } else {
+            top.saturating_add(delta.unsigned_abs()).min(max_top)
+        };
+    }
+
     fn clamp(&mut self, total_lines: usize) {
         self.top = self.top.min(total_lines.saturating_sub(self.height));
+    }
+
+    fn scroll_bounds(&self, loaded: Range<usize>, total_lines: usize) -> (usize, usize) {
+        let file_max_top = total_lines.saturating_sub(self.height);
+        if loaded.len() >= self.height {
+            let min_top = loaded.start.min(file_max_top);
+            let max_top = loaded.end.saturating_sub(self.height).min(file_max_top);
+            (min_top, max_top)
+        } else {
+            (0, file_max_top)
+        }
     }
 }
 
@@ -128,6 +154,38 @@ mod tests {
     fn ignores_centering_while_the_preview_is_hidden() {
         let mut view = PreviewView::default();
         view.center(50, 100);
+        assert_eq!(view.top(), 0);
+    }
+
+    #[test]
+    fn scrolls_down_and_up_within_the_loaded_slice() {
+        let mut view = visible_view(20, 50, 100);
+        view.scroll(3, 0..100, 100);
+        assert_eq!(view.top(), 43);
+        view.scroll(-6, 0..100, 100);
+        assert_eq!(view.top(), 37);
+    }
+
+    #[test]
+    fn clamps_to_the_loaded_slice_when_it_is_narrower_than_the_file() {
+        let mut view = visible_view(20, 50, 100);
+        view.scroll(100, 30..70, 100);
+        assert_eq!(view.top(), 50);
+        view.scroll(-100, 30..70, 100);
+        assert_eq!(view.top(), 30);
+    }
+
+    #[test]
+    fn clamps_to_the_file_end_when_the_loaded_slice_is_shorter_than_the_body() {
+        let mut view = visible_view(20, 50, 100);
+        view.scroll(100, 80..90, 100);
+        assert_eq!(view.top(), 80);
+    }
+
+    #[test]
+    fn a_hidden_view_ignores_scrolling() {
+        let mut view = PreviewView::default();
+        view.scroll(3, 0..100, 100);
         assert_eq!(view.top(), 0);
     }
 }

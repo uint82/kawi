@@ -96,8 +96,9 @@ impl App {
         &mut self,
         mouse: MouseEvent,
         results: kawi_tui::frame::Rect,
+        preview: Option<kawi_tui::frame::Rect>,
     ) -> anyhow::Result<bool> {
-        match picker_mouse_action(&mouse, results) {
+        match picker_mouse_action(&mouse, results, preview) {
             Some(PickerMouseAction::Click(offset)) => {
                 let context = SymbolPreviewContext {
                     editor: &self.editor,
@@ -112,7 +113,7 @@ impl App {
                     self.open_symbol_picker_row(row);
                 }
             }
-            Some(PickerMouseAction::Scroll(delta)) => {
+            Some(PickerMouseAction::ScrollResults(delta)) => {
                 let context = SymbolPreviewContext {
                     editor: &self.editor,
                     lsp: &mut self.lsp,
@@ -120,6 +121,11 @@ impl App {
                 };
                 if let Some(session) = self.symbol_picker.as_mut() {
                     session.scroll_view(delta, context);
+                }
+            }
+            Some(PickerMouseAction::ScrollPreview(delta)) => {
+                if let Some(session) = self.symbol_picker.as_mut() {
+                    session.scroll_preview(delta);
                 }
             }
             None => {}

@@ -56,3 +56,11 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "preview_test_support.rs"]
+mod test_support;
+
+#[cfg(test)]
+#[path = "preview_tests.rs"]
+mod tests;
