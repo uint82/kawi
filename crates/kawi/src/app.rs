@@ -1064,8 +1064,11 @@ impl App {
             self.hover = None;
             return self.handle_noop();
         }
-        if self.picker.is_some()
-            || self.replace.is_some()
+        if self.picker.is_some() || self.symbol_picker.is_some() {
+            self.dismiss_lsp_menu();
+            return self.handle_picker_mouse(mouse);
+        }
+        if self.replace.is_some()
             || self.rename.is_some()
             || self.file_ops.is_some()
             || self.pending_file_op.is_some()
@@ -1558,28 +1561,7 @@ impl App {
         let outcome = session.handle_key(key);
         match outcome {
             kawi_picker::PickerOutcome::Cancel => Ok(false),
-            kawi_picker::PickerOutcome::Open(row) => {
-                if kind == PickerKind::GitBranches {
-                    self.picker = Some(session);
-                    return self.switch_selected_branch(&row.path);
-                }
-                if kind == PickerKind::GitLog {
-                    self.picker = Some(session);
-                    return self.open_commit_diff(&row.path);
-                }
-                if kind == PickerKind::GitCommitFiles {
-                    self.picker = Some(session);
-                    return self.open_commit_file_diff(&row.path);
-                }
-                match self.open_picker_row(&row, session.root()) {
-                    Ok(()) => Ok(false),
-                    Err(diagnostic) => {
-                        self.show_diagnostic(diagnostic);
-                        self.picker = Some(session);
-                        Ok(false)
-                    }
-                }
-            }
+            kawi_picker::PickerOutcome::Open(row) => self.activate_picker_row(session, row),
             _ => {
                 self.picker = Some(session);
                 Ok(false)

@@ -8,6 +8,7 @@ mod ui;
 
 pub(crate) use cache::SymbolCache;
 pub(crate) use events::handle_event;
+pub(in crate::app) use session::SymbolPreviewContext;
 pub(crate) use session::SymbolSession;
 
 use std::path::PathBuf;

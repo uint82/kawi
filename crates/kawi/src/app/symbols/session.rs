@@ -1,7 +1,9 @@
 use super::resolve::{identity, Identity};
 use super::*;
 use crate::app::lsp::LspUi;
+use crate::app::picker::picker_row_at_offset;
 use crate::app::preview::PreviewState;
+use crate::mouse::DoubleClick;
 use crossterm::event::KeyEvent;
 use kawi_editor::Editor;
 use kawi_lsp::SymbolEntry;
@@ -10,6 +12,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
+
+pub(in crate::app) struct SymbolPreviewContext<'a> {
+    pub(in crate::app) editor: &'a Editor,
+    pub(in crate::app) lsp: &'a mut LspUi,
+    pub(in crate::app) now: Instant,
+}
 
 pub(crate) struct SymbolSession {
     pub(super) picker: Picker,
@@ -25,6 +33,7 @@ pub(crate) struct SymbolSession {
     pub(super) resolve_symbol: Option<u64>,
     pub(super) jump_after_resolve: bool,
     pub(super) preview: PreviewState,
+    pub(super) double_click: DoubleClick<PickerRow>,
 }
 
 impl SymbolSession {
@@ -59,6 +68,7 @@ impl SymbolSession {
             resolve_symbol: None,
             jump_after_resolve: false,
             preview,
+            double_click: DoubleClick::default(),
         }
     }
 
@@ -68,6 +78,31 @@ impl SymbolSession {
 
     pub(in crate::app) fn set_view_height(&mut self, height: usize) {
         self.picker.set_view_height(height);
+    }
+
+    pub(in crate::app) fn click_row(
+        &mut self,
+        offset: usize,
+        context: SymbolPreviewContext<'_>,
+    ) -> Option<(PickerRow, bool)> {
+        let SymbolPreviewContext { editor, lsp, now } = context;
+        let row = picker_row_at_offset(&self.picker, offset)?;
+        let selected = self.selected_id();
+        self.picker.click_row(offset);
+        let double = self.double_click.register(row.clone(), now);
+        if self.selected_id() != selected {
+            self.schedule_preview(editor, lsp, now);
+        }
+        Some((row, double))
+    }
+
+    pub(in crate::app) fn scroll_view(&mut self, delta: isize, context: SymbolPreviewContext<'_>) {
+        let SymbolPreviewContext { editor, lsp, now } = context;
+        let selected = self.selected_id();
+        self.picker.scroll_view(delta);
+        if self.selected_id() != selected {
+            self.schedule_preview(editor, lsp, now);
+        }
     }
 
     pub(super) fn set_document_request(&mut self, request: u64) {
@@ -81,21 +116,21 @@ impl SymbolSession {
         lsp: &mut LspUi,
         now: Instant,
     ) -> SymbolKeyOutcome {
-        let selected = self.selected_row().and_then(|row| row.id);
+        let selected = self.selected_id();
         match self.picker.handle_key(key) {
             PickerOutcome::Cancel => {
                 self.close(lsp);
                 return SymbolKeyOutcome::Closed;
             }
             PickerOutcome::Open(row) => {
-                if let Some(jump) = self.open_row(row, lsp) {
+                if let SymbolKeyOutcome::Jump(jump) = self.open_outcome(row, lsp) {
                     return SymbolKeyOutcome::Jump(jump);
                 }
             }
             PickerOutcome::QueryChanged => self.query_changed(lsp, now),
             PickerOutcome::Consumed => {}
         }
-        if self.selected_row().and_then(|row| row.id) != selected {
+        if self.selected_id() != selected {
             self.schedule_preview(editor, lsp, now);
         }
         SymbolKeyOutcome::Consumed
@@ -200,6 +235,10 @@ impl SymbolSession {
     pub(super) fn selected_row(&self) -> Option<&PickerRow> {
         let selected = self.picker.selected()?;
         self.picker.rows().get(selected)
+    }
+
+    fn selected_id(&self) -> Option<u64> {
+        self.selected_row().and_then(|row| row.id)
     }
 
     pub(super) fn selected_identity(&self) -> Option<Identity> {
