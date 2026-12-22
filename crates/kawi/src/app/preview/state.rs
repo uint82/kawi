@@ -269,6 +269,14 @@ impl PreviewState {
         self.view.top()
     }
 
+    pub(crate) fn scroll_view(&mut self, delta: isize) {
+        let Some(entry) = self.entry.as_ref() else {
+            return;
+        };
+        let loaded = entry.first_line..entry.first_line.saturating_add(entry.lines.len());
+        self.view.scroll(delta, loaded, entry.total_lines);
+    }
+
     pub(crate) fn is_loading(&self) -> bool {
         self.loading
     }

@@ -84,6 +84,10 @@ impl SymbolSession {
         self.preview.set_view_height(height);
     }
 
+    pub(in crate::app) fn scroll_preview(&mut self, delta: isize) {
+        self.preview.scroll_view(delta);
+    }
+
     pub(in crate::app) fn click_row(
         &mut self,
         offset: usize,

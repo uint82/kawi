@@ -6,6 +6,10 @@ mod rows;
 mod session;
 mod ui;
 
+#[cfg(test)]
+#[path = "preview_mouse_tests.rs"]
+mod preview_mouse_tests;
+
 pub(crate) use cache::SymbolCache;
 pub(crate) use events::handle_event;
 pub(in crate::app) use session::SymbolPreviewContext;
