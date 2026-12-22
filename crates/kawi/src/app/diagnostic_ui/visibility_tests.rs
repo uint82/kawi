@@ -6,7 +6,6 @@ use kawi_buffer::Buffer;
 use kawi_lsp::DiagnosticSeverity;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
 fn app_with_error(path: &Path) -> App {
     app_with_severity(path, DiagnosticSeverity::Error)
@@ -173,7 +172,7 @@ fn warning_filter_hides_hint_virtual_text() {
 }
 
 #[test]
-fn editing_clears_active_underlines_before_the_change_debounce() {
+fn editing_clears_active_underlines_immediately() {
     let dir = crate::test_support::temp_dir("diagnostic_underline_immediate");
     let path = dir.join("main.rs");
     fs::write(&path, "value\n").unwrap();
@@ -192,7 +191,6 @@ fn editing_clears_active_underlines_before_the_change_debounce() {
     assert!(has_underlines(&app, &lines, &rows));
     press(&mut app, KeyCode::Char('x'));
     app.sync_lsp();
-    assert!(app.lsp.change_wait_timeout(Instant::now()).is_some());
     let edited = vec!["alue".to_string()];
     assert!(!has_underlines(&app, &edited, &rows));
     let _ = fs::remove_dir_all(dir);

@@ -1156,6 +1156,39 @@ mod tests {
     use kawi_lsp::DiagnosticSeverity;
 
     #[test]
+    fn document_changes_advance_diagnostics_immediately() {
+        let root = std::env::temp_dir().join(format!("kawi_lsp_immediate_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let config = root.join("languages.toml");
+        std::fs::write(
+            &config,
+            "[[language]]\nname = \"rust\"\nlanguage_id = \"rust\"\nextensions = [\"rs\"]\nroot_markers = []\nservers = []\n",
+        )
+        .unwrap();
+        let path = root.join("main.rs");
+        let mut buffer = kawi_buffer::Buffer::from_string("fn main() {}\n");
+        buffer.path = Some(path.to_string_lossy().into_owned());
+        let mut editor = Editor::new(buffer);
+        let mut ui = LspUi::default();
+        let (wake, _) = std::sync::mpsc::channel();
+        ui.load(&config, wake);
+        ui.sync_document(&editor);
+        editor.apply(kawi_editor::Action::InsertChar('x'));
+        ui.sync_document(&editor);
+        let event = DiagnosticsEvent {
+            server: "fake".to_string(),
+            origin: kawi_lsp::DiagnosticOrigin::Push,
+            identifier: None,
+            path: path.clone(),
+            version: Some(2),
+            diagnostics: Vec::new(),
+        };
+        assert!(ui.diagnostics.apply(event, &path));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn inactive_workspace_diagnostics_reach_the_problem_store() {
         let mut ui = LspUi::default();
         let path = PathBuf::from("/tmp/workspace-diagnostic.rs");
