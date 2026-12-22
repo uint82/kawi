@@ -1,6 +1,35 @@
+use std::time::{Duration, Instant};
+
 use crossterm::event::{MouseEvent, MouseEventKind};
 pub const WHEEL_LINES: isize = 3;
 pub const WHEEL_COLUMNS: isize = 6;
+pub const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+
+/// Tracks clicks on the same target within the double-click window.
+/// A completed double click clears the tracker, so the next click starts a new pair.
+pub struct DoubleClick<T> {
+    last: Option<(Instant, T)>,
+}
+
+impl<T> Default for DoubleClick<T> {
+    fn default() -> Self {
+        Self { last: None }
+    }
+}
+
+impl<T: PartialEq> DoubleClick<T> {
+    pub fn register(&mut self, target: T, now: Instant) -> bool {
+        let is_double = self.last.as_ref().is_some_and(|(last, previous)| {
+            previous == &target && now.duration_since(*last) <= DOUBLE_CLICK
+        });
+        self.last = if is_double { None } else { Some((now, target)) };
+        is_double
+    }
+
+    pub fn reset(&mut self) {
+        self.last = None;
+    }
+}
 
 pub fn wheel_delta(event: &MouseEvent) -> Option<isize> {
     match event.kind {
@@ -54,6 +83,65 @@ mod tests {
             horizontal_wheel_delta(&event(MouseEventKind::ScrollRight)),
             Some(WHEEL_COLUMNS)
         );
+    }
+
+    #[test]
+    fn same_target_within_threshold_is_a_double_click() {
+        let mut tracker = DoubleClick::default();
+        let now = Instant::now();
+        tracker.register("row", now);
+        assert!(tracker.register("row", now + DOUBLE_CLICK - Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn click_at_the_threshold_is_a_double_click() {
+        let mut tracker = DoubleClick::default();
+        let now = Instant::now();
+        tracker.register("row", now);
+        assert!(tracker.register("row", now + DOUBLE_CLICK));
+    }
+
+    #[test]
+    fn different_target_is_not_a_double_click() {
+        let mut tracker = DoubleClick::default();
+        let now = Instant::now();
+        tracker.register("first", now);
+        assert!(!tracker.register("second", now + Duration::from_millis(100)));
+    }
+
+    #[test]
+    fn different_target_becomes_the_next_double_click_target() {
+        let mut tracker = DoubleClick::default();
+        let now = Instant::now();
+        tracker.register("first", now);
+        tracker.register("second", now + Duration::from_millis(100));
+        assert!(tracker.register("second", now + Duration::from_millis(200)));
+    }
+
+    #[test]
+    fn click_after_threshold_is_not_a_double_click() {
+        let mut tracker = DoubleClick::default();
+        let now = Instant::now();
+        tracker.register("row", now);
+        assert!(!tracker.register("row", now + DOUBLE_CLICK + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn double_click_resets_the_tracker() {
+        let mut tracker = DoubleClick::default();
+        let now = Instant::now();
+        tracker.register("row", now);
+        assert!(tracker.register("row", now + Duration::from_millis(100)));
+        assert!(!tracker.register("row", now + Duration::from_millis(200)));
+    }
+
+    #[test]
+    fn reset_clears_the_pending_click() {
+        let mut tracker = DoubleClick::default();
+        let now = Instant::now();
+        tracker.register("row", now);
+        tracker.reset();
+        assert!(!tracker.register("row", now + Duration::from_millis(100)));
     }
 
     #[test]
