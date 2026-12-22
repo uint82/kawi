@@ -31,6 +31,7 @@ mod variables;
 mod visual;
 
 pub(super) use self::commands::SUBCOMMANDS;
+pub(crate) use self::decorations::DecorationSnapshot;
 pub(super) use self::decorations::PluginDecorations;
 pub(crate) use self::load::PluginLoadContext;
 pub(crate) use self::overlay::PluginOverlays;

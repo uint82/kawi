@@ -867,6 +867,10 @@ impl Editor {
         self.buffer_at(number).map(Buffer::revision)
     }
 
+    pub fn buffer_text_edits_since(&self, number: usize, revision: u64) -> Option<Vec<TextEdit>> {
+        self.buffer_at(number)?.text_edits_since(revision)
+    }
+
     fn buffer_at(&self, number: usize) -> Option<&Buffer> {
         if number == self.buffers.current() {
             return Some(&self.buffer);

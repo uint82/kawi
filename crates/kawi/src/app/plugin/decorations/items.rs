@@ -5,6 +5,7 @@ use ropey::Rope;
 
 use super::super::host_methods::position_to_char;
 use super::super::style::PluginStyles;
+use super::rebase::{Rebase, RemapEdits};
 
 pub(super) struct Highlight {
     start: LineColumn,
@@ -33,6 +34,25 @@ struct LineColumn {
     column: usize,
 }
 
+impl LineColumn {
+    fn from_offset(snapshot: &Rope, offset: usize) -> Self {
+        let offset = offset.min(snapshot.len_chars());
+        let line = snapshot.char_to_line(offset);
+        Self {
+            line,
+            column: offset.saturating_sub(snapshot.line_to_char(line)),
+        }
+    }
+
+    fn offset(self, snapshot: &Rope) -> usize {
+        let line = self.line.min(snapshot.len_lines().saturating_sub(1));
+        snapshot
+            .line_to_char(line)
+            .saturating_add(self.column)
+            .min(snapshot.len_chars())
+    }
+}
+
 impl Highlight {
     pub(super) fn new(
         start: &Position,
@@ -52,8 +72,8 @@ impl Highlight {
             return Ok(None);
         }
         Ok(Some(Self {
-            start: line_column(snapshot, start_offset),
-            end: line_column(snapshot, end_offset),
+            start: LineColumn::from_offset(snapshot, start_offset),
+            end: LineColumn::from_offset(snapshot, end_offset),
             appearance,
             style,
         }))
@@ -167,10 +187,29 @@ fn retheme(
     }
 }
 
-fn line_column(snapshot: &Rope, offset: usize) -> LineColumn {
-    let line = snapshot.char_to_line(offset);
-    LineColumn {
-        line,
-        column: offset.saturating_sub(snapshot.line_to_char(line)),
+impl Rebase for Highlight {
+    fn rebase(&mut self, edits: &RemapEdits, from: &Rope, to: &Rope) {
+        let start = edits.apply(self.start.offset(from));
+        let end = edits.apply(self.end.offset(from)).max(start);
+        self.start = LineColumn::from_offset(to, start);
+        self.end = LineColumn::from_offset(to, end);
     }
+}
+
+impl Rebase for PluginVirtualText {
+    fn rebase(&mut self, edits: &RemapEdits, from: &Rope, to: &Rope) {
+        rebase_line(&mut self.line, edits, from, to);
+    }
+}
+
+impl Rebase for SignMark {
+    fn rebase(&mut self, edits: &RemapEdits, from: &Rope, to: &Rope) {
+        rebase_line(&mut self.line, edits, from, to);
+    }
+}
+
+fn rebase_line(line: &mut usize, edits: &RemapEdits, from: &Rope, to: &Rope) {
+    let source_line = (*line).min(from.len_lines().saturating_sub(1));
+    let offset = edits.apply(from.line_to_char(source_line));
+    *line = LineColumn::from_offset(to, offset).line;
 }
