@@ -7,38 +7,38 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-const PREVIEW_DEBOUNCE: Duration = Duration::from_millis(80);
+pub(super) const PREVIEW_DEBOUNCE: Duration = Duration::from_millis(80);
 
 #[derive(Default)]
 pub(crate) struct PreviewState {
-    service: Option<PreviewService>,
+    pub(super) service: Option<PreviewService>,
     syntax: Option<SyntaxService>,
     root: PathBuf,
-    target: Option<PreviewTarget>,
-    deadline: Option<Instant>,
-    request: Option<u64>,
+    pub(super) target: Option<PreviewTarget>,
+    pub(super) deadline: Option<Instant>,
+    pub(super) request: Option<u64>,
     syntax_request: Option<u64>,
     next_document: u64,
-    entry: Option<PreviewEntry>,
-    view: PreviewView,
-    status: Option<String>,
-    loading: bool,
+    pub(super) entry: Option<PreviewEntry>,
+    pub(super) view: PreviewView,
+    pub(super) status: Option<String>,
+    pub(super) loading: bool,
 }
 
-struct PreviewTarget {
-    path: PathBuf,
-    text: Option<Rope>,
-    focus_line: usize,
+pub(super) struct PreviewTarget {
+    pub(super) path: PathBuf,
+    pub(super) text: Option<Rope>,
+    pub(super) focus_line: usize,
 }
 
-struct PreviewEntry {
-    icon: Icon,
-    title: String,
-    lines: Vec<String>,
-    first_line: usize,
-    total_lines: usize,
-    focus_line: usize,
-    syntax: Vec<SyntaxSpan>,
+pub(super) struct PreviewEntry {
+    pub(super) icon: Icon,
+    pub(super) title: String,
+    pub(super) lines: Vec<String>,
+    pub(super) first_line: usize,
+    pub(super) total_lines: usize,
+    pub(super) focus_line: usize,
+    pub(super) syntax: Vec<SyntaxSpan>,
 }
 
 impl PreviewState {
@@ -104,50 +104,30 @@ impl PreviewState {
             return false;
         }
         self.deadline = None;
-        let Some(target) = self.target.take() else {
-            return false;
-        };
-        let Some(service) = self.service.as_ref() else {
-            self.status = Some("preview unavailable".to_string());
-            self.loading = false;
-            return true;
-        };
-        self.request = Some(service.submit(target.path, target.text, target.focus_line));
-        self.loading = true;
-        true
+        self.submit_pending()
     }
 
-    pub(crate) fn poll(&mut self) -> bool {
-        let preview_changed = self.poll_preview();
+    pub(crate) fn poll(&mut self, now: Instant) -> bool {
+        let preview_changed = self.poll_preview(now);
         let syntax_changed = self.poll_syntax();
         preview_changed || syntax_changed
     }
 
-    fn poll_preview(&mut self) -> bool {
+    fn poll_preview(&mut self, now: Instant) -> bool {
         let mut changed = false;
         while let Some(result) = self.service.as_ref().and_then(PreviewService::try_recv) {
-            if Some(result.id) != self.request {
-                continue;
-            }
-            self.request = None;
-            changed = true;
-            if let Some(error) = result.error {
-                self.status = Some(error);
-                self.loading = false;
-                continue;
-            }
-            if result.text.is_none() {
-                continue;
-            }
-            self.apply_preview(result);
+            changed |= self.handle_preview_result(result, now);
         }
         changed
     }
 
-    fn apply_preview(&mut self, result: PreviewFile) {
+    pub(super) fn apply_preview(&mut self, result: PreviewFile, now: Instant) {
         let Some(text) = result.text else {
             return;
         };
+        let is_refill = self.entry.is_some();
+        let loaded = result.first_line..result.first_line.saturating_add(result.lines.len());
+        self.status = None;
         self.entry = Some(PreviewEntry {
             icon: icons::for_path(&result.path.to_string_lossy()),
             title: self.title_for(&result.path),
@@ -157,7 +137,13 @@ impl PreviewState {
             focus_line: result.focus_line,
             syntax: Vec::new(),
         });
-        self.view.center(result.focus_line, result.total_lines);
+        if is_refill {
+            if self.view.clamp_to_loaded(loaded, result.total_lines) {
+                self.schedule_refill(now);
+            }
+        } else {
+            self.view.center(result.focus_line, result.total_lines);
+        }
         self.submit_syntax(result.path, text, result.first_line, result.total_lines);
     }
 
@@ -269,12 +255,8 @@ impl PreviewState {
         self.view.top()
     }
 
-    pub(crate) fn scroll_view(&mut self, delta: isize) {
-        let Some(entry) = self.entry.as_ref() else {
-            return;
-        };
-        let loaded = entry.first_line..entry.first_line.saturating_add(entry.lines.len());
-        self.view.scroll(delta, loaded, entry.total_lines);
+    pub(crate) fn scroll_view(&mut self, delta: isize, now: Instant) {
+        self.scroll_and_schedule_refill(delta, now);
     }
 
     pub(crate) fn is_loading(&self) -> bool {

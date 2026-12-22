@@ -11,6 +11,10 @@ impl PreviewView {
         self.top
     }
 
+    pub(super) fn height(&self) -> usize {
+        self.height
+    }
+
     pub(super) fn reset_top(&mut self) {
         self.top = 0;
     }
@@ -63,18 +67,38 @@ impl PreviewView {
         };
     }
 
+    pub(super) fn clamp_to_loaded(&mut self, loaded: Range<usize>, total_lines: usize) -> bool {
+        if self.height == 0 || total_lines == 0 {
+            self.reset_top();
+            return false;
+        }
+        let (min_top, max_top) = self.loaded_bounds(loaded, total_lines);
+        let clamped = self.top.clamp(min_top, max_top);
+        let changed = clamped != self.top;
+        self.top = clamped;
+        changed
+    }
+
     fn clamp(&mut self, total_lines: usize) {
         self.top = self.top.min(total_lines.saturating_sub(self.height));
     }
 
-    fn scroll_bounds(&self, loaded: Range<usize>, total_lines: usize) -> (usize, usize) {
+    fn loaded_bounds(&self, loaded: Range<usize>, total_lines: usize) -> (usize, usize) {
         let file_max_top = total_lines.saturating_sub(self.height);
+        let min_top = loaded.start.min(file_max_top);
+        let max_top = loaded
+            .end
+            .saturating_sub(self.height)
+            .min(file_max_top)
+            .max(min_top);
+        (min_top, max_top)
+    }
+
+    fn scroll_bounds(&self, loaded: Range<usize>, total_lines: usize) -> (usize, usize) {
         if loaded.len() >= self.height {
-            let min_top = loaded.start.min(file_max_top);
-            let max_top = loaded.end.saturating_sub(self.height).min(file_max_top);
-            (min_top, max_top)
+            self.loaded_bounds(loaded, total_lines)
         } else {
-            (0, file_max_top)
+            (0, total_lines.saturating_sub(self.height))
         }
     }
 }
@@ -187,5 +211,19 @@ mod tests {
         let mut view = PreviewView::default();
         view.scroll(3, 0..100, 100);
         assert_eq!(view.top(), 0);
+    }
+
+    #[test]
+    fn clamping_to_a_loaded_slice_preserves_a_top_inside_it() {
+        let mut view = visible_view(20, 50, 100);
+        assert!(!view.clamp_to_loaded(30..70, 100));
+        assert_eq!(view.top(), 40);
+    }
+
+    #[test]
+    fn clamping_to_a_loaded_slice_moves_a_top_outside_it_to_the_edge() {
+        let mut view = visible_view(20, 50, 100);
+        assert!(view.clamp_to_loaded(60..80, 100));
+        assert_eq!(view.top(), 60);
     }
 }

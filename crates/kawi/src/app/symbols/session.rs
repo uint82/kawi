@@ -84,8 +84,8 @@ impl SymbolSession {
         self.preview.set_view_height(height);
     }
 
-    pub(in crate::app) fn scroll_preview(&mut self, delta: isize) {
-        self.preview.scroll_view(delta);
+    pub(in crate::app) fn scroll_preview(&mut self, delta: isize, now: Instant) {
+        self.preview.scroll_view(delta, now);
     }
 
     pub(in crate::app) fn click_row(
@@ -170,7 +170,7 @@ impl SymbolSession {
             changed |= self.submit_workspace(lsp);
         }
         changed |= self.preview.tick(now);
-        changed |= self.preview.poll();
+        changed |= self.preview.poll(now);
         changed
     }
 

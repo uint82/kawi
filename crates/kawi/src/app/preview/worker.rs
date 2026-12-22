@@ -21,11 +21,16 @@ pub(super) struct PreviewFile {
     pub(super) error: Option<String>,
 }
 
+pub(super) struct PreviewPosition {
+    pub(super) focus_line: usize,
+    pub(super) anchor_line: usize,
+}
+
 struct PreviewRequest {
     id: u64,
     path: PathBuf,
     text: Option<Rope>,
-    focus_line: usize,
+    position: PreviewPosition,
 }
 
 struct Shared {
@@ -64,7 +69,7 @@ impl PreviewService {
         }
     }
 
-    pub(super) fn submit(&self, path: PathBuf, text: Option<Rope>, focus_line: usize) -> u64 {
+    pub(super) fn submit(&self, path: PathBuf, text: Option<Rope>, view: PreviewPosition) -> u64 {
         let id = self
             .shared
             .generation
@@ -79,7 +84,7 @@ impl PreviewService {
             id,
             path,
             text,
-            focus_line,
+            position: view,
         });
         self.shared.ready.notify_one();
         id
@@ -153,7 +158,7 @@ fn load_preview(request: PreviewRequest) -> PreviewFile {
         id,
         path,
         text,
-        focus_line,
+        position,
     } = request;
     let text = match text {
         Some(text) => text,
@@ -162,7 +167,7 @@ fn load_preview(request: PreviewRequest) -> PreviewFile {
             Err(error) => return preview_error(id, path, error),
         },
     };
-    preview_text(id, path, text, focus_line)
+    preview_text(id, path, text, position)
 }
 
 fn read_file(path: &Path) -> Result<Rope, String> {
@@ -190,14 +195,13 @@ fn preview_error(id: u64, path: PathBuf, error: String) -> PreviewFile {
     }
 }
 
-fn preview_text(id: u64, path: PathBuf, text: Rope, focus_line: usize) -> PreviewFile {
+fn preview_text(id: u64, path: PathBuf, text: Rope, position: PreviewPosition) -> PreviewFile {
     let total_lines = text.len_lines();
-    let focus_line = focus_line.min(total_lines.saturating_sub(1));
-    let first_line = focus_line.saturating_sub(PREVIEW_CONTEXT_LINES);
-    let end = focus_line
-        .saturating_add(PREVIEW_CONTEXT_LINES)
-        .saturating_add(1)
-        .min(total_lines);
+    let focus_line = position.focus_line.min(total_lines.saturating_sub(1));
+    let anchor_line = position.anchor_line.min(total_lines.saturating_sub(1));
+    let first_line = anchor_line.saturating_sub(PREVIEW_CONTEXT_LINES);
+    let last = anchor_line.saturating_add(PREVIEW_CONTEXT_LINES + 1);
+    let end = last.min(total_lines);
     let mut lines: Vec<String> = (first_line..end)
         .map(|line| text.line(line).to_string().trim_end().to_string())
         .collect();
@@ -220,18 +224,21 @@ fn preview_text(id: u64, path: PathBuf, text: Rope, focus_line: usize) -> Previe
 mod tests {
     use super::*;
 
-    fn request(path: &str, text: Option<&str>, focus: usize) -> PreviewRequest {
+    fn request(path: &str, text: Option<&str>, focus: usize, anchor: usize) -> PreviewRequest {
         PreviewRequest {
             id: 1,
             path: PathBuf::from(path),
             text: text.map(Rope::from_str),
-            focus_line: focus,
+            position: PreviewPosition {
+                focus_line: focus,
+                anchor_line: anchor,
+            },
         }
     }
 
     #[test]
     fn previews_the_open_buffer_text() {
-        let result = load_preview(request("ignored.rs", Some("one\ntwo\nthree\n"), 1));
+        let result = load_preview(request("ignored.rs", Some("one\ntwo\nthree\n"), 1, 1));
         assert_eq!(result.lines, ["one", "two", "three"]);
         assert_eq!(result.focus_line, 1);
         assert_eq!(result.total_lines, 4);
@@ -239,7 +246,7 @@ mod tests {
 
     #[test]
     fn clamps_the_focus_line() {
-        let result = load_preview(request("ignored.rs", Some("one\n"), 99));
+        let result = load_preview(request("ignored.rs", Some("one\n"), 99, 0));
         assert_eq!(result.focus_line, 1);
     }
 
@@ -247,7 +254,7 @@ mod tests {
     fn reports_binary_files() {
         let path = temp_path("binary");
         fs::write(&path, b"a\0b").expect("write");
-        let result = load_preview(request(&path.to_string_lossy(), None, 0));
+        let result = load_preview(request(&path.to_string_lossy(), None, 0, 0));
         assert_eq!(
             result.error.as_deref(),
             Some("binary files cannot be previewed")
@@ -260,12 +267,20 @@ mod tests {
         let path = temp_path("large");
         let file = fs::File::create(&path).expect("file");
         file.set_len(MAX_PREVIEW_BYTES + 1).expect("size");
-        let result = load_preview(request(&path.to_string_lossy(), None, 0));
+        let result = load_preview(request(&path.to_string_lossy(), None, 0, 0));
         assert_eq!(
             result.error.as_deref(),
             Some("file is too large to preview")
         );
         fs::remove_file(path).expect("cleanup");
+    }
+
+    #[test]
+    fn anchors_the_slice_away_from_the_focus_line() {
+        let text = "line\n".repeat(3_000);
+        let result = load_preview(request("ignored.rs", Some(&text), 50, 1_500));
+        assert_eq!((result.first_line, result.focus_line), (500, 50));
+        assert_eq!(result.lines.len(), 2_001);
     }
 
     fn temp_path(name: &str) -> PathBuf {

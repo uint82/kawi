@@ -30,6 +30,33 @@ fn wheel_over_preview_scrolls_the_preview_without_changing_results() {
 }
 
 #[test]
+fn wheel_over_a_long_preview_refills_near_the_loaded_edge() {
+    let root = temp_dir("picker_preview_refill");
+    write_lines(&root, "long.txt", 2_500);
+    let mut app = preview_app(&root, vec![row("long.txt", 51)]);
+    wait_for_preview(&mut app);
+    sync_preview_height(&mut app);
+    let preview = preview_rect(&app);
+    for _ in 0..400 {
+        scroll_at(&mut app, MouseEventKind::ScrollDown, preview);
+    }
+    let before = preview_top(&app);
+    assert!(app
+        .picker_preview
+        .as_ref()
+        .expect("preview")
+        .deadline()
+        .is_some());
+    wait_for_preview_refill(&mut app);
+    let state = app.picker_preview.as_ref().expect("preview");
+    assert_eq!(state.top_line(), before);
+    assert!(state.first_line() > 0);
+    assert_eq!(state.focus_line(), Some(50));
+    assert_eq!(selected(&app), Some(0));
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
 fn wheel_over_preview_clamps_at_the_first_and_last_lines() {
     let root = temp_dir("picker_preview_clamp");
     write_lines(&root, "long.txt", TOTAL_LINES);

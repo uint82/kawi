@@ -125,7 +125,7 @@ impl App {
             }
             Some(PickerMouseAction::ScrollPreview(delta)) => {
                 if let Some(session) = self.symbol_picker.as_mut() {
-                    session.scroll_preview(delta);
+                    session.scroll_preview(delta, Instant::now());
                 }
             }
             None => {}
