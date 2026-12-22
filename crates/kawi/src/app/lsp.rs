@@ -1,5 +1,6 @@
 use super::color_preview::PreviewMode;
 use super::diagnostic::{Diagnostic as AppDiagnostic, DiagnosticSource};
+use super::diagnostic_deferral::diagnostics_deferred;
 use super::lsp_diagnostics::DiagnosticVersion;
 use super::lsp_navigation::{
     HoverResult, LocationKind, LocationResult, LspNavigation, NavigationRequest,
@@ -40,6 +41,7 @@ pub struct LspUi {
     progress: BTreeMap<(String, String), ProgressSnapshot>,
     diagnostics: DiagnosticVersion,
     diagnostic_modes: BTreeMap<String, DiagnosticMode>,
+    diagnostics_paused: bool,
     workspace_diagnostics_loading: BTreeMap<String, usize>,
     workspace_diagnostics_requested: bool,
     diagnostics_activity: bool,
@@ -81,6 +83,7 @@ struct ProgressSnapshot {
 impl LspUi {
     pub fn load(&mut self, path: &Path, wake: Sender<()>) -> Vec<LanguageWarning> {
         self.symbols = symbols::LspSymbols::default();
+        self.diagnostics_paused = false;
         self.colors = super::lsp_colors::DocumentColorState::default();
         self.rename_files = false;
         self.delete_files = false;
@@ -157,7 +160,23 @@ impl LspUi {
     }
 
     pub fn sync_editor(&mut self, editor: &Editor) -> bool {
-        self.sync_document(editor)
+        // Notify the service first so a mode change and document update from
+        // the same key cannot let a pull slip out ahead of the pause.
+        let paused = self.sync_diagnostics_paused(editor);
+        let document = self.sync_document(editor);
+        paused || document
+    }
+
+    fn sync_diagnostics_paused(&mut self, editor: &Editor) -> bool {
+        let paused = diagnostics_deferred(editor.mode());
+        if paused == self.diagnostics_paused {
+            return false;
+        }
+        self.diagnostics_paused = paused;
+        if let Some(service) = self.service.as_ref() {
+            service.set_document_diagnostics_paused(paused);
+        }
+        true
     }
 
     pub fn did_change_watched_files(&self, files: &[(PathBuf, WatchedFileChange)]) {
@@ -1153,6 +1172,21 @@ fn indent_options(indent: kawi_lsp::IndentConfig) -> IndentOptions {
 mod tests {
     use super::*;
     use kawi_lsp::DiagnosticSeverity;
+
+    #[test]
+    fn sync_editor_pauses_document_diagnostics_in_insert_mode() {
+        let mut editor = Editor::new(kawi_buffer::Buffer::from_string("x\n"));
+        let mut ui = LspUi::default();
+        ui.sync_editor(&editor);
+        assert!(!ui.sync_editor(&editor));
+        editor.apply(kawi_editor::Action::EnterInsert);
+        assert!(ui.sync_editor(&editor));
+        assert!(ui.diagnostics_paused);
+        assert!(!ui.sync_editor(&editor));
+        editor.apply(kawi_editor::Action::ExitInsert);
+        assert!(ui.sync_editor(&editor));
+        assert!(!ui.diagnostics_paused);
+    }
 
     #[test]
     fn document_changes_advance_diagnostics_immediately() {
