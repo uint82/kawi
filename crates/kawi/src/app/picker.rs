@@ -1,14 +1,19 @@
 pub(super) mod layout;
+pub(in crate::app) mod mouse;
+mod open;
 mod preview;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
+use std::time::Instant;
 
 use crossterm::event::KeyEvent;
 use kawi_git::{LogEvent, LogOptions, LogStream};
 use kawi_picker::{
     Picker, PickerKind, PickerOutcome, PickerRow, ProjectRequest, ProjectResult, ProjectService,
 };
+
+use crate::mouse::DoubleClick;
 
 pub struct PickerSession {
     picker: Picker,
@@ -19,6 +24,7 @@ pub struct PickerSession {
     log: Option<LogStream>,
     log_rows: Vec<PickerRow>,
     log_done: bool,
+    double_click: DoubleClick<PickerRow>,
 }
 
 impl PickerSession {
@@ -36,6 +42,7 @@ impl PickerSession {
             log: None,
             log_rows: Vec::new(),
             log_done: false,
+            double_click: DoubleClick::default(),
         }
     }
 
@@ -50,6 +57,7 @@ impl PickerSession {
             log: None,
             log_rows: Vec::new(),
             log_done: false,
+            double_click: DoubleClick::default(),
         };
         if let Some(query) = query {
             session.set_query(query);
@@ -70,6 +78,7 @@ impl PickerSession {
             log: None,
             log_rows: Vec::new(),
             log_done: false,
+            double_click: DoubleClick::default(),
         }
     }
 
@@ -83,6 +92,7 @@ impl PickerSession {
             log: None,
             log_rows: Vec::new(),
             log_done: false,
+            double_click: DoubleClick::default(),
         }
     }
 
@@ -100,6 +110,7 @@ impl PickerSession {
             log: None,
             log_rows: Vec::new(),
             log_done: false,
+            double_click: DoubleClick::default(),
         }
     }
 
@@ -113,6 +124,7 @@ impl PickerSession {
             log: None,
             log_rows: Vec::new(),
             log_done: false,
+            double_click: DoubleClick::default(),
         }
     }
 
@@ -130,6 +142,7 @@ impl PickerSession {
             log: None,
             log_rows: Vec::new(),
             log_done: false,
+            double_click: DoubleClick::default(),
         }
     }
 
@@ -148,6 +161,7 @@ impl PickerSession {
             log: Some(stream),
             log_rows: Vec::new(),
             log_done: false,
+            double_click: DoubleClick::default(),
         })
     }
 
@@ -161,6 +175,7 @@ impl PickerSession {
             log: None,
             log_rows: Vec::new(),
             log_done: false,
+            double_click: DoubleClick::default(),
         }
     }
 
@@ -190,6 +205,17 @@ impl PickerSession {
             self.submit_search();
         }
         outcome
+    }
+
+    pub(super) fn click_row(&mut self, offset: usize, now: Instant) -> Option<(PickerRow, bool)> {
+        let row = picker_row_at_offset(&self.picker, offset)?;
+        self.picker.click_row(offset);
+        let double = self.double_click.register(row.clone(), now);
+        Some((row, double))
+    }
+
+    pub(super) fn scroll_view(&mut self, delta: isize) {
+        self.picker.scroll_view(delta);
     }
 
     pub fn set_query(&mut self, query: &str) {
@@ -307,4 +333,9 @@ fn log_row(entry: kawi_git::LogEntry) -> PickerRow {
         deprecated: false,
         id: None,
     }
+}
+
+pub(in crate::app) fn picker_row_at_offset(picker: &Picker, offset: usize) -> Option<PickerRow> {
+    let index = picker.view_top().checked_add(offset)?;
+    picker.rows().get(index).cloned()
 }

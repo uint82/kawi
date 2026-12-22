@@ -116,6 +116,136 @@ pub(super) fn write_padding(out: &mut Surface, used: usize, width: usize) -> Res
 mod tests {
     use super::*;
 
+    use crate::frame::{CursorStyle, PickerLine, PickerPreview};
+    use crate::statusbar::StatusBarConfig;
+    use crate::theme::Theme;
+    use kawi_editor::Viewport;
+
+    struct DrawnPicker {
+        out: Surface,
+        theme: Theme,
+        layout: picker_layout::PickerLayout,
+    }
+
+    fn draw_with_selected_bottom_row(width: usize, height: usize) -> DrawnPicker {
+        let theme = Theme::default();
+        let viewport = Viewport::new(height, width);
+        let statusline = StatusBarConfig::default();
+        let frame = Frame {
+            panes: &[],
+            separators: &[],
+            pager: None,
+            completion: None,
+            overlay: None,
+            picker: None,
+            replace: None,
+            explorer: None,
+            debug: None,
+            task: None,
+            plugin_panels: &[],
+            terminal: None,
+            viewport: &viewport,
+            message: None,
+            message_severity: Default::default(),
+            prompt: None,
+            command: None,
+            search: None,
+            search_delimiter: '/',
+            search_status: None,
+            showcmd: None,
+            cursor_style: CursorStyle::Block,
+            theme: &theme,
+            statusline: &statusline,
+        };
+        let layout = picker_layout::layout(picker_layout::area(&viewport), true);
+        let items: Vec<PickerLine<'_>> = (0..layout.results.height)
+            .map(|_| PickerLine {
+                icon: None,
+                primary: "row",
+                detail: None,
+                deprecated: false,
+            })
+            .collect();
+        let lines = vec!["line".to_string()];
+        let preview = PickerPreview {
+            icon: None,
+            title: "file.rs",
+            lines: &lines,
+            first_line: 0,
+            total_lines: 1,
+            focus_line: None,
+            syntax_spans: &[],
+            tabstop: 8,
+        };
+        let picker = PickerMenu {
+            title: "Test",
+            query: "",
+            cursor: 0,
+            items: &items,
+            selected: Some(items.len() - 1),
+            top: Some(0),
+            loading: false,
+            status: None,
+            replace_hint: false,
+            file_hint: false,
+            preview_enabled: true,
+            preview: Some(preview),
+        };
+        let mut out = Surface::new(
+            width,
+            height + 1,
+            theme.base.foreground,
+            theme.base.background,
+        );
+        draw(&mut out, &frame, &picker).expect("draw picker");
+        DrawnPicker { out, theme, layout }
+    }
+
+    #[test]
+    fn vertical_divider_uses_the_float_background_after_a_selected_bottom_row() {
+        let drawn = draw_with_selected_bottom_row(80, 22);
+        let divider = drawn.layout.divider.expect("divider");
+        assert_eq!(divider.width, 1);
+        assert_eq!(
+            drawn
+                .out
+                .cell(divider.x, divider.y)
+                .expect("divider cell")
+                .style()
+                .background(),
+            drawn.theme.float_background
+        );
+    }
+
+    #[test]
+    fn horizontal_divider_uses_the_float_background_after_a_selected_bottom_row() {
+        let drawn = draw_with_selected_bottom_row(40, 22);
+        let divider = drawn.layout.divider.expect("divider");
+        assert!(divider.width > 1);
+        assert_eq!(
+            drawn
+                .out
+                .cell(divider.x, divider.y)
+                .expect("divider cell")
+                .style()
+                .background(),
+            drawn.theme.float_background
+        );
+    }
+
+    #[test]
+    fn preview_title_uses_the_float_background_after_a_selected_bottom_row() {
+        let drawn = draw_with_selected_bottom_row(80, 22);
+        let preview = drawn.layout.preview.expect("preview");
+        let title = drawn.out.cell(preview.x, preview.y).expect("preview title");
+        let padding = drawn
+            .out
+            .cell(preview.right() - 1, preview.y)
+            .expect("preview title padding");
+        assert_eq!(title.style().background(), drawn.theme.float_background);
+        assert_eq!(padding.style().background(), drawn.theme.float_background);
+    }
+
     #[test]
     fn prompt_scrolls_to_keep_the_cursor_visible() {
         let view = prompt_view("abcdefghij", 10, 8);

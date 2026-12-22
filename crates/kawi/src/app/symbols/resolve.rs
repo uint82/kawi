@@ -39,6 +39,13 @@ impl SymbolSession {
         None
     }
 
+    pub(super) fn open_outcome(&mut self, row: PickerRow, lsp: &mut LspUi) -> SymbolKeyOutcome {
+        match self.open_row(row, lsp) {
+            Some(jump) => SymbolKeyOutcome::Jump(jump),
+            None => SymbolKeyOutcome::Consumed,
+        }
+    }
+
     pub(super) fn cancel_resolve(&mut self, lsp: &mut LspUi) {
         if let Some(request) = self.resolve_request.take() {
             lsp.cancel_symbol_request(request);

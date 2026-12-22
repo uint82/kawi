@@ -51,7 +51,7 @@ pub(super) fn draw_divider(out: &mut Surface, frame: &Frame, divider: Option<Rec
     if rect.width == 0 || rect.height == 0 {
         return Ok(());
     }
-    out.set_foreground(frame.theme.non_text);
+    paint::apply_colors(out, frame.theme.non_text, frame.theme.float_background);
     let glyph = if rect.width == 1 { "│" } else { "─" };
     let line = glyph.repeat(rect.width);
     for row in rect.y..rect.bottom() {
