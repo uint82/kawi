@@ -45,6 +45,7 @@ impl Problems {
         }
         if let Some(edits) = edits {
             self.rebase_lsp(path, edits, &previous.rope, &rope);
+            self.invalidated_lsp.insert(path.to_path_buf());
         } else {
             self.clear_lsp_paths(path);
         }

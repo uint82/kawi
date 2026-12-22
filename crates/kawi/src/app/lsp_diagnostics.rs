@@ -1,126 +1,35 @@
-use kawi_lsp::{
-    CursorPosition, Diagnostic, DiagnosticOrigin, DiagnosticPosition, DiagnosticSeverity,
-    DiagnosticsEvent, INITIAL_DOCUMENT_VERSION,
-};
+use kawi_lsp::{Diagnostic, DiagnosticSeverity, DiagnosticsEvent, INITIAL_DOCUMENT_VERSION};
 use kawi_tui::frame::{
     DiagnosticSeverity as UiSeverity, DiagnosticSpan, DiagnosticTag as UiDiagnosticTag,
 };
-use std::collections::BTreeMap;
 use std::path::Path;
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct DiagnosticKey {
-    server: String,
-    origin: DiagnosticOrigin,
-    identifier: Option<String>,
-}
-
 #[derive(Default)]
-pub(super) struct DiagnosticState {
+pub(super) struct DiagnosticVersion {
     version: i32,
-    providers: BTreeMap<DiagnosticKey, Vec<Diagnostic>>,
-    items: Vec<Diagnostic>,
-    // A document change makes the current set stale until the service
-    // accepts the new version.
     stale: bool,
 }
 
-impl DiagnosticState {
+impl DiagnosticVersion {
     pub(super) fn reset(&mut self) {
         self.version = INITIAL_DOCUMENT_VERSION;
         self.stale = false;
-        self.clear();
     }
 
     pub(super) fn advance(&mut self) {
         self.version = self.version.saturating_add(1);
         self.stale = false;
-        self.clear();
     }
 
     pub(super) fn invalidate(&mut self) {
         self.stale = true;
-        self.clear();
     }
 
-    pub(super) fn apply(&mut self, event: DiagnosticsEvent, path: &Path) -> bool {
+    pub(super) fn apply(&self, event: &DiagnosticsEvent, path: &Path) -> bool {
         if self.stale || event.path != path {
             return false;
         }
-        if event.version.is_some_and(|version| version != self.version) {
-            return false;
-        }
-        let provider = DiagnosticKey {
-            server: event.server,
-            origin: event.origin,
-            identifier: event.identifier,
-        };
-        self.providers.insert(provider, event.diagnostics);
-        self.rebuild();
-        true
-    }
-
-    pub(super) fn remove_server(&mut self, server: &str) {
-        let before = self.providers.len();
-        self.providers
-            .retain(|provider, _| provider.server != server);
-        if self.providers.len() != before {
-            self.rebuild();
-        }
-    }
-
-    fn clear(&mut self) {
-        self.providers.clear();
-        self.items.clear();
-    }
-
-    fn rebuild(&mut self) {
-        self.items.clear();
-        self.items
-            .extend(self.providers.values().flatten().cloned());
-        self.items
-            .sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
-    }
-
-    #[cfg(test)]
-    pub(super) fn has_diagnostics(&self) -> bool {
-        !self.items.is_empty()
-    }
-
-    #[cfg(test)]
-    pub(super) fn severity_at(&self, row: usize) -> Option<DiagnosticSeverity> {
-        let row = u32::try_from(row).unwrap_or(u32::MAX);
-        self.items
-            .iter()
-            .filter(|diagnostic| diagnostic.range.start.line == row)
-            .map(|diagnostic| diagnostic.severity)
-            .min()
-    }
-
-    pub(super) fn spans(&self, window: &[String], rows: &[usize]) -> Vec<DiagnosticSpan> {
-        spans_for(&self.items, window, rows)
-    }
-
-    pub(super) fn in_range(&self, start: CursorPosition, end: CursorPosition) -> Vec<Diagnostic> {
-        let start = position(start);
-        let end = position(end);
-        let (start, end) = if start <= end {
-            (start, end)
-        } else {
-            (end, start)
-        };
-        self.items
-            .iter()
-            .filter(|diagnostic| diagnostic.range.end >= start && diagnostic.range.start <= end)
-            .cloned()
-            .collect()
-    }
-}
-
-fn position(value: CursorPosition) -> DiagnosticPosition {
-    DiagnosticPosition {
-        line: value.line,
-        character: value.column,
+        !event.version.is_some_and(|version| version != self.version)
     }
 }
 

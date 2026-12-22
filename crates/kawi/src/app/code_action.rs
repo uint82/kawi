@@ -1,4 +1,5 @@
 use crossterm::event::KeyEvent;
+use std::path::Path;
 
 use kawi_lsp::{CodeActionEntry, CodeActionEvent, CursorPosition};
 
@@ -69,7 +70,15 @@ fn display_action(action: &CodeActionEntry) -> String {
 impl App {
     pub(super) fn request_code_actions(&mut self) -> anyhow::Result<bool> {
         let range = self.code_action_range();
-        let diagnostics = self.lsp.diagnostics_in_range(range.0, range.1);
+        let path = self
+            .problem_path()
+            .or_else(|| self.lsp.active_path().map(Path::to_path_buf));
+        let diagnostics = path
+            .map(|path| {
+                self.problems
+                    .lsp_diagnostics_in_range(&path, range.0, range.1)
+            })
+            .unwrap_or_default();
         match self.lsp.code_actions(&self.editor, range, diagnostics) {
             Ok(_) => {
                 self.code_actions = None;

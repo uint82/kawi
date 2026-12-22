@@ -1,6 +1,6 @@
 use super::color_preview::PreviewMode;
 use super::diagnostic::{Diagnostic as AppDiagnostic, DiagnosticSource};
-use super::lsp_diagnostics::DiagnosticState;
+use super::lsp_diagnostics::DiagnosticVersion;
 use super::lsp_navigation::{
     HoverResult, LocationKind, LocationResult, LspNavigation, NavigationRequest,
 };
@@ -19,7 +19,6 @@ use kawi_lsp::{
     StatusEvent, WatchedFileChange, WorkspaceDiagnosticState,
 };
 use kawi_syntax::LanguageId;
-use kawi_tui::frame::DiagnosticSpan;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -39,9 +38,9 @@ pub struct LspUi {
     statuses: BTreeMap<String, ServerState>,
     status_messages: BTreeMap<String, String>,
     progress: BTreeMap<(String, String), ProgressSnapshot>,
-    diagnostics: DiagnosticState,
+    diagnostics: DiagnosticVersion,
     diagnostic_modes: BTreeMap<String, DiagnosticMode>,
-    workspace_diagnostics_loading: std::collections::BTreeSet<String>,
+    workspace_diagnostics_loading: BTreeMap<String, usize>,
     workspace_diagnostics_requested: bool,
     diagnostics_activity: bool,
     navigation: LspNavigation,
@@ -464,14 +463,6 @@ impl LspUi {
         self.text.cancel_code_actions(self.service.as_ref())
     }
 
-    pub fn diagnostics_in_range(
-        &self,
-        start: CursorPosition,
-        end: CursorPosition,
-    ) -> Vec<Diagnostic> {
-        self.diagnostics.in_range(start, end)
-    }
-
     pub(super) fn take_diagnostic_updates(&mut self) -> Vec<DiagnosticUpdate> {
         std::mem::take(&mut self.diagnostic_updates)
     }
@@ -484,7 +475,13 @@ impl LspUi {
     #[cfg(test)]
     pub(super) fn apply_diagnostics_for_test(&mut self, event: DiagnosticsEvent) -> bool {
         let path = event.path.clone();
-        self.diagnostics.apply(event, &path)
+        let accepted = self.diagnostics.apply(&event, &path);
+        self.path.get_or_insert(path);
+        accepted
+    }
+
+    pub(super) fn active_path(&self) -> Option<&Path> {
+        self.path.as_deref()
     }
 
     pub(super) fn request_workspace_diagnostics(&mut self) -> bool {
@@ -747,10 +744,6 @@ impl LspUi {
         );
     }
 
-    pub fn diagnostic_spans(&self, window: &[String], rows: &[usize]) -> Vec<DiagnosticSpan> {
-        self.diagnostics.spans(window, rows)
-    }
-
     pub fn take_message(&mut self) -> Option<AppDiagnostic> {
         self.message.take()
     }
@@ -866,20 +859,27 @@ impl LspUi {
                 self.diagnostics_activity = true;
                 match event.state {
                     WorkspaceDiagnosticState::Started => {
-                        self.workspace_diagnostics_loading.insert(event.server);
+                        *self
+                            .workspace_diagnostics_loading
+                            .entry(event.server)
+                            .or_default() += 1;
                     }
                     WorkspaceDiagnosticState::Finished => {
-                        self.workspace_diagnostics_loading.remove(&event.server);
+                        if let Some(count) =
+                            self.workspace_diagnostics_loading.get_mut(&event.server)
+                        {
+                            *count = count.saturating_sub(1);
+                            if *count == 0 {
+                                self.workspace_diagnostics_loading.remove(&event.server);
+                            }
+                        }
                     }
                 }
                 true
             }
             LspEvent::Diagnostics(diagnostics) => {
                 let active = self.path.as_deref() == Some(diagnostics.path.as_path());
-                let accepted = !active
-                    || self
-                        .diagnostics
-                        .apply(diagnostics.clone(), &diagnostics.path);
+                let accepted = !active || self.diagnostics.apply(&diagnostics, &diagnostics.path);
                 if accepted {
                     self.diagnostic_updates
                         .push(DiagnosticUpdate::Replace(diagnostics));
@@ -994,7 +994,6 @@ impl LspUi {
         let server = status.server;
         self.statuses.insert(server.clone(), status.state);
         if matches!(status.state, ServerState::Failed | ServerState::Stopped) {
-            self.diagnostics.remove_server(&server);
             self.colors.remove_server(&server);
             self.diagnostic_modes.remove(&server);
             self.workspace_diagnostics_loading.remove(&server);
@@ -1184,7 +1183,7 @@ mod tests {
             version: Some(2),
             diagnostics: Vec::new(),
         };
-        assert!(ui.diagnostics.apply(event, &path));
+        assert!(ui.diagnostics.apply(&event, &path));
         let _ = std::fs::remove_dir_all(root);
     }
 

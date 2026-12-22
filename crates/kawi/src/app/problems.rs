@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use super::diagnostic_index::{DiagnosticCounts, DiagnosticIndex, DiagnosticNavigation};
 use super::file_ops::{path_under, rewrite_path};
 
+mod lsp;
 mod rebase;
 
 const MAX_PROBLEMS: usize = 10_000;
@@ -366,6 +367,7 @@ pub(super) struct Problems {
     current: Option<ProblemKey>,
     editor: Option<EditorText>,
     stale_sources: BTreeSet<String>,
+    invalidated_lsp: BTreeSet<PathBuf>,
     source_ranks: BTreeMap<String, usize>,
     next_source_rank: usize,
     index_cache: RefCell<IndexCache>,
@@ -402,6 +404,11 @@ impl Problems {
                 .collect::<Vec<_>>();
             self.groups.entry(key).or_default().extend(problems);
         }
+        let invalidated = std::mem::take(&mut self.invalidated_lsp);
+        self.invalidated_lsp = invalidated
+            .into_iter()
+            .map(|path| rewrite_path(&path, old, new).unwrap_or(path))
+            .collect();
         if let Some(current) = self.current.as_mut() {
             if let Some(path) = rewrite_path(&current.path, old, new) {
                 current.path = path;
@@ -417,6 +424,8 @@ impl Problems {
 
     pub(super) fn remove_paths(&mut self, target: &Path) {
         self.groups.retain(|key, _| !path_under(&key.path, target));
+        self.invalidated_lsp
+            .retain(|path| !path_under(path, target));
         if self
             .current
             .as_ref()
@@ -461,6 +470,7 @@ impl Problems {
 
     fn clear_lsp_paths(&mut self, path: &Path) {
         self.clear_source_paths(LSP_PREFIX, path);
+        self.invalidated_lsp.remove(path);
     }
 
     fn clear_source_paths(&mut self, prefix: &str, path: &Path) {
@@ -481,6 +491,7 @@ impl Problems {
     }
 
     pub(super) fn replace_lsp(&mut self, event: DiagnosticsEvent) {
+        self.invalidated_lsp.remove(&event.path);
         let key = GroupKey {
             source: lsp_source(&event.server),
             path: event.path,
