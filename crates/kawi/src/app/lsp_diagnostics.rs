@@ -20,8 +20,8 @@ pub(super) struct DiagnosticState {
     version: i32,
     providers: BTreeMap<DiagnosticKey, Vec<Diagnostic>>,
     items: Vec<Diagnostic>,
-    // Ranges belong to a document version. An edit makes the current set
-    // stale even before the debounced didChange reaches the server.
+    // A document change makes the current set stale until the service
+    // accepts the new version.
     stale: bool,
 }
 
