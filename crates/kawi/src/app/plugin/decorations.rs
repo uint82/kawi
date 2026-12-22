@@ -12,8 +12,9 @@ use super::style::PluginStyles;
 mod items;
 mod rebase;
 
+use crate::app::position_remap::RemapEdits;
 use items::{Highlight, PluginVirtualText, SignMark};
-use rebase::{rebase_items, RemapEdits};
+use rebase::rebase_items;
 
 pub(crate) struct DecorationSnapshot<'a> {
     pub(crate) rope: &'a Rope,

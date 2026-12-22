@@ -4,6 +4,7 @@ use crate::test_support::{diagnostic, diagnostic_event};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use kawi_buffer::Buffer;
 use kawi_lsp::DiagnosticSeverity;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 fn app_with_error(path: &Path) -> App {
@@ -40,6 +41,43 @@ fn has_underlines(app: &App, lines: &[String], rows: &[usize]) -> bool {
 
 fn has_virtual_text(app: &App, path: &Path) -> bool {
     app.virtual_texts(request(path))[0].is_some()
+}
+
+#[test]
+fn opened_line_moves_virtual_text_and_line_severity_immediately() {
+    let dir = crate::test_support::temp_dir("diagnostic_rebase_virtual");
+    let path = dir.join("main.rs");
+    fs::write(&path, "one\ntwo\n").unwrap();
+    let mut app = App::new(
+        Buffer::from_file(path.to_str().unwrap()).unwrap(),
+        crate::keymap::Flavor::Vim,
+    );
+    app.problems.replace_lsp_test(
+        "fake",
+        &path,
+        vec![diagnostic(0, DiagnosticSeverity::Error, "message")],
+    );
+    app.sync_lsp();
+    press(&mut app, KeyCode::Char('O'));
+    for ch in "zero".chars() {
+        press(&mut app, KeyCode::Char(ch));
+    }
+    press(&mut app, KeyCode::Esc);
+    app.sync_lsp();
+    let rows = [1];
+    let request = VirtualTextRequest {
+        path: Some(&path),
+        rows: &rows,
+        cursor_row: 1,
+        cursor_column: 0,
+    };
+    assert!(app.virtual_texts(request)[0].is_some());
+    let severities = app.line_diagnostic_severities(Some(&path), &[0, 1]);
+    assert_eq!(
+        severities,
+        vec![None, Some(kawi_tui::frame::DiagnosticSeverity::Error)]
+    );
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]

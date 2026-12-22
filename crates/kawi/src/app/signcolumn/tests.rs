@@ -106,6 +106,41 @@ fn auto_shows_diagnostics_from_problem_state() {
 }
 
 #[test]
+fn opening_a_line_moves_the_diagnostic_sign_without_waiting() {
+    let dir = crate::test_support::temp_dir("diagnostic_sign_rebase");
+    let path = dir.join("main.rs");
+    fs::write(&path, "one\ntwo\n").unwrap();
+    let mut app = App::new(
+        Buffer::from_file(path.to_str().unwrap()).unwrap(),
+        Flavor::Vim,
+    );
+    app.handle_resize(80, 24).expect("resize");
+    app.problems.replace_lsp_test(
+        "fake",
+        &path,
+        vec![crate::test_support::diagnostic(
+            0,
+            kawi_lsp::DiagnosticSeverity::Error,
+            "message",
+        )],
+    );
+    app.sync_lsp();
+    press_key(&mut app, KeyCode::Char('O'));
+    for ch in "zero".chars() {
+        press_key(&mut app, KeyCode::Char(ch));
+    }
+    press_key(&mut app, KeyCode::Esc);
+    app.sync_lsp();
+    let signs = app.view_signs().expect("signs");
+    assert_eq!(signs[0], None);
+    assert_eq!(
+        signs[1],
+        Some(Sign::Diagnostic(UiDiagnosticSeverity::Error))
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn insert_mode_hides_diagnostic_signs_and_keeps_the_column() {
     let dir = crate::test_support::temp_dir("diagnostic_sign_insert");
     let path = dir.join("main.rs");

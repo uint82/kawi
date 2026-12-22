@@ -5,7 +5,8 @@ use ropey::Rope;
 
 use super::super::host_methods::position_to_char;
 use super::super::style::PluginStyles;
-use super::rebase::{Rebase, RemapEdits};
+use super::rebase::Rebase;
+use crate::app::position_remap::RemapEdits;
 
 pub(super) struct Highlight {
     start: LineColumn,
