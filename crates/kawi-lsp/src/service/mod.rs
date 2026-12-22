@@ -566,6 +566,12 @@ impl LspService {
         })
     }
 
+    /// Pauses document diagnostic pulls while the editor hides diagnostics.
+    /// Pending refreshes run immediately once unpaused.
+    pub fn set_document_diagnostics_paused(&self, paused: bool) -> bool {
+        self.send(Command::SetDocumentDiagnosticsPaused { paused })
+    }
+
     pub fn save(&self, path: &Path) -> bool {
         self.send(Command::Save {
             path: path.to_path_buf(),
@@ -862,6 +868,9 @@ pub(crate) enum Command {
     Change {
         path: PathBuf,
         text: Rope,
+    },
+    SetDocumentDiagnosticsPaused {
+        paused: bool,
     },
     Save {
         path: PathBuf,

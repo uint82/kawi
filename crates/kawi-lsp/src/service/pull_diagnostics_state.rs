@@ -1,5 +1,5 @@
 use super::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -8,6 +8,10 @@ pub(super) type ProviderKey = (ClientKey, PathBuf, Option<String>);
 #[derive(Default)]
 pub(super) struct PullDiagnostics {
     pub deadlines: HashMap<PathBuf, Instant>,
+    pub paused: bool,
+    // Paths waiting while the editor hides diagnostics. Leaving that mode
+    // pulls them at once rather than showing stale squiggles.
+    pub deferred: HashSet<PathBuf>,
     pub pending: HashMap<RequestId, PendingDiagnostic>,
     pub latest: HashMap<ProviderKey, RequestId>,
     pub result_ids: HashMap<ProviderKey, String>,
@@ -35,6 +39,7 @@ impl PullDiagnostics {
 
     pub(super) fn forget_path(&mut self, path: &Path) -> Vec<(ClientKey, RequestId)> {
         self.deadlines.remove(path);
+        self.deferred.remove(path);
         self.result_ids.retain(|key, _| key.1 != path);
         self.latest.retain(|key, _| key.1 != path);
         self.take_pending(path)

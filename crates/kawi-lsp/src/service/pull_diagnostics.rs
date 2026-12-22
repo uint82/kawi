@@ -19,15 +19,36 @@ impl Manager {
         let path = workspace::absolute(path);
         if !self.has_pull_diagnostics(&path) {
             self.pull_diagnostics.deadlines.remove(&path);
+            self.pull_diagnostics.deferred.remove(&path);
             return;
         }
         self.cancel_pending_pull(&path);
+        if self.pull_diagnostics.paused {
+            self.pull_diagnostics.deferred.insert(path);
+            return;
+        }
         self.pull_diagnostics.deadlines.insert(
             path,
             Instant::now()
                 .checked_add(delay)
                 .unwrap_or_else(Instant::now),
         );
+    }
+
+    pub(super) fn set_document_diagnostics_paused(&mut self, paused: bool) {
+        if self.pull_diagnostics.paused == paused {
+            return;
+        }
+        self.pull_diagnostics.paused = paused;
+        if paused {
+            let deadlines = std::mem::take(&mut self.pull_diagnostics.deadlines);
+            self.pull_diagnostics.deferred.extend(deadlines.into_keys());
+            return;
+        }
+        let deferred = std::mem::take(&mut self.pull_diagnostics.deferred);
+        for path in deferred {
+            self.schedule_pull_diagnostics(&path, Duration::ZERO);
+        }
     }
 
     pub(super) fn schedule_all_diagnostics(&mut self) {

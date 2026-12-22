@@ -141,6 +141,9 @@ impl Manager {
         match command {
             Command::Open { path, text } => self.open_document(path, text),
             Command::Change { path, text } => self.change_document(&path, text),
+            Command::SetDocumentDiagnosticsPaused { paused } => {
+                self.set_document_diagnostics_paused(paused)
+            }
             Command::Save { path } => self.save_document(&path),
             Command::Close { path } => self.close_document(&path),
             Command::Definition {
