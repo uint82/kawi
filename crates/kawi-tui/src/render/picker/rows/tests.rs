@@ -1,4 +1,7 @@
 use super::*;
+use crate::frame::CursorStyle;
+use crate::statusbar::StatusBarConfig;
+use kawi_editor::Viewport;
 
 fn item(icon: Option<Icon>) -> PickerLine<'static> {
     PickerLine {
@@ -54,4 +57,78 @@ fn missing_icon_starts_with_the_primary_text() {
     let mut out = surface(&theme);
     draw_result(&mut out, &theme, &item(None), 16, false).unwrap();
     assert_eq!(out.cell(0, 0).expect("primary").text(), "m");
+}
+
+fn rows() -> [PickerLine<'static>; 5] {
+    ["alpha", "bravo", "charlie", "delta", "echo"].map(|primary| PickerLine {
+        icon: None,
+        primary,
+        detail: None,
+        deprecated: false,
+    })
+}
+
+fn draw_rows(items: &[PickerLine<'_>], selected: Option<usize>, top: Option<usize>) -> Surface {
+    let theme = Theme::default();
+    let viewport = Viewport::new(2, 8);
+    let statusline = StatusBarConfig::default();
+    let frame = Frame {
+        panes: &[],
+        separators: &[],
+        pager: None,
+        completion: None,
+        overlay: None,
+        picker: None,
+        replace: None,
+        explorer: None,
+        debug: None,
+        task: None,
+        plugin_panels: &[],
+        terminal: None,
+        viewport: &viewport,
+        message: None,
+        message_severity: Default::default(),
+        prompt: None,
+        command: None,
+        search: None,
+        search_delimiter: '/',
+        search_status: None,
+        showcmd: None,
+        cursor_style: CursorStyle::Block,
+        theme: &theme,
+        statusline: &statusline,
+    };
+    let picker = PickerMenu {
+        title: "Test",
+        query: "",
+        cursor: 0,
+        items,
+        selected,
+        top,
+        loading: false,
+        status: None,
+        replace_hint: false,
+        file_hint: false,
+        preview_enabled: false,
+        preview: None,
+    };
+    let mut out = Surface::new(8, 2, theme.base.foreground, theme.base.background);
+    draw_results(&mut out, &frame, &picker, Rect::new(0, 0, 8, 2)).expect("draw results");
+    out
+}
+
+#[test]
+fn explicit_top_wins_over_selection_scroll() {
+    let items = rows();
+    let out = draw_rows(&items, Some(3), Some(1));
+    assert_eq!(out.cell(0, 0).expect("first").text(), "b");
+    assert_eq!(out.cell(0, 1).expect("second").text(), "c");
+}
+
+#[test]
+fn missing_top_scrolls_to_the_selected_row() {
+    let items = rows();
+    let out = draw_rows(&items, Some(3), None);
+    assert_eq!(out.cell(0, 0).expect("first").text(), "c");
+    assert_eq!(out.cell(0, 1).expect("second").text(), "d");
 }

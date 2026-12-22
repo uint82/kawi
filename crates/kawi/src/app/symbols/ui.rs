@@ -186,6 +186,24 @@ mod tests {
     use kawi_buffer::Buffer;
 
     #[test]
+    fn symbol_picker_layout_takes_precedence_over_the_main_picker() {
+        let mut app = App::new(Buffer::from_string(""), Flavor::Vim);
+        let (wake, _) = std::sync::mpsc::channel();
+        app.picker = Some(crate::app::picker::PickerSession::test_files(
+            PathBuf::new(),
+            vec!["file.rs".to_string()],
+        ));
+        app.symbol_picker = Some(SymbolSession::workspace(PathBuf::new(), wake));
+        let viewport = kawi_editor::Viewport::new(22, 80);
+        let layout = app.active_picker_layout(&viewport).expect("layout");
+        assert_eq!(
+            layout.modal,
+            crate::app::picker::layout::PickerModal::Symbol
+        );
+        assert!(layout.preview_enabled);
+    }
+
+    #[test]
     fn ctrl_o_returns_after_a_symbol_jump() {
         let root = std::env::temp_dir().join(format!("kawi_symbol_jump_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

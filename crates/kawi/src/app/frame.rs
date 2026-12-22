@@ -14,7 +14,7 @@ use kawi_tui::{
     CursorStyle, Selection,
 };
 
-use super::{preview, rename, replace_stage, App};
+use super::{picker::layout::PickerModal, rename, replace_stage, App};
 
 fn cursor_style_for(mode: Mode) -> CursorStyle {
     match mode {
@@ -38,6 +38,11 @@ impl App {
             self.debug
                 .sync_panel_selection(rect.height.saturating_sub(1));
         }
+        let viewport = kawi_editor::Viewport::new(
+            self.screen_height.saturating_sub(2).max(1),
+            self.screen_width.max(1),
+        );
+        self.sync_active_picker_height(&viewport);
         let overlay_data = self.overlay_data();
         let overlay = overlay_data.as_ref().map(|data| data.view());
         let layout = self.window_layout();
@@ -191,8 +196,10 @@ impl App {
                 deprecated: false,
             })
             .collect();
+        let active_picker = self.active_picker_layout(&viewport);
         let picker = settings_picker_menu
             .or_else(|| {
+                let layout = active_picker.filter(|layout| layout.modal == PickerModal::Symbol)?;
                 self.symbol_picker.as_ref().map(|session| {
                     let state = session.picker();
                     kawi_tui::frame::PickerMenu {
@@ -201,16 +208,18 @@ impl App {
                         cursor: state.cursor(),
                         items: &symbol_items,
                         selected: state.selected(),
+                        top: Some(state.view_top()),
                         loading: state.loading(),
                         status: state.status(),
                         replace_hint: false,
                         file_hint: false,
-                        preview_enabled: true,
+                        preview_enabled: layout.preview_enabled,
                         preview: symbol_preview,
                     }
                 })
             })
             .or_else(|| {
+                let layout = active_picker.filter(|layout| layout.modal == PickerModal::Main)?;
                 self.picker.as_ref().map(|session| {
                     let state = session.picker();
                     kawi_tui::frame::PickerMenu {
@@ -219,11 +228,12 @@ impl App {
                         cursor: state.cursor(),
                         items: &picker_items,
                         selected: state.selected(),
+                        top: Some(state.view_top()),
                         loading: state.loading(),
                         status: state.status(),
                         replace_hint: state.kind() == PickerKind::Grep,
                         file_hint: state.kind() == PickerKind::Files,
-                        preview_enabled: preview::has_file_preview(state.kind()),
+                        preview_enabled: layout.preview_enabled,
                         preview: picker_preview,
                     }
                 })
@@ -237,6 +247,7 @@ impl App {
                         cursor: 0,
                         items: &git_picker_lines,
                         selected: self.git_status.view_selected(),
+                        top: None,
                         loading: false,
                         status: self.git_status.view_status(),
                         replace_hint: false,
@@ -320,10 +331,6 @@ impl App {
                 focused: self.terminal_focus,
             })
         };
-        let viewport = kawi_editor::Viewport::new(
-            self.screen_height.saturating_sub(2).max(1),
-            self.screen_width.max(1),
-        );
         let plugin_progress = self.plugin_ui.progress_text();
         let message = if self.plugin_settings.is_some() {
             self.message.as_deref().or(plugin_progress.as_deref())
@@ -467,6 +474,7 @@ fn picker_menu<'a>(
         cursor: state.cursor(),
         items,
         selected: state.selected(),
+        top: None,
         loading: state.loading(),
         status: state.status(),
         replace_hint: false,

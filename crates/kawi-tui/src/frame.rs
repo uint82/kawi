@@ -460,6 +460,7 @@ pub struct PickerMenu<'a> {
     pub cursor: usize,
     pub items: &'a [PickerLine<'a>],
     pub selected: Option<usize>,
+    pub top: Option<usize>,
     pub loading: bool,
     pub status: Option<&'a str>,
     pub replace_hint: bool,
