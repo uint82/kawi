@@ -16,6 +16,7 @@ pub(in crate::app) struct ActivePickerLayout {
     pub(in crate::app) modal: PickerModal,
     pub(in crate::app) preview_enabled: bool,
     pub(in crate::app) results: Rect,
+    pub(in crate::app) preview: Option<Rect>,
 }
 
 impl App {
@@ -24,11 +25,12 @@ impl App {
         viewport: &Viewport,
     ) -> Option<ActivePickerLayout> {
         let (modal, preview_enabled) = self.active_picker()?;
-        let results = picker_layout::layout(picker_layout::area(viewport), preview_enabled).results;
+        let layout = picker_layout::layout(picker_layout::area(viewport), preview_enabled);
         Some(ActivePickerLayout {
             modal,
             preview_enabled,
-            results,
+            results: layout.results,
+            preview: layout.preview,
         })
     }
 
@@ -36,15 +38,20 @@ impl App {
         let Some(layout) = self.active_picker_layout(viewport) else {
             return;
         };
+        let preview_height = preview_body_height(layout.preview);
         match layout.modal {
             PickerModal::Main => {
                 if let Some(session) = self.picker.as_mut() {
                     session.picker.set_view_height(layout.results.height);
                 }
+                if let Some(preview) = self.picker_preview.as_mut() {
+                    preview.set_view_height(preview_height);
+                }
             }
             PickerModal::Symbol => {
                 if let Some(session) = self.symbol_picker.as_mut() {
                     session.set_view_height(layout.results.height);
+                    session.set_preview_height(preview_height);
                 }
             }
         }
@@ -67,6 +74,10 @@ impl App {
             preview::has_file_preview(session.picker().kind()),
         ))
     }
+}
+
+fn preview_body_height(preview: Option<Rect>) -> usize {
+    preview.map_or(0, |rect| rect.height.saturating_sub(1))
 }
 
 #[cfg(test)]
@@ -110,6 +121,32 @@ mod tests {
     }
 
     #[test]
+    fn active_picker_layout_exposes_the_preview_rect() {
+        let app = files_app(10);
+        let viewport = screen_viewport(80, 24);
+        let layout = app.active_picker_layout(&viewport).expect("layout");
+        let expected = picker_layout::layout(picker_layout::area(&viewport), true).preview;
+        assert_eq!(layout.preview, expected);
+    }
+
+    #[test]
+    fn preview_body_height_excludes_the_title_row() {
+        let rect = Rect::new(0, 0, 20, 12);
+        assert_eq!(preview_body_height(Some(rect)), 11);
+    }
+
+    #[test]
+    fn preview_body_height_is_zero_without_a_preview() {
+        assert_eq!(preview_body_height(None), 0);
+    }
+
+    #[test]
+    fn preview_body_height_is_zero_for_a_single_row_preview() {
+        let rect = Rect::new(0, 0, 20, 1);
+        assert_eq!(preview_body_height(Some(rect)), 0);
+    }
+
+    #[test]
     fn main_picker_without_a_preview_reports_preview_disabled() {
         let mut app = init();
         app.picker = Some(PickerSession::git_branches(
@@ -120,6 +157,7 @@ mod tests {
         let viewport = screen_viewport(80, 24);
         let layout = app.active_picker_layout(&viewport).expect("layout");
         assert!(!layout.preview_enabled);
+        assert!(layout.preview.is_none());
     }
 
     #[test]

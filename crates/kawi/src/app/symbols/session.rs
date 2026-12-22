@@ -80,6 +80,10 @@ impl SymbolSession {
         self.picker.set_view_height(height);
     }
 
+    pub(in crate::app) fn set_preview_height(&mut self, height: usize) {
+        self.preview.set_view_height(height);
+    }
+
     pub(in crate::app) fn click_row(
         &mut self,
         offset: usize,

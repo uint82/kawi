@@ -482,6 +482,7 @@ pub struct PickerPreview<'a> {
     pub lines: &'a [String],
     pub first_line: usize,
     pub total_lines: usize,
+    pub top_line: usize,
     pub focus_line: Option<usize>,
     pub syntax_spans: &'a [SyntaxSpan],
     pub tabstop: usize,

@@ -224,6 +224,7 @@ mod tests {
             lines,
             first_line,
             total_lines: 100,
+            top_line: 0,
             focus_line,
             syntax_spans: &[],
             tabstop: 8,

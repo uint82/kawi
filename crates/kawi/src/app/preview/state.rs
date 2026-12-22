@@ -1,3 +1,4 @@
+use super::view::PreviewView;
 use super::worker::{PreviewFile, PreviewService};
 use kawi_syntax::{LanguageId, SyntaxKey, SyntaxRequest, SyntaxResult, SyntaxService, SyntaxSpan};
 use kawi_tui::icons::{self, Icon};
@@ -19,6 +20,7 @@ pub(crate) struct PreviewState {
     syntax_request: Option<u64>,
     next_document: u64,
     entry: Option<PreviewEntry>,
+    view: PreviewView,
     status: Option<String>,
     loading: bool,
 }
@@ -74,6 +76,7 @@ impl PreviewState {
         self.request = None;
         self.syntax_request = None;
         self.entry = None;
+        self.view.reset_top();
         self.status = None;
         self.loading = true;
     }
@@ -84,6 +87,7 @@ impl PreviewState {
         self.request = None;
         self.syntax_request = None;
         self.entry = None;
+        self.view.clear();
         self.status = None;
         self.loading = false;
     }
@@ -153,6 +157,7 @@ impl PreviewState {
             focus_line: result.focus_line,
             syntax: Vec::new(),
         });
+        self.view.center(result.focus_line, result.total_lines);
         self.submit_syntax(result.path, text, result.first_line, result.total_lines);
     }
 
@@ -254,7 +259,21 @@ impl PreviewState {
             .map_or(&[], |entry| entry.syntax.as_slice())
     }
 
+    pub(crate) fn set_view_height(&mut self, height: usize) {
+        let focus_line = self.entry.as_ref().map(|entry| entry.focus_line);
+        let total_lines = self.total_lines();
+        self.view.set_height(height, focus_line, total_lines);
+    }
+
+    pub(crate) fn top_line(&self) -> usize {
+        self.view.top()
+    }
+
     pub(crate) fn is_loading(&self) -> bool {
         self.loading
     }
 }
+
+#[cfg(test)]
+#[path = "state_tests.rs"]
+mod tests;
