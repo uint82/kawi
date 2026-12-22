@@ -1,7 +1,9 @@
 use super::*;
+use kawi_syntax::SyntaxHighlight;
 use ropey::Rope;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 fn preview_slice(
     first_line: usize,
@@ -24,7 +26,7 @@ fn preview_slice(
 fn visible_file_state(height: usize, file: PreviewFile) -> PreviewState {
     let mut state = PreviewState::default();
     state.set_view_height(height);
-    state.apply_preview(file);
+    state.apply_preview(file, Instant::now());
     state
 }
 
@@ -73,65 +75,65 @@ fn preview_menu_exposes_the_view_top_line() {
 #[test]
 fn scrolling_down_moves_the_preview_top_line() {
     let mut state = visible_state(20, 100, 50);
-    state.scroll_view(3);
+    state.scroll_view(3, Instant::now());
     assert_eq!(state.top_line(), 43);
 }
 
 #[test]
 fn scrolling_up_moves_the_preview_top_line() {
     let mut state = visible_state(20, 100, 50);
-    state.scroll_view(-3);
+    state.scroll_view(-3, Instant::now());
     assert_eq!(state.top_line(), 37);
 }
 
 #[test]
 fn scrolling_clamps_at_the_first_file_line() {
     let mut state = visible_state(20, 100, 50);
-    state.scroll_view(-100);
+    state.scroll_view(-100, Instant::now());
     assert_eq!(state.top_line(), 0);
 }
 
 #[test]
 fn scrolling_clamps_at_the_last_file_line() {
     let mut state = visible_state(20, 100, 50);
-    state.scroll_view(100);
+    state.scroll_view(100, Instant::now());
     assert_eq!(state.top_line(), 80);
 }
 
 #[test]
 fn scrolling_clamps_to_the_loaded_slice_start() {
     let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
-    state.scroll_view(-100);
+    state.scroll_view(-100, Instant::now());
     assert_eq!(state.top_line(), 30);
 }
 
 #[test]
 fn scrolling_clamps_to_the_loaded_slice_end() {
     let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
-    state.scroll_view(100);
+    state.scroll_view(100, Instant::now());
     assert_eq!(state.top_line(), 50);
 }
 
 #[test]
 fn scrolling_keeps_the_focus_line() {
     let mut state = visible_state(20, 100, 50);
-    state.scroll_view(3);
+    state.scroll_view(3, Instant::now());
     assert_eq!(state.focus_line(), Some(50));
 }
 
 #[test]
 fn a_short_file_ignores_scrolling() {
     let mut state = visible_state(20, 10, 5);
-    state.scroll_view(100);
+    state.scroll_view(100, Instant::now());
     assert_eq!(state.top_line(), 0);
-    state.scroll_view(-100);
+    state.scroll_view(-100, Instant::now());
     assert_eq!(state.top_line(), 0);
 }
 
 #[test]
 fn a_hidden_preview_ignores_scrolling() {
     let mut state = visible_state(0, 100, 50);
-    state.scroll_view(3);
+    state.scroll_view(3, Instant::now());
     assert_eq!(state.top_line(), 0);
 }
 
@@ -140,7 +142,7 @@ fn a_loading_preview_ignores_scrolling() {
     let mut state = PreviewState::default();
     state.set_view_height(20);
     state.loading = true;
-    state.scroll_view(3);
+    state.scroll_view(3, Instant::now());
     assert_eq!(state.top_line(), 0);
 }
 
@@ -149,6 +151,147 @@ fn an_error_preview_ignores_scrolling() {
     let mut state = PreviewState::default();
     state.set_view_height(20);
     state.status = Some("error".to_string());
-    state.scroll_view(3);
+    state.scroll_view(3, Instant::now());
     assert_eq!(state.top_line(), 0);
+}
+
+#[test]
+fn scrolling_near_a_loaded_edge_schedules_a_refill() {
+    let mut state = visible_file_state(20, preview_slice(0, 40, 100, 10));
+    state.scroll_view(100, Instant::now());
+    assert_eq!(state.top_line(), 20);
+    assert!(state.deadline().is_some());
+}
+
+#[test]
+fn scrolling_near_the_loaded_slice_start_schedules_a_refill() {
+    let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
+    state.scroll_view(-100, Instant::now());
+    assert_eq!(state.top_line(), 30);
+    assert!(state.deadline().is_some());
+}
+
+#[test]
+fn scrolling_at_a_file_edge_does_not_schedule_a_refill() {
+    let mut state = visible_state(20, 100, 50);
+    let now = Instant::now();
+    state.scroll_view(100, now);
+    assert_eq!(state.top_line(), 80);
+    assert!(state.deadline().is_none());
+    state.scroll_view(-100, now);
+    assert_eq!(state.top_line(), 0);
+    assert!(state.deadline().is_none());
+}
+
+#[test]
+fn scrolling_clamps_at_the_loaded_slice_edge_while_a_refill_is_pending() {
+    let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
+    let now = Instant::now();
+    state.scroll_view(100, now);
+    let deadline = state.deadline();
+    assert_eq!(state.top_line(), 50);
+    assert!(deadline.is_some());
+    state.scroll_view(100, now);
+    assert_eq!(state.top_line(), 50);
+    assert_eq!(state.deadline(), deadline);
+}
+
+#[test]
+fn a_refill_result_preserves_the_top_and_replaces_the_loaded_slice() {
+    let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
+    state.apply_preview(preview_slice(10, 80, 100, 50), Instant::now());
+    assert_eq!(state.top_line(), 40);
+    assert_eq!(state.first_line(), 10);
+    assert_eq!(state.lines().len(), 80);
+    assert_eq!(state.focus_line(), Some(50));
+}
+
+#[test]
+fn a_refill_result_clamps_and_schedules_another_refill_when_the_view_is_outside() {
+    let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
+    state.apply_preview(preview_slice(60, 20, 100, 50), Instant::now());
+    assert_eq!(state.top_line(), 60);
+    assert_eq!(state.first_line(), 60);
+    assert!(state.deadline().is_some());
+}
+
+#[test]
+fn a_stale_refill_result_after_a_target_change_is_ignored() {
+    let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
+    let now = Instant::now();
+    state.request = Some(2);
+    state.schedule(Path::new("other.unknown"), None, 0, now);
+    let mut stale = preview_slice(10, 20, 100, 0);
+    stale.id = 2;
+    let changed = state.handle_preview_result(stale, now);
+    assert!(!changed);
+    assert!(state.lines().is_empty());
+    assert_eq!(state.top_line(), 0);
+    assert!(state.request.is_none());
+}
+
+#[test]
+fn syntax_spans_are_cleared_when_a_refill_replaces_the_loaded_slice() {
+    let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
+    state.entry.as_mut().expect("entry").syntax = vec![SyntaxSpan {
+        row: 0,
+        start: 0,
+        end: 1,
+        highlight: SyntaxHighlight(0),
+    }];
+    state.apply_preview(preview_slice(10, 80, 100, 50), Instant::now());
+    assert!(state.syntax().is_empty());
+}
+
+#[test]
+fn initial_requests_anchor_at_the_focus_line() {
+    let state = PreviewState::default();
+    assert_eq!(state.request_anchor(42), 42);
+}
+
+#[test]
+fn refill_requests_anchor_at_the_viewport_center() {
+    let state = visible_state(20, 100, 50);
+    assert_eq!(state.request_anchor(42), 50);
+}
+
+#[test]
+fn refill_requests_clamp_the_anchor_to_the_last_file_line() {
+    let state = visible_state(20, 5, 0);
+    assert_eq!(state.request_anchor(0), 4);
+}
+
+#[test]
+fn refill_requests_use_the_viewport_center_and_keep_the_focus_line() {
+    let (wake, _) = mpsc::channel();
+    let mut state = PreviewState::new(PathBuf::new(), wake);
+    state.set_view_height(20);
+    let text = (0..3_000)
+        .map(|line| format!("line {line}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let now = Instant::now();
+    state.schedule(Path::new("long.txt"), Some(Rope::from_str(&text)), 50, now);
+    state.tick(now + PREVIEW_DEBOUNCE);
+    wait_for_preview(&mut state, |state| !state.lines().is_empty());
+    assert_eq!(state.first_line(), 0);
+    state.scroll_view(2_000, Instant::now());
+    assert_eq!(state.top_line(), 1_031);
+    state.tick(Instant::now() + PREVIEW_DEBOUNCE);
+    wait_for_preview(&mut state, |state| state.first_line() > 0);
+    assert_eq!(state.first_line(), 41);
+    assert_eq!(state.top_line(), 1_031);
+    assert_eq!(state.focus_line(), Some(50));
+}
+
+fn wait_for_preview(state: &mut PreviewState, done: impl Fn(&PreviewState) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        state.poll(Instant::now());
+        if done(state) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("preview did not load");
 }

@@ -86,7 +86,7 @@ impl App {
             }
             Some(PickerMouseAction::ScrollPreview(delta)) => {
                 if let Some(preview) = self.picker_preview.as_mut() {
-                    preview.scroll_view(delta);
+                    preview.scroll_view(delta, Instant::now());
                 }
             }
             None => {}

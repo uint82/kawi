@@ -12,7 +12,7 @@ impl App {
         self.sync_picker_preview_target(now);
         self.picker_preview
             .as_mut()
-            .is_some_and(|preview| preview.tick(now) | preview.poll())
+            .is_some_and(|preview| preview.tick(now) | preview.poll(now))
     }
 
     pub(in crate::app) fn picker_preview_wait_timeout(&self) -> Option<Duration> {

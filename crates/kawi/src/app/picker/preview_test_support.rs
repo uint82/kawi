@@ -88,6 +88,22 @@ pub(super) fn wait_for_preview(app: &mut App) {
     panic!("preview did not load");
 }
 
+pub(super) fn wait_for_preview_refill(app: &mut App) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        app.picker_preview_tick();
+        if app
+            .picker_preview
+            .as_ref()
+            .is_some_and(|preview| preview.first_line() > 0)
+        {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("preview did not refill");
+}
+
 pub(super) fn mouse_event(kind: MouseEventKind, rect: Rect) -> MouseEvent {
     MouseEvent {
         kind,
