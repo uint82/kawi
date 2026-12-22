@@ -6,7 +6,7 @@ use lsp_types::{PositionEncodingKind, TextDocumentSyncKind, TextDocumentSyncSave
 use ropey::Rope;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -21,6 +21,7 @@ mod completion_candidates;
 mod completion_edit;
 mod completion_entry;
 mod completion_resolve;
+mod diagnostic_registration;
 mod diagnostics;
 mod document;
 mod events;
@@ -35,6 +36,7 @@ mod navigation_results;
 mod pending;
 mod position;
 mod pull_diagnostics;
+mod pull_diagnostics_state;
 mod rename;
 mod request;
 mod show_message;
@@ -44,6 +46,7 @@ mod symbols;
 mod text_requests;
 mod watched_files;
 mod workspace_diagnostics;
+mod workspace_diagnostics_state;
 mod workspace_edit;
 
 const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(12);
@@ -1020,6 +1023,7 @@ struct ClientState {
     sync: SyncConfig,
     encoding: PositionEncodingKind,
     diagnostic_identifier: Option<String>,
+    dynamic_diagnostics: BTreeMap<String, diagnostic_registration::DynamicDiagnostic>,
     initialization_options: Option<Value>,
     settings: Value,
     pending_initialize: Option<RequestId>,

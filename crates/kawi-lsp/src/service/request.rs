@@ -29,6 +29,7 @@ impl Manager {
             }
             return;
         }
+        let mut diagnostic_registration_changed = false;
         let response = match method.as_str() {
             "window/workDoneProgress/create" => {
                 parse_params::<lsp_types::WorkDoneProgressCreateParams>(params)
@@ -51,13 +52,27 @@ impl Manager {
                 id.clone(),
                 serde_json::to_value(self.workspace_folders(&key)).unwrap_or(Value::Null),
             ),
-            "client/registerCapability" | "client/unregisterCapability" => {
-                Message::response(id.clone(), Value::Null)
-            }
+            "client/registerCapability" => match self.register_capability(&key, params) {
+                Ok(changed) => {
+                    diagnostic_registration_changed = changed;
+                    Message::response(id.clone(), Value::Null)
+                }
+                Err(error) => invalid_params(id.clone(), error),
+            },
+            "client/unregisterCapability" => match self.unregister_capability(&key, params) {
+                Ok(changed) => {
+                    diagnostic_registration_changed = changed;
+                    Message::response(id.clone(), Value::Null)
+                }
+                Err(error) => invalid_params(id.clone(), error),
+            },
             _ => Message::error(id, ResponseError::method_not_found(&method)),
         };
         if let Some(client) = self.clients.get(&key) {
             client.client.send(response);
+        }
+        if diagnostic_registration_changed {
+            self.diagnostic_registration_changed(&key);
         }
     }
 

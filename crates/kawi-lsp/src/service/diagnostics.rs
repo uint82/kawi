@@ -100,12 +100,6 @@ impl Manager {
             diagnostics,
         }));
     }
-
-    pub(super) fn diagnostic_identifier(&self, key: &ClientKey) -> Option<String> {
-        self.clients
-            .get(key)
-            .and_then(|client| client.diagnostic_identifier.clone())
-    }
 }
 
 fn is_current_version(document_version: i32, published: Option<i32>) -> bool {

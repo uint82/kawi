@@ -13,6 +13,8 @@ const REQUEST_REGISTER: i64 = 1003;
 const REQUEST_FOLDERS: i64 = 1004;
 const REQUEST_REFRESH: i64 = 1005;
 const REQUEST_SHOW_MESSAGE: i64 = 1006;
+const REQUEST_DYNAMIC_REGISTRATION: i64 = 1007;
+const REQUEST_DYNAMIC_UNREGISTRATION: i64 = 1008;
 const TRIGGER_FOR_INCOMPLETE_COMPLETIONS: i64 = 3;
 
 fn main() -> Result<()> {
@@ -74,6 +76,16 @@ fn main() -> Result<()> {
         .unwrap_or(0);
     let ignore_shutdown = std::env::var("FAKE_LSP_IGNORE_SHUTDOWN").is_ok_and(|value| value == "1");
     let show_message = std::env::var("FAKE_LSP_SHOW_MESSAGE_REQUEST").ok();
+    let dynamic_registrations = std::env::var("FAKE_LSP_DYNAMIC_REGISTRATIONS")
+        .ok()
+        .map(|value| serde_json::from_str::<Value>(&value))
+        .transpose()
+        .context("parse FAKE_LSP_DYNAMIC_REGISTRATIONS")?;
+    let dynamic_unregistration = std::env::var("FAKE_LSP_DYNAMIC_UNREGISTRATION")
+        .ok()
+        .map(|value| serde_json::from_str::<Value>(&value))
+        .transpose()
+        .context("parse FAKE_LSP_DYNAMIC_UNREGISTRATION")?;
     let symbol_settings = SymbolSettings {
         mode: &symbol_mode,
         delay: symbol_delay,
@@ -239,6 +251,17 @@ fn main() -> Result<()> {
                         refresh_diagnostics,
                         show_message.as_deref(),
                     )?;
+                    if let Some(params) = &dynamic_registrations {
+                        pending.insert(REQUEST_DYNAMIC_REGISTRATION);
+                        send(
+                            &mut writer,
+                            Message::request(
+                                RequestId::Number(REQUEST_DYNAMIC_REGISTRATION),
+                                "client/registerCapability",
+                                Some(params.clone()),
+                            ),
+                        )?;
+                    }
                     send_progress(&mut writer)?;
                     send_log(&mut writer, "ready")?;
                 }
@@ -278,6 +301,19 @@ fn main() -> Result<()> {
                         responses_valid = false;
                     }
                     send_log(&mut writer, &text)?;
+                    if number == REQUEST_DYNAMIC_REGISTRATION {
+                        if let Some(params) = &dynamic_unregistration {
+                            pending.insert(REQUEST_DYNAMIC_UNREGISTRATION);
+                            send(
+                                &mut writer,
+                                Message::request(
+                                    RequestId::Number(REQUEST_DYNAMIC_UNREGISTRATION),
+                                    "client/unregisterCapability",
+                                    Some(params.clone()),
+                                ),
+                            )?;
+                        }
+                    }
                     if pending.is_empty() {
                         let message = if responses_valid {
                             "requests:ok"
@@ -303,6 +339,8 @@ fn valid_response(number: i64, text: &str) -> bool {
         REQUEST_SHOW_MESSAGE => {
             text.ends_with(":null") || text.contains("Import build") || text.contains("Not now")
         }
+        REQUEST_DYNAMIC_REGISTRATION => text.ends_with(":null") || text.contains(":error:"),
+        REQUEST_DYNAMIC_UNREGISTRATION => text.ends_with(":null"),
         _ => true,
     }
 }
