@@ -835,6 +835,8 @@ impl LspUi {
             return false;
         }
         self.revision = Some(revision);
+        // Clear underlines now; the debounced didChange has not reached the server.
+        self.diagnostics.invalidate();
         self.text.cancel_document_requests(self.service.as_ref());
         self.document_colors_changed();
         if let Some(path) = self.path.clone() {

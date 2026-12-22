@@ -20,21 +20,31 @@ pub(super) struct DiagnosticState {
     version: i32,
     providers: BTreeMap<DiagnosticKey, Vec<Diagnostic>>,
     items: Vec<Diagnostic>,
+    // Ranges belong to a document version. An edit makes the current set
+    // stale even before the debounced didChange reaches the server.
+    stale: bool,
 }
 
 impl DiagnosticState {
     pub(super) fn reset(&mut self) {
         self.version = INITIAL_DOCUMENT_VERSION;
+        self.stale = false;
         self.clear();
     }
 
     pub(super) fn advance(&mut self) {
         self.version = self.version.saturating_add(1);
+        self.stale = false;
+        self.clear();
+    }
+
+    pub(super) fn invalidate(&mut self) {
+        self.stale = true;
         self.clear();
     }
 
     pub(super) fn apply(&mut self, event: DiagnosticsEvent, path: &Path) -> bool {
-        if event.path != path {
+        if self.stale || event.path != path {
             return false;
         }
         if event.version.is_some_and(|version| version != self.version) {
