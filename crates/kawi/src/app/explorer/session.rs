@@ -56,7 +56,7 @@ impl ExplorerState {
         self.watch_error = None;
         self.truncated = false;
         self.marks_root = None;
-        self.last_click = None;
+        self.double_click.reset();
         self.refresh();
         self.sync_watch();
     }

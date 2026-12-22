@@ -1,15 +1,14 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::marks::{ExplorerMarks, MarksKey};
 use super::tree;
 use super::watch::ExplorerWatch;
 use super::ExplorerRowKind;
+use crate::mouse::DoubleClick;
 use crate::options::EXPLORER_WIDTH_DEFAULT;
-
-const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 #[derive(Clone)]
 pub(crate) struct ExplorerRow {
@@ -39,7 +38,7 @@ pub(crate) struct ExplorerState {
     pub(super) marks_root: Option<PathBuf>,
     pub(super) watch: Option<ExplorerWatch>,
     pub(super) wake: Option<Sender<()>>,
-    pub(super) last_click: Option<(Instant, PathBuf)>,
+    pub(super) double_click: DoubleClick<PathBuf>,
 }
 
 impl Default for ExplorerState {
@@ -63,7 +62,7 @@ impl Default for ExplorerState {
             marks_root: None,
             watch: None,
             wake: None,
-            last_click: None,
+            double_click: DoubleClick::default(),
         }
     }
 }
@@ -196,16 +195,8 @@ impl ExplorerState {
     }
 
     pub(crate) fn register_click(&mut self, path: &Path) -> bool {
-        let now = Instant::now();
-        let double = self.last_click.as_ref().is_some_and(|(last, clicked)| {
-            clicked == path && now.duration_since(*last) <= DOUBLE_CLICK
-        });
-        self.last_click = if double {
-            None
-        } else {
-            Some((now, path.to_path_buf()))
-        };
-        double
+        self.double_click
+            .register(path.to_path_buf(), Instant::now())
     }
 
     pub(super) fn refresh_and_watch(&mut self) {
