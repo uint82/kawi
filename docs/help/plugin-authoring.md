@@ -7,7 +7,7 @@ related = ["plugins", "plugin-capabilities"]
 
 WASM plugins run in a WebAssembly component with a versioned manifest. This guide covers creating, building, publishing, installing, running, and inspecting a Rust plugin. Plugins are experimental and the runtime is built by default.
 
-The `kawi-plugin-sdk` crate re-exports the versioned WIT bindings and a small set of helpers. The current SDK crate version is 0.14.1, and it targets contract `kawi:plugin@0.14.0`. The crate and contract versions are separate: the SDK version tracks the Rust package release, while the contract version changes only with a WIT revision. The release workflow publishes the SDK on crates.io. It pins `wit-bindgen` 0.63.0. Components implement the async lifecycle exports and the exported `callback-handler.on-callback` function. The trim example and conformance suite build with the current SDK and contract and load the component under Wasmtime 50.0.5. A component that targets a different WIT version fails to load with the versioned import name. Other languages work if they target the component model, but only Rust has an SDK and tested template today.
+The `kawi-plugin-sdk` crate re-exports the versioned WIT bindings and a small set of helpers. The current SDK crate version is 0.14.1, and it targets contract `kawi:plugin@0.14.0`. The crate and contract versions are separate: the SDK version tracks the Rust package release, while the contract version changes only with a WIT revision. The release workflow publishes the SDK on crates.io. It pins `wit-bindgen` 0.63.0. Components implement the async lifecycle exports and the exported `callback-handler.on-callback` function. The trim example and conformance suite build with the current SDK and contract and load the component under Wasmtime 50.0.5. A component built for a different WIT version fails before activation with an error naming the required and found versions and the rebuild step. Other languages work if they target the component model, but only Rust has an SDK and tested template today.
 
 ## Prerequisites
 
@@ -630,6 +630,10 @@ let all = config_read::get_all()?;
 `examples/wasm-trim` is the reference for a real edit. It reads state with `editor.get_state`, computes zero-based line and UTF-8 byte-column edits, and calls `apply_edit_with_retry`. The helper retries a stale revision twice, refuses to continue when the buffer identity changes, and returns `STALE_REVISION` after the retry budget. Report that error instead of applying the edits to a new buffer.
 
 ## Troubleshooting
+
+### The component targets a different plugin contract
+
+The error names the required contract, the contract the component targets, and the rebuild step. Use an SDK release for the required contract, rebuild the component, and publish a new release. If the required contract is newer than the installed Kawi, update Kawi first.
 
 ### The component imports an API that is not declared
 

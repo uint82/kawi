@@ -6,6 +6,7 @@ use serde_json::json;
 use super::*;
 use crate::capability::Capability;
 use crate::error::PluginError;
+use crate::wasm::policy::WIT_VERSION;
 
 #[test]
 fn refuses_an_unrequested_import() {
@@ -217,6 +218,41 @@ fn reports_each_missing_capability_once() {
             Capability::DiagnosticsPublish,
         ])
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn rejects_a_component_built_for_an_older_contract() {
+    let plugin = plugin_with("echo-0.13.0.wasm");
+    let dir = plugin.dir.clone();
+    let name = plugin.manifest.name.clone();
+    let (handle, events_rx) = start(plugin, grants(&name, &[]));
+    handle
+        .invoke(
+            18,
+            "ping".to_string(),
+            json!([]),
+            InvocationContext::redacted(),
+        )
+        .unwrap();
+    let (requested, error) = wait_for_import_failure(&events_rx);
+    assert!(requested.is_empty());
+    let message = error.to_string();
+    assert!(
+        message.contains(&format!("required kawi:plugin@{WIT_VERSION}")),
+        "{message}"
+    );
+    assert!(message.contains("found kawi:plugin@0.13.0"), "{message}");
+    assert!(
+        message.contains(&format!(
+            "rebuild the plugin against kawi:plugin@{WIT_VERSION}"
+        )),
+        "{message}"
+    );
+    assert!(matches!(
+        handle.status(),
+        PluginStatus::Backoff { .. } | PluginStatus::Disabled
+    ));
     let _ = std::fs::remove_dir_all(dir);
 }
 

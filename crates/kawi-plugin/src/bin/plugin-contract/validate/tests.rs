@@ -64,10 +64,21 @@ fn metadata_contract() -> ContractMetadata {
 #[test]
 fn validates_matching_contract() {
     let contract = validate(&wit_contract(), metadata_contract()).expect("valid contract");
+    assert_eq!(contract.contract_version, "0.14.0");
     assert_eq!(contract.protocol_minor, 19);
     assert_eq!(contract.methods.len(), 1);
     assert_eq!(contract.events.len(), 1);
     assert_eq!(contract.imports[0].prefix, "kawi:plugin/types@0.14.0");
+}
+
+#[test]
+fn rejects_unversioned_wit_package() {
+    let mut wit = wit_contract();
+    wit.package_id = "kawi:plugin".to_owned();
+    let mut metadata = metadata_contract();
+    metadata.package.id = "kawi:plugin".to_owned();
+    let error = validate(&wit, metadata).expect_err("unversioned package");
+    assert!(error.to_string().contains("has no version"), "{error}");
 }
 
 #[test]

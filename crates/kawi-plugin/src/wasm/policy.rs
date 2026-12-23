@@ -13,6 +13,7 @@ pub struct ImportRule {
 mod generated;
 
 pub use generated::WASM_IMPORTS;
+pub(crate) use generated::WIT_VERSION;
 
 pub fn import_rule(name: &str) -> Option<&'static ImportRule> {
     WASM_IMPORTS

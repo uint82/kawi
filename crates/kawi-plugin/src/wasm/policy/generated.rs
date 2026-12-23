@@ -1,6 +1,8 @@
 use super::ImportRule;
 use crate::capability::Capability;
 
+pub(crate) const WIT_VERSION: &str = "0.14.0";
+
 #[rustfmt::skip]
 pub const WASM_IMPORTS: &[ImportRule] = &[
     ImportRule { prefix: "kawi:plugin/types@0.14.0", capabilities: &[] },

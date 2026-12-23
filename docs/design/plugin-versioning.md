@@ -1,6 +1,6 @@
 # Plugin contract and SDK versioning
 
-Status: Proposed, 2026-12-21. First slice of R1 in
+Status: Accepted, 2026-12-23. Compatibility policy for R1 in
 `docs/design/rust-sdk-roadmap.md`.
 
 ## Problem
@@ -68,33 +68,29 @@ targets one WIT package version.
    `kawi-plugin-sdk-v<version>`. The release checklist records the contract
    version separately.
 
-## Current coupling points
+## Coupling points
 
-- `crates/kawi-plugin-sdk/src/lib.rs:35` tests that the WIT package version
-  matches the crate version. Replace it with `pub const WIT_VERSION` and a test
-  tying that constant to the bundled WIT package.
-- `crates/kawi-plugin-sdk/tests/wit_freeze.rs` pins the WIT source and repeats
-  the `0.14.0` version check. Keep `plugin_wit_is_frozen`; remove the duplicate
-  version check in R1.2.
-- `crates/kawi-plugin-sdk/wit/plugin.metadata.toml` and
-  `crates/kawi-plugin/src/bin/plugin-contract/` describe the contract. They
-  stay unchanged for an SDK-only release.
+- `crates/kawi-plugin-sdk/src/lib.rs` exposes `pub const WIT_VERSION`; a test
+  ties that constant to the bundled WIT package. The SDK crate version is
+  independent.
+- `crates/kawi-plugin-sdk/tests/wit_freeze.rs` pins the WIT source without
+  repeating a version check.
+- `crates/kawi-plugin-sdk/wit/plugin.metadata.toml`, the contract generator,
+  and the host policy stay unchanged for an SDK-only release.
 - `crates/kawi-plugin/tests/plugin_contract.rs` snapshots WIT and metadata
   hashes. Update it only for a deliberate contract revision.
-- `crates/kawi/src/plugin_cli/scaffold.rs:6` pins the latest published SDK
+- `crates/kawi/src/plugin_cli/scaffold.rs` pins the latest published SDK
   version for new projects, and its tests assert the same string. It follows
   the SDK release, not the WIT version.
 - `examples/wasm-trim/Cargo.toml` pins the SDK version in its path dependency,
   and the standalone WASM fixture `Cargo.lock` files record it. Update both on
   an SDK version bump; fixture sources and components do not change.
-- `docs/design/plugin-sdk-release.md` currently requires the versions to
-  match and mixes SDK-only and contract steps in one checklist. Split that
-  checklist.
-- `docs/help/plugin-authoring.md` and `crates/kawi-plugin-sdk/README.md` pin
-  both numbers without explaining which one requires a rebuild.
+- `docs/design/plugin-sdk-release.md` has separate SDK-only and contract
+  revision checklists.
+- `docs/help/plugin-authoring.md` and `crates/kawi-plugin-sdk/README.md`
+  explain which version requires a rebuild.
 - `.github/workflows/release-sdk.yml` checks the tag against the SDK crate
-  version. It already has no dependency on the WIT version and needs no
-  planned change.
+  version. It has no dependency on the WIT version.
 
 ## Implementation slices
 
@@ -249,10 +245,9 @@ Use the next SDK-only release branch as the proof:
 6. Build a fresh scaffold from crates.io with the new SDK, without
    `--sdk-path`, and load and invoke it in the latest released Kawi that
    supports the current contract. Record both versions in the findings log.
-   No Kawi release currently targets `kawi:plugin@0.14.0`; the latest tag
-   `v0.1.0-alpha.1` targets `0.7.0`, so R1.4 stays open until a supporting Kawi
-   release exists. Do not substitute a local or `main` build for the released
-   host.
+   Verified on 2026-12-22: `kawi-plugin-sdk` 0.14.1 built a fresh crates.io
+   scaffold and loaded and invoked it in released Kawi `0.1.0-alpha.2`, which
+   supports `kawi:plugin@0.14.0`.
 
 Done when a Kawi release that supports the current contract exists, the SDK
 release publishes with unchanged contract files and fixture sources and

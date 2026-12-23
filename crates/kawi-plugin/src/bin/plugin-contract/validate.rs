@@ -10,6 +10,7 @@ use crate::wit::WitContract;
 
 #[derive(Debug)]
 pub(crate) struct ValidatedContract {
+    pub(crate) contract_version: String,
     pub(crate) protocol_minor: u64,
     pub(crate) methods: Vec<ApiEntry>,
     pub(crate) events: Vec<ApiEntry>,
@@ -60,6 +61,11 @@ pub(crate) fn validate(wit: &WitContract, metadata: ContractMetadata) -> Result<
             wit.package_id
         );
     }
+    let contract_version = wit
+        .package_id
+        .rsplit_once('@')
+        .map(|(_, version)| version.to_owned())
+        .ok_or_else(|| anyhow!("WIT package `{}` has no version", wit.package_id))?;
     let protocol_minor = metadata.package.protocol_minor;
     let method_keys = metadata.methods.keys().cloned().collect();
     compare_keys("host method", &method_keys, &wit.host_functions)?;
@@ -74,6 +80,7 @@ pub(crate) fn validate(wit: &WitContract, metadata: ContractMetadata) -> Result<
     let events = validate_entries("event", metadata.events, EntryKind::Event, protocol_minor)?;
     let imports = imports::validate_imports(metadata.imports, wit)?;
     Ok(ValidatedContract {
+        contract_version,
         protocol_minor,
         methods,
         events,
