@@ -106,7 +106,8 @@ The runtime already rejects undeclared imports, checks capabilities, runs
 plugins off the editor loop, enforces invocation timeouts, and covers memory,
 table, stack, payload, network, and trap recovery limits in the conformance
 suite. This workstream audits those guarantees for gaps and fixes what it
-finds. It is not a rewrite.
+finds. It is not a rewrite. Plan and slices:
+`docs/design/plugin-safety.md`.
 
 Work:
 
