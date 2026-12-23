@@ -249,7 +249,21 @@ fn a_stale_refill_result_after_a_target_change_is_ignored() {
 }
 
 #[test]
-fn syntax_spans_are_cleared_when_a_refill_replaces_the_loaded_slice() {
+fn syntax_spans_survive_a_same_file_refill() {
+    let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
+    let span = SyntaxSpan {
+        row: 0,
+        start: 0,
+        end: 1,
+        highlight: SyntaxHighlight(0),
+    };
+    state.entry.as_mut().expect("entry").syntax = vec![span];
+    state.apply_preview(preview_slice(10, 80, 100, 50), Instant::now());
+    assert_eq!(state.syntax(), &[span]);
+}
+
+#[test]
+fn syntax_spans_are_cleared_when_switching_files() {
     let mut state = visible_file_state(20, preview_slice(30, 40, 100, 50));
     state.entry.as_mut().expect("entry").syntax = vec![SyntaxSpan {
         row: 0,
@@ -257,7 +271,9 @@ fn syntax_spans_are_cleared_when_a_refill_replaces_the_loaded_slice() {
         end: 1,
         highlight: SyntaxHighlight(0),
     }];
-    state.apply_preview(preview_slice(10, 80, 100, 50), Instant::now());
+    let mut other = preview_slice(10, 80, 100, 50);
+    other.path = PathBuf::from("other.rs");
+    state.apply_preview(other, Instant::now());
     assert!(state.syntax().is_empty());
 }
 

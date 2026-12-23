@@ -1,6 +1,7 @@
+use super::syntax::PreviewSyntax;
 use super::view::PreviewView;
 use super::worker::{PreviewFile, PreviewService};
-use kawi_syntax::{LanguageId, SyntaxKey, SyntaxRequest, SyntaxResult, SyntaxService, SyntaxSpan};
+use kawi_syntax::{LanguageId, SyntaxResult, SyntaxSpan};
 use kawi_tui::display;
 use kawi_tui::icons::{self, Icon};
 use ropey::Rope;
@@ -13,13 +14,11 @@ pub(super) const PREVIEW_DEBOUNCE: Duration = Duration::from_millis(80);
 #[derive(Default)]
 pub(crate) struct PreviewState {
     pub(super) service: Option<PreviewService>,
-    syntax: Option<SyntaxService>,
+    syntax: PreviewSyntax,
     root: PathBuf,
     pub(super) target: Option<PreviewTarget>,
     pub(super) deadline: Option<Instant>,
     pub(super) request: Option<u64>,
-    syntax_request: Option<u64>,
-    next_document: u64,
     pub(super) entry: Option<PreviewEntry>,
     pub(super) view: PreviewView,
     tabstop: usize,
@@ -47,7 +46,7 @@ impl PreviewState {
     pub(crate) fn new(root: PathBuf, wake: Sender<()>) -> Self {
         Self {
             service: Some(PreviewService::with_wake(wake.clone())),
-            syntax: Some(SyntaxService::with_wake(wake)),
+            syntax: PreviewSyntax::new(wake),
             root,
             ..Self::default()
         }
@@ -57,9 +56,7 @@ impl PreviewState {
         if let Some(service) = self.service.as_mut() {
             service.detach();
         }
-        if let Some(syntax) = self.syntax.as_mut() {
-            syntax.detach();
-        }
+        self.syntax.detach();
     }
 
     pub(crate) fn schedule(
@@ -76,7 +73,7 @@ impl PreviewState {
         });
         self.deadline = Some(now.checked_add(PREVIEW_DEBOUNCE).unwrap_or(now));
         self.request = None;
-        self.syntax_request = None;
+        self.syntax.cancel();
         self.entry = None;
         self.view.reset_view();
         self.status = None;
@@ -87,7 +84,7 @@ impl PreviewState {
         self.target = None;
         self.deadline = None;
         self.request = None;
-        self.syntax_request = None;
+        self.syntax.cancel();
         self.entry = None;
         self.view.clear();
         self.status = None;
@@ -128,6 +125,12 @@ impl PreviewState {
             return;
         };
         let is_refill = self.entry.is_some();
+        let target_changed = !self.syntax.matches(&result.path);
+        let previous_syntax = self
+            .entry
+            .take()
+            .map(|entry| entry.syntax)
+            .unwrap_or_default();
         let loaded = result.first_line..result.first_line.saturating_add(result.lines.len());
         self.status = None;
         self.entry = Some(PreviewEntry {
@@ -137,8 +140,13 @@ impl PreviewState {
             first_line: result.first_line,
             total_lines: result.total_lines,
             focus_line: result.focus_line,
-            syntax: Vec::new(),
+            syntax: if target_changed {
+                Vec::new()
+            } else {
+                previous_syntax
+            },
         });
+        self.submit_syntax(&result.path, text, result.first_line, result.total_lines);
         self.sync_horizontal_bounds();
         if is_refill {
             if self.view.clamp_to_loaded(loaded, result.total_lines) {
@@ -147,49 +155,26 @@ impl PreviewState {
         } else {
             self.view.center(result.focus_line, result.total_lines);
         }
-        self.submit_syntax(result.path, text, result.first_line, result.total_lines);
     }
 
-    fn submit_syntax(&mut self, path: PathBuf, text: Rope, first_line: usize, total_lines: usize) {
-        let Some(language) = LanguageId::from_path(&path.to_string_lossy()) else {
-            self.loading = false;
-            return;
-        };
-        let Some(entry) = self.entry.as_mut() else {
+    fn submit_syntax(&mut self, path: &Path, text: Rope, first_line: usize, total_lines: usize) {
+        let language = LanguageId::from_path(&path.to_string_lossy());
+        let Some(entry) = self.entry.as_ref() else {
             self.loading = false;
             return;
         };
         let end = first_line
             .saturating_add(entry.lines.len())
             .min(total_lines);
-        entry.syntax.clear();
-        self.next_document = self.next_document.saturating_add(1);
-        let key = SyntaxKey {
-            document: self.next_document,
-            revision: self.next_document,
-            top: first_line,
-            end,
-            language,
-        };
-        let Some(syntax) = self.syntax.as_ref() else {
+        let submitted = self.syntax.submit(path, language, text, first_line, end);
+        if submitted.is_none() {
             self.loading = false;
-            return;
-        };
-        self.syntax_request = Some(syntax.submit(SyntaxRequest {
-            key,
-            base_revision: key.revision,
-            edits: Vec::new(),
-            text,
-        }));
+        }
     }
 
     fn poll_syntax(&mut self) -> bool {
         let mut changed = false;
-        while let Some(result) = self.syntax.as_ref().and_then(SyntaxService::try_recv) {
-            if Some(result.generation) != self.syntax_request {
-                continue;
-            }
-            self.syntax_request = None;
+        while let Some(result) = self.syntax.poll() {
             if self.apply_syntax(result) {
                 changed = true;
             }
