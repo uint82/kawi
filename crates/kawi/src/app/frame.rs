@@ -42,7 +42,7 @@ impl App {
             self.screen_height.saturating_sub(2).max(1),
             self.screen_width.max(1),
         );
-        self.sync_active_picker_height(&viewport);
+        self.sync_active_picker_view(&viewport);
         let overlay_data = self.overlay_data();
         let overlay = overlay_data.as_ref().map(|data| data.view());
         let layout = self.window_layout();
@@ -209,6 +209,7 @@ impl App {
                         items: &symbol_items,
                         selected: state.selected(),
                         top: Some(state.view_top()),
+                        left: Some(state.view_left()),
                         loading: state.loading(),
                         status: state.status(),
                         replace_hint: false,
@@ -229,6 +230,7 @@ impl App {
                         items: &picker_items,
                         selected: state.selected(),
                         top: Some(state.view_top()),
+                        left: Some(state.view_left()),
                         loading: state.loading(),
                         status: state.status(),
                         replace_hint: state.kind() == PickerKind::Grep,
@@ -248,6 +250,7 @@ impl App {
                         items: &git_picker_lines,
                         selected: self.git_status.view_selected(),
                         top: None,
+                        left: None,
                         loading: false,
                         status: self.git_status.view_status(),
                         replace_hint: false,
@@ -450,7 +453,11 @@ fn picker_lines(picker: &Picker, icons: bool) -> Vec<PickerLine<'_>> {
         .collect()
 }
 
-pub(super) fn picker_row_icon(kind: PickerKind, row: &PickerRow, enabled: bool) -> Option<Icon> {
+pub(in crate::app) fn picker_row_icon(
+    kind: PickerKind,
+    row: &PickerRow,
+    enabled: bool,
+) -> Option<Icon> {
     if !enabled {
         return None;
     }
@@ -475,6 +482,7 @@ fn picker_menu<'a>(
         items,
         selected: state.selected(),
         top: None,
+        left: None,
         loading: state.loading(),
         status: state.status(),
         replace_hint: false,

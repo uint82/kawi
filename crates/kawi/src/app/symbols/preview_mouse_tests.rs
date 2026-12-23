@@ -86,7 +86,7 @@ fn wheel_over_symbol_preview_scrolls_without_changing_selection_or_schedule() {
     let symbols = vec![symbol("first", &path, 50), symbol("second", &path, 10)];
     let mut app = symbols_app(&root, symbols);
     wait_for_symbol_preview(&mut app);
-    app.sync_active_picker_height(&viewport());
+    app.sync_active_picker_view(&viewport());
     let session = app.symbol_picker.as_ref().expect("symbol picker");
     let selected = session.picker().selected();
     let view_top = session.picker().view_top();

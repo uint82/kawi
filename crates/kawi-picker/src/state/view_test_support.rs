@@ -35,6 +35,13 @@ pub(super) fn scrolled_picker(offset: isize) -> Picker {
     picker
 }
 
+pub(super) fn horizontally_scrolled_picker() -> Picker {
+    let mut picker = long_picker();
+    picker.set_view_width(10, 30);
+    picker.scroll_view_horizontal(12, false);
+    picker
+}
+
 pub(super) fn bottom_picker() -> Picker {
     let mut picker = long_picker();
     press(&mut picker, KeyCode::End);

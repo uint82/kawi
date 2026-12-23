@@ -263,7 +263,7 @@ impl Picker {
         self.hits.clear();
         self.rows.clear();
         self.selected = None;
-        self.reset_view_top();
+        self.reset_view();
         self.loading = false;
         self.status = None;
     }

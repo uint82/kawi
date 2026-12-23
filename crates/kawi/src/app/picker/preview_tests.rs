@@ -89,7 +89,7 @@ fn wheel_over_preview_works_in_stacked_layout_and_after_resize() {
         .expect("stacked layout");
     let stacked_preview = stacked_layout.preview.expect("stacked preview");
     assert!(stacked_preview.y > stacked_layout.results.y);
-    app.sync_active_picker_height(&stacked_viewport);
+    app.sync_active_picker_view(&stacked_viewport);
     let before = preview_top(&app);
     scroll_at(&mut app, MouseEventKind::ScrollDown, stacked_preview);
     assert_eq!(preview_top(&app), before + WHEEL_LINES.unsigned_abs());
@@ -101,7 +101,7 @@ fn wheel_over_preview_works_in_stacked_layout_and_after_resize() {
         .expect("wide layout");
     let wide_preview = wide_layout.preview.expect("wide preview");
     assert!(wide_preview.x > wide_layout.results.x);
-    app.sync_active_picker_height(&wide_viewport);
+    app.sync_active_picker_view(&wide_viewport);
     let before = preview_top(&app);
     scroll_at(&mut app, MouseEventKind::ScrollDown, wide_preview);
     assert_eq!(preview_top(&app), before + WHEEL_LINES.unsigned_abs());

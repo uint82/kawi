@@ -218,6 +218,10 @@ impl PickerSession {
         self.picker.scroll_view(delta);
     }
 
+    pub(super) fn scroll_view_horizontal(&mut self, delta: isize, page: bool) {
+        self.picker.scroll_view_horizontal(delta, page);
+    }
+
     pub fn set_query(&mut self, query: &str) {
         self.picker.set_query(query);
         self.submit_search();

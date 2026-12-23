@@ -3,6 +3,7 @@ use std::io::Write;
 
 use super::super::picker_start;
 use super::write_padding;
+use crate::display;
 use crate::frame::{Frame, PickerLine, PickerMenu, Rect};
 use crate::icons::{self, Icon};
 use crate::paint;
@@ -22,6 +23,7 @@ pub(super) fn draw_results(
     let start = picker
         .top
         .unwrap_or_else(|| picker_start(rect.height, picker.selected));
+    let left = picker.left.unwrap_or(0);
     for offset in 0..rect.height {
         let row = rect.y.saturating_add(offset);
         out.move_to(rect.x, row);
@@ -36,6 +38,7 @@ pub(super) fn draw_results(
             item,
             rect.width,
             picker.selected == Some(index),
+            left,
         )?;
     }
     Ok(())
@@ -47,18 +50,17 @@ fn draw_result(
     item: &PickerLine<'_>,
     width: usize,
     selected: bool,
+    left: usize,
 ) -> Result<()> {
     apply_result_colors(out, theme, selected);
     let icon_width = write_icon(out, theme, item.icon, selected, width)?;
     apply_result_colors(out, theme, selected);
     out.set_crossed_out(item.deprecated);
     let primary = sanitize_text(item.primary);
-    let primary = truncate_to_display_width(&primary, width.saturating_sub(icon_width));
-    write!(out, "{primary}").context("write picker result")?;
+    let text_width = width.saturating_sub(icon_width);
+    let used = write_row_text(out, theme, item, &primary, text_width, left)?;
     out.set_crossed_out(false);
-    let used = icon_width.saturating_add(display_width(primary));
-    let used = write_detail(out, theme, item, width, used)?;
-    write_padding(out, used, width)
+    write_padding(out, icon_width.saturating_add(used), width)
 }
 
 fn write_icon(
@@ -92,13 +94,22 @@ fn apply_result_colors(out: &mut Surface, theme: &Theme, selected: bool) {
     paint::apply_colors(out, theme.base.foreground, theme.float_background);
 }
 
-fn write_detail(
+fn write_row_text(
     out: &mut Surface,
     theme: &Theme,
     item: &PickerLine<'_>,
+    primary: &str,
     width: usize,
-    used: usize,
+    left: usize,
 ) -> Result<usize> {
+    let primary_width = display_width(primary);
+    let mut used = 0;
+    if left < primary_width {
+        let visible = row_segment(primary, left, width);
+        write!(out, "{visible}").context("write picker result")?;
+        used = display_width(&visible);
+    }
+    out.set_crossed_out(false);
     let Some(detail) = item.detail.filter(|detail| !detail.is_empty()) else {
         return Ok(used);
     };
@@ -108,9 +119,20 @@ fn write_detail(
     }
     out.set_foreground(theme.line_number);
     let detail = sanitize_text(detail);
-    let detail = truncate_to_display_width(&detail, remaining);
-    write!(out, "{detail}").context("write picker result detail")?;
-    Ok(used.saturating_add(display_width(detail)))
+    let offset = left.saturating_sub(primary_width);
+    let visible = row_segment(&detail, offset, remaining);
+    write!(out, "{visible}").context("write picker result detail")?;
+    Ok(used.saturating_add(display_width(&visible)))
+}
+
+fn row_segment(text: &str, from: usize, width: usize) -> String {
+    if width == 0 {
+        return String::new();
+    }
+    if from == 0 {
+        return truncate_to_display_width(text, width).to_string();
+    }
+    display::slice_screen(text, from, from.saturating_add(width), 1)
 }
 
 pub(super) fn draw_footer(

@@ -7,12 +7,13 @@ use kawi_tui::frame::Rect;
 
 use super::layout::PickerModal;
 use crate::app::App;
-use crate::mouse::wheel_delta;
+use crate::mouse::{horizontal_wheel_delta, horizontal_wheel_page, wheel_delta};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::app) enum PickerMouseAction {
     Click(usize),
     ScrollResults(isize),
+    ScrollResultsHorizontal { delta: isize, page: bool },
     ScrollPreview(isize),
 }
 
@@ -31,6 +32,14 @@ pub(in crate::app) fn picker_mouse_action(
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 wheel_delta(mouse).map(PickerMouseAction::ScrollResults)
             }
+            MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight => {
+                horizontal_wheel_delta(mouse).map(|delta| {
+                    PickerMouseAction::ScrollResultsHorizontal {
+                        delta,
+                        page: horizontal_wheel_page(mouse),
+                    }
+                })
+            }
             _ => None,
         };
     }
@@ -46,7 +55,7 @@ impl App {
             self.screen_height.saturating_sub(2).max(1),
             self.screen_width.max(1),
         );
-        self.sync_active_picker_height(&viewport);
+        self.sync_active_picker_view(&viewport);
         let Some(layout) = self.active_picker_layout(&viewport) else {
             return Ok(false);
         };
@@ -82,6 +91,11 @@ impl App {
             Some(PickerMouseAction::ScrollResults(delta)) => {
                 if let Some(session) = self.picker.as_mut() {
                     session.scroll_view(delta);
+                }
+            }
+            Some(PickerMouseAction::ScrollResultsHorizontal { delta, page }) => {
+                if let Some(session) = self.picker.as_mut() {
+                    session.scroll_view_horizontal(delta, page);
                 }
             }
             Some(PickerMouseAction::ScrollPreview(delta)) => {

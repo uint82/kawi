@@ -123,6 +123,11 @@ impl App {
                     session.scroll_view(delta, context);
                 }
             }
+            Some(PickerMouseAction::ScrollResultsHorizontal { delta, page }) => {
+                if let Some(session) = self.symbol_picker.as_mut() {
+                    session.scroll_view_horizontal(delta, page);
+                }
+            }
             Some(PickerMouseAction::ScrollPreview(delta)) => {
                 if let Some(session) = self.symbol_picker.as_mut() {
                     session.scroll_preview(delta, Instant::now());
@@ -403,6 +408,36 @@ mod tests {
         assert_eq!(session.picker().view_top(), 3);
         assert_eq!(session.picker().selected(), Some(3));
         assert!(session.preview_state().deadline().is_some());
+        std::fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[test]
+    fn horizontal_wheel_scrolls_symbol_results_without_changing_selection() {
+        let root = temp_dir("symbol_horizontal_wheel");
+        let path = root.join("main.rs");
+        std::fs::write(&path, "one\ntwo\n").expect("write");
+        let symbols = vec![symbol_entry(&"a".repeat(200), &path, Some((1, 0)))];
+        let mut app = symbols_app(&root, symbols);
+        let deadline = app
+            .symbol_picker
+            .as_ref()
+            .expect("symbol picker")
+            .preview_state()
+            .deadline();
+        let results = symbol_results(&app);
+        app.handle_mouse(symbol_mouse(
+            MouseEventKind::ScrollRight,
+            results.x + 1,
+            results.y + 1,
+        ))
+        .expect("scroll");
+        let session = app.symbol_picker.as_ref().expect("symbol picker");
+        assert_eq!(
+            session.picker().view_left(),
+            crate::mouse::WHEEL_COLUMNS as usize
+        );
+        assert_eq!(session.picker().selected(), Some(0));
+        assert_eq!(session.preview_state().deadline(), deadline);
         std::fs::remove_dir_all(root).expect("cleanup");
     }
 

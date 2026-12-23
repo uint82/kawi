@@ -185,6 +185,7 @@ mod tests {
             items: &items,
             selected: Some(items.len() - 1),
             top: Some(0),
+            left: None,
             loading: false,
             status: None,
             replace_hint: false,

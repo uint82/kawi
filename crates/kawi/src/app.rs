@@ -138,7 +138,7 @@ use crate::event::EventQueue;
 use crate::keymap::{
     ActiveKeymap, Flavor, KeyChord, KeyContext, KeySequence, Keymap, KeymapResolver, ResolveOutcome,
 };
-use crate::mouse::{horizontal_wheel_delta, wheel_delta};
+use crate::mouse::{horizontal_wheel_delta, horizontal_wheel_page, wheel_delta};
 use crate::options::SignColumnMode;
 use crate::state::{self, StatePaths};
 use focus::FocusTarget;
@@ -1129,9 +1129,7 @@ impl App {
                 if !self.focus_mouse_pane(id) {
                     return self.handle_noop();
                 }
-                let page = mouse
-                    .modifiers
-                    .intersects(KeyModifiers::SHIFT | KeyModifiers::CONTROL);
+                let page = horizontal_wheel_page(&mouse);
                 match horizontal_wheel_delta(&mouse) {
                     Some(delta) => self.scroll_horizontally(delta, page),
                     None => self.handle_noop(),

@@ -55,7 +55,7 @@ pub(super) fn viewport(width: u16) -> Viewport {
 }
 
 pub(super) fn sync_preview_height(app: &mut App) {
-    app.sync_active_picker_height(&viewport(SCREEN_WIDTH));
+    app.sync_active_picker_view(&viewport(SCREEN_WIDTH));
 }
 
 pub(super) fn preview_rect(app: &App) -> Rect {
