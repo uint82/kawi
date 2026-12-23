@@ -5,6 +5,7 @@ use wasmtime::component::Component;
 
 use super::*;
 use crate::wasm::cache;
+use crate::wasm::policy::WIT_VERSION;
 
 #[test]
 fn hashes_component_bytes() {
@@ -324,4 +325,33 @@ fn accepts_structural_type_imports() {
         inspection.imports,
         vec!["kawi:plugin/types@0.14.0".to_string()]
     );
+}
+
+// Pinned from kawi-plugin-sdk v0.13.0. Rebuilding it would make this test a very confident no-op.
+#[test]
+fn rejects_a_component_built_for_an_older_contract() {
+    let runtime = WasmRuntime::new().unwrap();
+    let error = runtime
+        .inspect(&fixture("echo-0.13.0.wasm"), None, &[])
+        .unwrap_err();
+    assert_eq!(error, contract_error("kawi:plugin@0.13.0"));
+}
+
+#[test]
+fn rejects_a_component_with_an_unversioned_contract_import() {
+    let runtime = WasmRuntime::new().unwrap();
+    let error = runtime
+        .inspect(&fixture("unversioned-import.wasm"), None, &[])
+        .unwrap_err();
+    assert_eq!(
+        error,
+        contract_error("unversioned import kawi:plugin/types")
+    );
+}
+
+fn contract_error(found: &str) -> PluginError {
+    let required = format!("kawi:plugin@{WIT_VERSION}");
+    PluginError::Initialize(format!(
+        "component contract mismatch: required {required}, found {found}; rebuild the plugin against {required}"
+    ))
 }
