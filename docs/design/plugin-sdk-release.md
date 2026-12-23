@@ -38,7 +38,7 @@ Use this checklist when the contract stays unchanged. Do not rebuild plugin comp
 Use this checklist when `plugin.wit` or `plugin.metadata.toml` changes. Components must be rebuilt.
 
 1. Bump the WIT package to the next Experimental minor version in `crates/kawi-plugin-sdk/wit/plugin.wit`, for example `kawi:plugin@0.14.0` to `kawi:plugin@0.15.0`. Bump the SDK minor version because the target contract changed, then complete the version pin updates above.
-2. Update `plugin.metadata.toml`, the WIT source hash in `crates/kawi-plugin-sdk/tests/wit_freeze.rs`, the WIT and metadata hashes in `crates/kawi-plugin/tests/plugin_contract.rs`, and the SDK's target contract version together. Regenerate host outputs, update fixture sources, and rebuild the WASM fixtures and trim example.
+2. Update `plugin.metadata.toml`, the WIT source hash in `crates/kawi-plugin-sdk/tests/wit_freeze.rs`, the WIT and metadata hashes in `crates/kawi-plugin/tests/plugin_contract.rs`, and the SDK's target contract version together. Regenerate host outputs, update fixture sources, and rebuild the generated WASM fixtures and trim example. Leave the pinned old-contract fixture in `crates/kawi-plugin/tests/fixtures/wasm` unchanged so the version-mismatch test keeps a component built for an older contract.
 3. Verify the rebuilt files are current with `git diff --exit-code -- crates/kawi-plugin/tests/fixtures/wasm examples/wasm-trim`, and confirm the freeze and contract checks pass.
 4. Run `cargo fmt --check`, `cargo clippy -q --workspace --all-targets -- -D warnings`, `cargo test -q --workspace`, and `cargo publish --dry-run -p kawi-plugin-sdk --locked`.
 5. Ship a Kawi host release that supports the new contract before publishing the SDK.
