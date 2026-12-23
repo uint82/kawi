@@ -41,6 +41,12 @@ struct Shared {
     generation: AtomicU64,
 }
 
+impl Shared {
+    fn is_cancelled(&self, id: u64) -> bool {
+        self.shutdown.load(Ordering::SeqCst) || self.generation.load(Ordering::SeqCst) != id
+    }
+}
+
 pub(super) struct PreviewService {
     shared: Arc<Shared>,
     results: Receiver<PreviewFile>,
@@ -124,8 +130,12 @@ impl Drop for PreviewService {
 
 fn run(shared: Arc<Shared>, sender: Sender<PreviewFile>, wake: Sender<()>) {
     while let Some(request) = next_request(&shared) {
-        let result = load_preview(request);
-        if shared.generation.load(Ordering::SeqCst) != result.id {
+        let id = request.id;
+        let is_cancelled = || shared.is_cancelled(id);
+        let Some(result) = load_preview(request, &is_cancelled) else {
+            continue;
+        };
+        if is_cancelled() {
             continue;
         }
         if sender.send(result).is_err() {
@@ -154,7 +164,7 @@ fn next_request(shared: &Shared) -> Option<PreviewRequest> {
     }
 }
 
-fn load_preview(request: PreviewRequest) -> PreviewFile {
+fn load_preview(request: PreviewRequest, is_cancelled: &dyn Fn() -> bool) -> Option<PreviewFile> {
     let PreviewRequest {
         id,
         path,
@@ -163,12 +173,20 @@ fn load_preview(request: PreviewRequest) -> PreviewFile {
     } = request;
     let text = match text {
         Some(text) => text,
-        None => match read_file(&path) {
-            Ok(text) => text,
-            Err(error) => return preview_error(id, path, error),
-        },
+        None => {
+            if is_cancelled() {
+                return None;
+            }
+            match read_file(&path) {
+                Ok(text) => text,
+                Err(error) => return Some(preview_error(id, path, error)),
+            }
+        }
     };
-    preview_text(id, path, text, position)
+    if is_cancelled() {
+        return None;
+    }
+    Some(preview_text(id, path, text, position))
 }
 
 fn read_file(path: &Path) -> Result<Rope, String> {
