@@ -16,7 +16,7 @@ Use Wasmtime 50 with the component model and WASI Preview 2, pinned exactly in t
 
 Each plugin owns one `Store` and one worker thread, with one executing guest task at a time. The editor loop never calls into WebAssembly. Host imports send a request to the editor loop over a bounded channel and suspend the guest task until the editor responds; queued callbacks and async operations wake the worker without re-entering WebAssembly. Suspended interactive waits do not consume the invocation budget. A restart or shutdown terminates pending operations and resolves their futures before it is queued, so a blocked worker cannot delay revocation. Revocation drops events that are still queued. An event already delivered to the guest may finish, including a host call already in flight; the conformance suite treats that in-flight write as committed and asserts it is not repeated.
 
-Component compilation is host work and is not charged to `timeout_ms`. Compiled components are cached in memory by their verified SHA-256 hash, so manifest inspection, activation, restarts, and later sessions reuse the compiled artifact. The cache is bounded and is never populated from serialized component bytes. Instantiation and `init` are charged to the per-call budget; a timeout there is a start failure.
+Component compilation is host work and is not charged to `timeout_ms`. Compiled components are cached in memory by their verified SHA-256 hash, and the disk cache stores serialized components under the same key. Each entry carries a SHA-256 checksum over the key and serialized bytes; a corrupt or mismatched entry is removed and the source component is compiled again. The in-memory cache is bounded. Instantiation and `init` are charged to the per-call budget; a timeout there is a start failure.
 
 Limits:
 
@@ -125,7 +125,7 @@ Implemented:
 
 - Lifecycle invocation, editor state bridging, event forwarding, denied imports, wall-clock exhaustion, blocked host-call cancellation, restart cancellation, and discarded stores after traps.
 - Preopen traversal, absolute-path, symlink escape, and read-only write attempts.
-- Component inspection, hash binding, malformed input, renamed imports, nested imports, and versioned WASI imports.
+- Component inspection, hash binding, malformed input, renamed imports, nested imports, versioned WASI imports, and precompiled cache integrity.
 - Process command scope enforcement, resolution at call time, shell-free argument passing, output and runtime caps, and the capability error code.
 - Shared conformance table for the WASM runtime: echo, denial, revocation, stale revision, grant combinations, queued revocation, mid-write revocation, trap and recovery, timeouts, invocation, event, host response, diagnostics, and component payload size, advertised versus linked interface parity, input hygiene, WASM limits, WASM load-time failures, and every host method and event that has a conformance fixture or an explicit app-level coverage note.
 - App-level WASM tests for settings defaults, overrides, live reload, validation fallback, and editor command composition.

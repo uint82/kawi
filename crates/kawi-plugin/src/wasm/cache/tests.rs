@@ -60,6 +60,35 @@ fn corrupt_components_are_removed_after_a_miss() {
 }
 
 #[test]
+fn tampered_entries_are_removed_after_a_miss() {
+    let dir = temp_dir("tampered");
+    let runtime = WasmRuntime::new().unwrap();
+    let component = component(&runtime);
+    store(&dir, "sha256:tampered", &component).unwrap();
+    let path = component_path(&dir, "sha256:tampered");
+    let mut bytes = fs::read(&path).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(&path, bytes).unwrap();
+    assert!(load(runtime.engine(), &dir, "sha256:tampered").is_none());
+    assert!(!path.exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn entries_do_not_load_under_another_lookup_hash() {
+    let dir = temp_dir("binding");
+    let runtime = WasmRuntime::new().unwrap();
+    let component = component(&runtime);
+    store(&dir, "sha256:first", &component).unwrap();
+    let source = component_path(&dir, "sha256:first");
+    let other = component_path(&dir, "sha256:second");
+    fs::copy(&source, &other).unwrap();
+    assert!(load(runtime.engine(), &dir, "sha256:second").is_none());
+    assert!(!other.exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn store_failures_are_reported() {
     let dir = temp_dir("store_failure");
     let path = dir.join("not_a_directory");
