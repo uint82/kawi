@@ -329,3 +329,23 @@ fn wheel_over_an_absent_preview_is_a_noop() {
     assert_eq!(result_view_top(&app), 0);
     std::fs::remove_dir_all(root).expect("cleanup");
 }
+
+#[test]
+fn scrolling_at_the_end_of_a_newline_terminated_preview_does_not_schedule_a_refill() {
+    let root = temp_dir("picker_preview_eof_newline");
+    let path = root.join("long.txt");
+    let text = (0..TOTAL_LINES)
+        .map(|index| format!("line {index}\n"))
+        .collect::<String>();
+    std::fs::write(&path, text).expect("write preview file");
+    let mut app = preview_app(&root, vec![row("long.txt", 51)]);
+    wait_for_preview(&mut app);
+    sync_preview_height(&mut app);
+    let preview = preview_rect(&app);
+    for _ in 0..100 {
+        scroll_at(&mut app, MouseEventKind::ScrollDown, preview);
+    }
+    let state = app.picker_preview.as_ref().expect("preview");
+    assert!(state.deadline().is_none());
+    std::fs::remove_dir_all(root).expect("cleanup");
+}

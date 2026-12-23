@@ -74,7 +74,8 @@ pub(crate) fn undo(old: &Rope, new: &Rope) -> Option<LineAdjust> {
     })
 }
 
-pub(crate) fn logical_line_count(rope: &Rope) -> usize {
+/// Counts editor lines: a trailing newline closes the last line instead of adding an empty one.
+pub fn logical_line_count(rope: &Rope) -> usize {
     if rope.len_chars() == 0 {
         return 1;
     }
