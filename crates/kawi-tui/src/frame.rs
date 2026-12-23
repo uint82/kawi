@@ -484,6 +484,7 @@ pub struct PickerPreview<'a> {
     pub first_line: usize,
     pub total_lines: usize,
     pub top_line: usize,
+    pub left: usize,
     pub focus_line: Option<usize>,
     pub syntax_spans: &'a [SyntaxSpan],
     pub tabstop: usize,

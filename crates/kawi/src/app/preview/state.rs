@@ -1,6 +1,7 @@
 use super::view::PreviewView;
 use super::worker::{PreviewFile, PreviewService};
 use kawi_syntax::{LanguageId, SyntaxKey, SyntaxRequest, SyntaxResult, SyntaxService, SyntaxSpan};
+use kawi_tui::display;
 use kawi_tui::icons::{self, Icon};
 use ropey::Rope;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ pub(crate) struct PreviewState {
     next_document: u64,
     pub(super) entry: Option<PreviewEntry>,
     pub(super) view: PreviewView,
+    tabstop: usize,
     pub(super) status: Option<String>,
     pub(super) loading: bool,
 }
@@ -76,7 +78,7 @@ impl PreviewState {
         self.request = None;
         self.syntax_request = None;
         self.entry = None;
-        self.view.reset_top();
+        self.view.reset_view();
         self.status = None;
         self.loading = true;
     }
@@ -137,6 +139,7 @@ impl PreviewState {
             focus_line: result.focus_line,
             syntax: Vec::new(),
         });
+        self.sync_horizontal_bounds();
         if is_refill {
             if self.view.clamp_to_loaded(loaded, result.total_lines) {
                 self.schedule_refill(now);
@@ -246,17 +249,52 @@ impl PreviewState {
     }
 
     pub(crate) fn set_view_height(&mut self, height: usize) {
+        let was_hidden = self.view.height() == 0;
         let focus_line = self.entry.as_ref().map(|entry| entry.focus_line);
         let total_lines = self.total_lines();
         self.view.set_height(height, focus_line, total_lines);
+        if was_hidden && height > 0 && total_lines > 0 {
+            self.sync_horizontal_bounds();
+        }
+    }
+
+    pub(crate) fn set_view_width(&mut self, width: usize, tabstop: usize) {
+        self.tabstop = tabstop;
+        self.view.set_width(width, self.max_left(width));
     }
 
     pub(crate) fn top_line(&self) -> usize {
         self.view.top()
     }
 
+    pub(crate) fn left(&self) -> usize {
+        self.view.left()
+    }
+
     pub(crate) fn scroll_view(&mut self, delta: isize, now: Instant) {
         self.scroll_and_schedule_refill(delta, now);
+    }
+
+    pub(crate) fn scroll_horizontal(&mut self, delta: isize, page: bool) {
+        self.view.scroll_horizontal(delta, page);
+    }
+
+    fn sync_horizontal_bounds(&mut self) {
+        let width = self.view.width();
+        self.view.set_width(width, self.max_left(width));
+    }
+
+    fn max_left(&self, width: usize) -> usize {
+        if width == 0 {
+            return 0;
+        }
+        let widest = self
+            .lines()
+            .iter()
+            .map(|line| display::screen_len(line, self.tabstop))
+            .max()
+            .unwrap_or(0);
+        widest.saturating_sub(width)
     }
 
     pub(crate) fn is_loading(&self) -> bool {

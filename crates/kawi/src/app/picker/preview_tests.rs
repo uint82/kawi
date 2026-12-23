@@ -1,7 +1,8 @@
 use super::test_support::*;
-use crate::mouse::WHEEL_LINES;
+use crate::mouse::{WHEEL_COLUMNS, WHEEL_LINES};
 use crate::test_support::temp_dir;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
+use kawi_tui::text::line_number_gutter_width;
 
 #[test]
 fn wheel_over_preview_scrolls_the_preview_without_changing_results() {
@@ -109,8 +110,8 @@ fn wheel_over_preview_works_in_stacked_layout_and_after_resize() {
 }
 
 #[test]
-fn preview_clicks_and_horizontal_wheel_are_noops() {
-    let root = temp_dir("picker_preview_noop");
+fn preview_clicks_are_noops() {
+    let root = temp_dir("picker_preview_click");
     write_lines(&root, "long.txt", TOTAL_LINES);
     let mut app = preview_app(&root, vec![row("long.txt", 51)]);
     wait_for_preview(&mut app);
@@ -119,11 +120,127 @@ fn preview_clicks_and_horizontal_wheel_are_noops() {
     let before = preview_top(&app);
     let before_cursor = cursor(&app);
     click_at(&mut app, preview);
-    scroll_at(&mut app, MouseEventKind::ScrollRight, preview);
     assert_eq!(preview_top(&app), before);
     assert_eq!(selected(&app), Some(0));
     assert_eq!(cursor(&app), before_cursor);
     assert!(app.picker.is_some());
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn horizontal_wheel_over_preview_scrolls_without_changing_results() {
+    let root = temp_dir("picker_preview_horizontal_wheel");
+    write_wide_lines(&root, "wide.txt", TOTAL_LINES, 200);
+    let mut first = row("wide.txt", 51);
+    first.display = "y".repeat(200);
+    let mut app = preview_app(&root, vec![first, row("wide.txt", 1)]);
+    wait_for_preview(&mut app);
+    sync_preview_height(&mut app);
+    let preview = preview_rect(&app);
+    let before_top = preview_top(&app);
+    let before_cursor = cursor(&app);
+    let key = app.picker_preview_key.clone();
+    scroll_at(&mut app, MouseEventKind::ScrollRight, preview);
+    assert_eq!(preview_left(&app), WHEEL_COLUMNS as usize);
+    assert_eq!(preview_top(&app), before_top);
+    assert_eq!(selected(&app), Some(0));
+    assert_eq!(result_view_top(&app), 0);
+    assert_eq!(result_view_left(&app), 0);
+    assert_eq!(cursor(&app), before_cursor);
+    assert_eq!(app.picker_preview_key, key);
+    assert!(app
+        .picker_preview
+        .as_ref()
+        .expect("preview")
+        .deadline()
+        .is_none());
+    scroll_at(&mut app, MouseEventKind::ScrollLeft, preview);
+    assert_eq!(preview_left(&app), 0);
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn horizontal_page_over_preview_uses_the_text_width() {
+    let root = temp_dir("picker_preview_horizontal_page");
+    write_wide_lines(&root, "wide.txt", TOTAL_LINES, 200);
+    let mut app = preview_app(&root, vec![row("wide.txt", 51)]);
+    wait_for_preview(&mut app);
+    sync_preview_height(&mut app);
+    let preview = preview_rect(&app);
+    let mut event = mouse_event(MouseEventKind::ScrollRight, preview);
+    event.modifiers = KeyModifiers::SHIFT;
+    app.handle_mouse(event).expect("page");
+    let text_width = preview
+        .width
+        .saturating_sub(line_number_gutter_width(TOTAL_LINES));
+    assert_eq!(preview_left(&app), text_width);
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn horizontal_wheel_over_preview_clamps_to_the_widest_loaded_line() {
+    let root = temp_dir("picker_preview_horizontal_clamp");
+    write_wide_lines(&root, "wide.txt", TOTAL_LINES, 200);
+    let mut app = preview_app(&root, vec![row("wide.txt", 51)]);
+    wait_for_preview(&mut app);
+    sync_preview_height(&mut app);
+    let preview = preview_rect(&app);
+    for _ in 0..50 {
+        scroll_at(&mut app, MouseEventKind::ScrollRight, preview);
+    }
+    let text_width = preview
+        .width
+        .saturating_sub(line_number_gutter_width(TOTAL_LINES));
+    assert_eq!(preview_left(&app), 200 - text_width);
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn selecting_a_new_result_resets_preview_left() {
+    let root = temp_dir("picker_preview_horizontal_reset");
+    write_wide_lines(&root, "wide.txt", TOTAL_LINES, 200);
+    let mut app = preview_app(&root, vec![row("wide.txt", 51), row("wide.txt", 1)]);
+    wait_for_preview(&mut app);
+    sync_preview_height(&mut app);
+    let preview = preview_rect(&app);
+    scroll_at(&mut app, MouseEventKind::ScrollRight, preview);
+    assert_eq!(preview_left(&app), WHEEL_COLUMNS as usize);
+    app.picker
+        .as_mut()
+        .expect("picker")
+        .handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    wait_for_preview(&mut app);
+    assert_eq!(selected(&app), Some(1));
+    assert_eq!(preview_left(&app), 0);
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn resizing_the_preview_clamps_horizontal_scroll() {
+    let root = temp_dir("picker_preview_horizontal_resize");
+    write_wide_lines(&root, "wide.txt", TOTAL_LINES, 200);
+    let mut app = preview_app(&root, vec![row("wide.txt", 51)]);
+    wait_for_preview(&mut app);
+    sync_preview_height(&mut app);
+    let preview = preview_rect(&app);
+    for _ in 0..50 {
+        scroll_at(&mut app, MouseEventKind::ScrollRight, preview);
+    }
+    let before = preview_left(&app);
+    app.set_screen_size(120, SCREEN_HEIGHT);
+    let wide_viewport = viewport(120);
+    app.sync_active_picker_view(&wide_viewport);
+    let wide_preview = app
+        .active_picker_layout(&wide_viewport)
+        .expect("layout")
+        .preview
+        .expect("preview");
+    let text_width = wide_preview
+        .width
+        .saturating_sub(line_number_gutter_width(TOTAL_LINES));
+    let expected = 200 - text_width;
+    assert!(expected < before);
+    assert_eq!(preview_left(&app), expected);
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 

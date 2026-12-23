@@ -36,6 +36,16 @@ pub(super) fn write_lines(root: &Path, name: &str, count: usize) -> PathBuf {
     path
 }
 
+pub(super) fn write_wide_lines(root: &Path, name: &str, count: usize, width: usize) -> PathBuf {
+    let path = root.join(name);
+    let line = "x".repeat(width);
+    let text = std::iter::repeat_n(line, count)
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&path, text).expect("write preview file");
+    path
+}
+
 pub(super) fn preview_app(root: &Path, rows: Vec<PickerRow>) -> App {
     let mut app = App::new(Buffer::from_string("one\ntwo\n"), Flavor::Vim);
     app.picker = Some(PickerSession::locations(
@@ -63,6 +73,10 @@ pub(super) fn preview_rect(app: &App) -> Rect {
         .expect("layout")
         .preview
         .expect("preview")
+}
+
+pub(super) fn preview_left(app: &App) -> usize {
+    app.picker_preview.as_ref().expect("preview state").left()
 }
 
 pub(super) fn preview_top(app: &App) -> usize {
@@ -127,6 +141,10 @@ pub(super) fn selected(app: &App) -> Option<usize> {
 
 pub(super) fn result_view_top(app: &App) -> usize {
     app.picker.as_ref().expect("picker").picker().view_top()
+}
+
+pub(super) fn result_view_left(app: &App) -> usize {
+    app.picker.as_ref().expect("picker").picker().view_left()
 }
 
 pub(super) fn cursor(app: &App) -> (usize, usize) {

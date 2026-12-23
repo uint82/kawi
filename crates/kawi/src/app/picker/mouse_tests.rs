@@ -315,13 +315,31 @@ fn picker_mouse_action_marks_shift_horizontal_wheel_as_a_page() {
 }
 
 #[test]
-fn picker_mouse_action_ignores_horizontal_wheel_over_preview() {
+fn picker_mouse_action_routes_horizontal_wheel_over_preview() {
     let results = Rect::new(0, 0, 20, 10);
     let preview = Rect::new(20, 0, 30, 10);
     let horizontal = mouse(MouseEventKind::ScrollRight, 21, 1);
     assert_eq!(
         picker_mouse_action(&horizontal, results, Some(preview)),
-        None
+        Some(PickerMouseAction::ScrollPreviewHorizontal {
+            delta: WHEEL_COLUMNS,
+            page: false,
+        })
+    );
+}
+
+#[test]
+fn picker_mouse_action_marks_shift_preview_wheel_as_a_page() {
+    let results = Rect::new(0, 0, 20, 10);
+    let preview = Rect::new(20, 0, 30, 10);
+    let mut horizontal = mouse(MouseEventKind::ScrollLeft, 21, 1);
+    horizontal.modifiers = KeyModifiers::SHIFT;
+    assert_eq!(
+        picker_mouse_action(&horizontal, results, Some(preview)),
+        Some(PickerMouseAction::ScrollPreviewHorizontal {
+            delta: -WHEEL_COLUMNS,
+            page: true,
+        })
     );
 }
 

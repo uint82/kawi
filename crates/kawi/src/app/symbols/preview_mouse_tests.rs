@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::App;
 use crate::keymap::Flavor;
-use crate::mouse::WHEEL_LINES;
+use crate::mouse::{WHEEL_COLUMNS, WHEEL_LINES};
 use crate::test_support::temp_dir;
 use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 use kawi_buffer::Buffer;
@@ -33,6 +33,14 @@ fn symbol(name: &str, path: &Path, line: u32) -> SymbolEntry {
 fn write_lines(path: &Path, count: usize) {
     let text = (0..count)
         .map(|index| format!("line {index}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(path, text).expect("write preview file");
+}
+
+fn write_wide_lines(path: &Path, count: usize, width: usize) {
+    let line = "x".repeat(width);
+    let text = std::iter::repeat_n(line, count)
         .collect::<Vec<_>>()
         .join("\n");
     std::fs::write(path, text).expect("write preview file");
@@ -110,5 +118,45 @@ fn wheel_over_symbol_preview_scrolls_without_changing_selection_or_schedule() {
         before + WHEEL_LINES.unsigned_abs()
     );
     assert_eq!(session.preview_state().deadline(), deadline);
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn horizontal_wheel_over_symbol_preview_scrolls_without_changing_selection_or_schedule() {
+    let root = temp_dir("symbol_preview_horizontal_wheel");
+    let path = root.join("main.rs");
+    write_wide_lines(&path, TOTAL_LINES, 200);
+    let symbols = vec![symbol("first", &path, 50), symbol("second", &path, 10)];
+    let mut app = symbols_app(&root, symbols);
+    wait_for_symbol_preview(&mut app);
+    app.sync_active_picker_view(&viewport());
+    let session = app.symbol_picker.as_ref().expect("symbol picker");
+    let selected = session.picker().selected();
+    let view_top = session.picker().view_top();
+    let before_top = session.preview_state().top_line();
+    let deadline = session.preview_state().deadline();
+    let preview = preview_rect(&app);
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::ScrollRight,
+        column: (preview.x + 1) as u16,
+        row: (preview.y + 1) as u16,
+        modifiers: KeyModifiers::NONE,
+    })
+    .expect("scroll");
+    let session = app.symbol_picker.as_ref().expect("symbol picker");
+    assert_eq!(session.picker().selected(), selected);
+    assert_eq!(session.picker().view_top(), view_top);
+    assert_eq!(session.preview_state().top_line(), before_top);
+    assert_eq!(session.preview_state().left(), WHEEL_COLUMNS as usize);
+    assert_eq!(session.preview_state().deadline(), deadline);
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::ScrollLeft,
+        column: (preview.x + 1) as u16,
+        row: (preview.y + 1) as u16,
+        modifiers: KeyModifiers::NONE,
+    })
+    .expect("scroll back");
+    let session = app.symbol_picker.as_ref().expect("symbol picker");
+    assert_eq!(session.preview_state().left(), 0);
     std::fs::remove_dir_all(root).expect("cleanup");
 }

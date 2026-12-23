@@ -18,6 +18,7 @@ pub(crate) fn preview_menu(
         first_line: preview.first_line(),
         total_lines: preview.total_lines(),
         top_line: preview.top_line(),
+        left: preview.left(),
         focus_line: preview.focus_line(),
         syntax_spans: preview.syntax(),
         tabstop,

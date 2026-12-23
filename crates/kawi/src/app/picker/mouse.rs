@@ -15,6 +15,7 @@ pub(in crate::app) enum PickerMouseAction {
     ScrollResults(isize),
     ScrollResultsHorizontal { delta: isize, page: bool },
     ScrollPreview(isize),
+    ScrollPreviewHorizontal { delta: isize, page: bool },
 }
 
 pub(in crate::app) fn picker_mouse_action(
@@ -44,7 +45,20 @@ pub(in crate::app) fn picker_mouse_action(
         };
     }
     if preview.is_some_and(|rect| rect.contains(column, row)) {
-        return wheel_delta(mouse).map(PickerMouseAction::ScrollPreview);
+        return match mouse.kind {
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                wheel_delta(mouse).map(PickerMouseAction::ScrollPreview)
+            }
+            MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight => {
+                horizontal_wheel_delta(mouse).map(|delta| {
+                    PickerMouseAction::ScrollPreviewHorizontal {
+                        delta,
+                        page: horizontal_wheel_page(mouse),
+                    }
+                })
+            }
+            _ => None,
+        };
     }
     None
 }
@@ -101,6 +115,11 @@ impl App {
             Some(PickerMouseAction::ScrollPreview(delta)) => {
                 if let Some(preview) = self.picker_preview.as_mut() {
                     preview.scroll_view(delta, Instant::now());
+                }
+            }
+            Some(PickerMouseAction::ScrollPreviewHorizontal { delta, page }) => {
+                if let Some(preview) = self.picker_preview.as_mut() {
+                    preview.scroll_horizontal(delta, page);
                 }
             }
             None => {}

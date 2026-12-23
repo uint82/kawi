@@ -3,7 +3,7 @@ use kawi_picker::Picker;
 use kawi_tui::frame::Rect;
 use kawi_tui::icons::ICON_CELLS;
 use kawi_tui::picker_layout;
-use kawi_tui::text::{display_width, sanitize_text};
+use kawi_tui::text::{display_width, line_number_gutter_width, sanitize_text};
 
 use crate::app::frame::picker_row_icon;
 use crate::app::preview;
@@ -44,6 +44,7 @@ impl App {
         };
         let preview_height = preview_body_height(layout.preview);
         let icons = self.icons;
+        let tabstop = self.editor.tabstop();
         match layout.modal {
             PickerModal::Main => {
                 if let Some(session) = self.picker.as_mut() {
@@ -54,7 +55,9 @@ impl App {
                         .set_view_width(layout.results.width, max_left);
                 }
                 if let Some(preview) = self.picker_preview.as_mut() {
+                    let text_width = preview_text_width(layout.preview, preview.total_lines());
                     preview.set_view_height(preview_height);
+                    preview.set_view_width(text_width, tabstop);
                 }
             }
             PickerModal::Symbol => {
@@ -64,6 +67,9 @@ impl App {
                     session.set_view_height(layout.results.height);
                     session.set_view_width(layout.results.width, max_left);
                     session.set_preview_height(preview_height);
+                    let text_width =
+                        preview_text_width(layout.preview, session.preview_state().total_lines());
+                    session.set_preview_width(text_width, tabstop);
                 }
             }
         }
@@ -140,6 +146,13 @@ fn preview_body_height(preview: Option<Rect>) -> usize {
     preview.map_or(0, |rect| rect.height.saturating_sub(1))
 }
 
+fn preview_text_width(preview: Option<Rect>, total_lines: usize) -> usize {
+    preview.map_or(0, |rect| {
+        rect.width
+            .saturating_sub(line_number_gutter_width(total_lines))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +201,14 @@ mod tests {
         let layout = app.active_picker_layout(&viewport).expect("layout");
         let expected = picker_layout::layout(picker_layout::area(&viewport), true).preview;
         assert_eq!(layout.preview, expected);
+    }
+
+    #[test]
+    fn preview_text_width_excludes_the_line_number_gutter() {
+        let rect = Rect::new(0, 0, 20, 12);
+        assert_eq!(preview_text_width(Some(rect), 100), 16);
+        assert_eq!(preview_text_width(Some(rect), 9), 18);
+        assert_eq!(preview_text_width(None, 100), 0);
     }
 
     #[test]

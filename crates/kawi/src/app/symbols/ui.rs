@@ -133,6 +133,11 @@ impl App {
                     session.scroll_preview(delta, Instant::now());
                 }
             }
+            Some(PickerMouseAction::ScrollPreviewHorizontal { delta, page }) => {
+                if let Some(session) = self.symbol_picker.as_mut() {
+                    session.scroll_preview_horizontal(delta, page);
+                }
+            }
             None => {}
         }
         Ok(false)
