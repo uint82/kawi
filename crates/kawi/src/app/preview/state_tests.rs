@@ -159,7 +159,7 @@ fn a_hidden_preview_ignores_scrolling() {
 fn a_loading_preview_ignores_scrolling() {
     let mut state = PreviewState::default();
     state.set_view_height(20);
-    state.loading = true;
+    state.loading.show();
     state.scroll_view(3, Instant::now());
     assert_eq!(state.top_line(), 0);
 }

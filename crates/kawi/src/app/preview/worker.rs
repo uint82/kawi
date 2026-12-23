@@ -41,6 +41,12 @@ struct Shared {
     generation: AtomicU64,
 }
 
+impl Shared {
+    fn is_cancelled(&self, id: u64) -> bool {
+        self.shutdown.load(Ordering::SeqCst) || self.generation.load(Ordering::SeqCst) != id
+    }
+}
+
 pub(super) struct PreviewService {
     shared: Arc<Shared>,
     results: Receiver<PreviewFile>,
@@ -124,8 +130,12 @@ impl Drop for PreviewService {
 
 fn run(shared: Arc<Shared>, sender: Sender<PreviewFile>, wake: Sender<()>) {
     while let Some(request) = next_request(&shared) {
-        let result = load_preview(request);
-        if shared.generation.load(Ordering::SeqCst) != result.id {
+        let id = request.id;
+        let is_cancelled = || shared.is_cancelled(id);
+        let Some(result) = load_preview(request, &is_cancelled) else {
+            continue;
+        };
+        if is_cancelled() {
             continue;
         }
         if sender.send(result).is_err() {
@@ -154,7 +164,7 @@ fn next_request(shared: &Shared) -> Option<PreviewRequest> {
     }
 }
 
-fn load_preview(request: PreviewRequest) -> PreviewFile {
+fn load_preview(request: PreviewRequest, is_cancelled: &dyn Fn() -> bool) -> Option<PreviewFile> {
     let PreviewRequest {
         id,
         path,
@@ -163,12 +173,20 @@ fn load_preview(request: PreviewRequest) -> PreviewFile {
     } = request;
     let text = match text {
         Some(text) => text,
-        None => match read_file(&path) {
-            Ok(text) => text,
-            Err(error) => return preview_error(id, path, error),
-        },
+        None => {
+            if is_cancelled() {
+                return None;
+            }
+            match read_file(&path) {
+                Ok(text) => text,
+                Err(error) => return Some(preview_error(id, path, error)),
+            }
+        }
     };
-    preview_text(id, path, text, position)
+    if is_cancelled() {
+        return None;
+    }
+    Some(preview_text(id, path, text, position))
 }
 
 fn read_file(path: &Path) -> Result<Rope, String> {
@@ -219,104 +237,5 @@ fn preview_text(id: u64, path: PathBuf, text: Rope, position: PreviewPosition) -
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn request(path: &str, text: Option<&str>, focus: usize, anchor: usize) -> PreviewRequest {
-        PreviewRequest {
-            id: 1,
-            path: PathBuf::from(path),
-            text: text.map(Rope::from_str),
-            position: PreviewPosition {
-                focus_line: focus,
-                anchor_line: anchor,
-            },
-        }
-    }
-
-    #[test]
-    fn previews_the_open_buffer_text() {
-        let result = load_preview(request("ignored.rs", Some("one\ntwo\nthree\n"), 1, 1));
-        assert_eq!(result.lines, ["one", "two", "three"]);
-        assert_eq!(result.focus_line, 1);
-        assert_eq!(result.total_lines, 3);
-    }
-
-    #[test]
-    fn clamps_the_focus_line() {
-        let result = load_preview(request("ignored.rs", Some("one\n"), 99, 0));
-        assert_eq!(result.focus_line, 0);
-    }
-
-    #[test]
-    fn previews_a_trailing_newline_without_an_extra_line() {
-        let result = load_preview(request("ignored.rs", Some("one\ntwo\n"), 1, 1));
-        assert_eq!(result.lines, ["one", "two"]);
-        assert_eq!(result.total_lines, 2);
-    }
-
-    #[test]
-    fn previews_a_blank_last_line() {
-        let result = load_preview(request("ignored.rs", Some("one\n\n"), 1, 1));
-        assert_eq!(result.lines, ["one", ""]);
-        assert_eq!(result.total_lines, 2);
-    }
-
-    #[test]
-    fn previews_a_file_without_a_trailing_newline() {
-        let result = load_preview(request("ignored.rs", Some("one\ntwo"), 1, 1));
-        assert_eq!(result.lines, ["one", "two"]);
-        assert_eq!(result.total_lines, 2);
-    }
-
-    #[test]
-    fn previews_an_empty_file_as_one_empty_line() {
-        let result = load_preview(request("ignored.rs", Some(""), 0, 0));
-        assert_eq!(result.lines, [""]);
-        assert_eq!(result.total_lines, 1);
-    }
-
-    #[test]
-    fn reports_binary_files() {
-        let path = temp_path("binary");
-        fs::write(&path, b"a\0b").expect("write");
-        let result = load_preview(request(&path.to_string_lossy(), None, 0, 0));
-        assert_eq!(
-            result.error.as_deref(),
-            Some("binary files cannot be previewed")
-        );
-        fs::remove_file(path).expect("cleanup");
-    }
-
-    #[test]
-    fn reports_oversized_files() {
-        let path = temp_path("large");
-        let file = fs::File::create(&path).expect("file");
-        file.set_len(MAX_PREVIEW_BYTES + 1).expect("size");
-        let result = load_preview(request(&path.to_string_lossy(), None, 0, 0));
-        assert_eq!(
-            result.error.as_deref(),
-            Some("file is too large to preview")
-        );
-        fs::remove_file(path).expect("cleanup");
-    }
-
-    #[test]
-    fn anchors_the_slice_away_from_the_focus_line() {
-        let text = "line\n".repeat(3_000);
-        let result = load_preview(request("ignored.rs", Some(&text), 50, 1_500));
-        assert_eq!((result.first_line, result.focus_line), (500, 50));
-        assert_eq!(result.lines.len(), 2_001);
-    }
-
-    fn temp_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "kawi_preview_{name}_{}_{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ))
-    }
-}
+#[path = "worker_tests.rs"]
+mod tests;
