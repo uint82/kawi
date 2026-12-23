@@ -12,6 +12,15 @@ fn item(icon: Option<Icon>) -> PickerLine<'static> {
     }
 }
 
+fn file_item(primary: &'static str, detail: Option<&'static str>) -> PickerLine<'static> {
+    PickerLine {
+        icon: Some(icons::for_file("main.rs")),
+        primary,
+        detail,
+        deprecated: false,
+    }
+}
+
 fn surface(theme: &Theme) -> Surface {
     Surface::new(16, 1, theme.base.foreground, theme.base.background)
 }
@@ -140,21 +149,54 @@ fn missing_top_scrolls_to_the_selected_row() {
 }
 
 #[test]
-fn left_offset_keeps_the_icon_fixed_and_clips_primary_text() {
+fn left_offset_scrolls_the_icon_gap_to_the_left_edge() {
     let theme = Theme::default();
     let mut out = surface(&theme);
-    let icon = icons::for_file("main.rs");
-    let item = PickerLine {
-        icon: Some(icon),
-        primary: "abcdef",
-        detail: None,
-        deprecated: false,
-    };
+    let item = file_item("abcdef", None);
+    draw_result(&mut out, &theme, &item, 10, false, 1).unwrap();
+    assert_eq!(out.cell(0, 0).expect("icon gap").text(), " ");
+    assert_eq!(out.cell(1, 0).expect("primary").text(), "a");
+}
+
+#[test]
+fn left_offset_removes_the_icon_once_its_cells_scroll_off() {
+    let theme = Theme::default();
+    let mut out = surface(&theme);
+    let item = file_item("abcdef", None);
     draw_result(&mut out, &theme, &item, 10, false, 2).unwrap();
-    assert_eq!(out.cell(0, 0).expect("icon").text(), icon.glyph);
-    assert_eq!(out.cell(2, 0).expect("text").text(), "c");
-    assert_eq!(out.cell(5, 0).expect("text").text(), "f");
+    assert_eq!(out.cell(0, 0).expect("primary").text(), "a");
+    assert_eq!(out.cell(5, 0).expect("primary").text(), "f");
     assert_eq!(out.cell(6, 0).expect("padding").text(), " ");
+}
+
+#[test]
+fn left_offset_shifts_primary_after_the_icon_scrolls_off() {
+    let theme = Theme::default();
+    let mut out = surface(&theme);
+    let item = file_item("abcdef", None);
+    draw_result(&mut out, &theme, &item, 10, false, 4).unwrap();
+    assert_eq!(out.cell(0, 0).expect("primary").text(), "c");
+    assert_eq!(out.cell(3, 0).expect("primary").text(), "f");
+    assert_eq!(out.cell(4, 0).expect("padding").text(), " ");
+}
+
+#[test]
+fn left_offset_spans_the_icon_primary_and_detail() {
+    let theme = Theme::default();
+    let mut out = surface(&theme);
+    let item = file_item("abc", Some("  detail"));
+    draw_result(&mut out, &theme, &item, 6, false, 7).unwrap();
+    assert_eq!(out.cell(0, 0).expect("detail").text(), "d");
+    assert_eq!(out.cell(5, 0).expect("detail").text(), "l");
+}
+
+#[test]
+fn row_too_narrow_for_an_icon_starts_with_primary_text() {
+    let theme = Theme::default();
+    let mut out = surface(&theme);
+    let item = file_item("abcdef", None);
+    draw_result(&mut out, &theme, &item, 1, false, 0).unwrap();
+    assert_eq!(out.cell(0, 0).expect("primary").text(), "a");
 }
 
 #[test]
