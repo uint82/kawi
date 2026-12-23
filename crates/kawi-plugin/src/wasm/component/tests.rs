@@ -193,80 +193,94 @@ fn rejects_component_imports_without_a_request() {
     assert!(error.to_string().contains("wasi:filesystem/types@0.2.12"));
 }
 
-#[test]
-fn instantiates_and_calls_a_component() {
-    use wasmtime::component::{Linker, ResourceTable};
-    use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
+struct EchoState {
+    wasi: wasmtime_wasi::WasiCtx,
+    table: wasmtime::component::ResourceTable,
+}
 
-    struct State {
-        wasi: WasiCtx,
-        table: ResourceTable,
-    }
-
-    impl WasiView for State {
-        fn ctx(&mut self) -> WasiCtxView<'_> {
-            WasiCtxView {
-                ctx: &mut self.wasi,
-                table: &mut self.table,
-            }
+impl wasmtime_wasi::WasiView for EchoState {
+    fn ctx(&mut self) -> wasmtime_wasi::WasiCtxView<'_> {
+        wasmtime_wasi::WasiCtxView {
+            ctx: &mut self.wasi,
+            table: &mut self.table,
         }
     }
+}
 
-    impl super::super::bindings::kawi::plugin::types::Host for State {}
+impl super::super::bindings::kawi::plugin::types::Host for EchoState {}
 
-    let runtime = WasmRuntime::new().unwrap();
-    let path = fixture("echo.wasm");
-    let bytes = std::fs::read(&path).unwrap();
-    let (component, _, _) = runtime.compile(&bytes, None).unwrap();
-    let mut linker = Linker::new(&runtime.engine);
+fn echo_linker(runtime: &WasmRuntime) -> wasmtime::component::Linker<EchoState> {
+    let mut linker = wasmtime::component::Linker::new(runtime.engine());
     super::super::bindings::kawi::plugin::types::add_to_linker::<
-        State,
-        wasmtime::component::HasSelf<State>,
+        EchoState,
+        wasmtime::component::HasSelf<EchoState>,
     >(&mut linker, |state| state)
     .unwrap();
-    let mut store = wasmtime::Store::new(
-        &runtime.engine,
-        State {
-            wasi: crate::wasm::WasiConfig::new().build(),
-            table: ResourceTable::new(),
-        },
-    );
+    linker
+}
+
+fn echo_store(runtime: &WasmRuntime) -> wasmtime::Store<EchoState> {
+    let state = EchoState {
+        wasi: crate::wasm::WasiConfig::new().build(),
+        table: wasmtime::component::ResourceTable::new(),
+    };
+    let mut store = wasmtime::Store::new(runtime.engine(), state);
     store.set_epoch_deadline(100);
+    store
+}
+
+type EchoInstance = super::super::bindings::Host_;
+
+fn block_on_call<F: std::future::Future>(future: F) -> F::Output {
     let deadline = crate::wasm::bridge::CallDeadline::new(std::time::Duration::from_secs(10));
-    let instance = crate::wasm::async_streams::block_on(
-        super::super::bindings::Host_::instantiate_async(&mut store, &component, &linker),
-        &deadline,
-    )
-    .unwrap();
-    let init = crate::wasm::async_streams::block_on(
-        store.run_concurrent(async |accessor| {
-            instance
-                .kawi_plugin_lifecycle()
-                .call_init(accessor, 1)
-                .await
-        }),
-        &deadline,
-    )
+    crate::wasm::async_streams::block_on(future, &deadline)
+}
+
+fn start_echo(
+    runtime: &WasmRuntime,
+    store: &mut wasmtime::Store<EchoState>,
+    component: &Component,
+) -> EchoInstance {
+    let linker = echo_linker(runtime);
+    block_on_call(super::super::bindings::Host_::instantiate_async(
+        store, component, &linker,
+    ))
+    .unwrap()
+}
+
+fn invoke_echo_ping(runtime: &WasmRuntime, component: &Component) -> String {
+    let mut store = echo_store(runtime);
+    let instance = start_echo(runtime, &mut store, component);
+    let init = block_on_call(store.run_concurrent(async |accessor| {
+        instance
+            .kawi_plugin_lifecycle()
+            .call_init(accessor, 1)
+            .await
+    }))
     .unwrap()
     .unwrap();
     assert!(init.is_ok());
-    let result = crate::wasm::async_streams::block_on(
-        store.run_concurrent(async |accessor| {
-            instance
-                .kawi_plugin_lifecycle()
-                .call_invoke_command(accessor, "ping".to_string(), Vec::new())
-                .await
-        }),
-        &deadline,
-    )
+    let result = block_on_call(store.run_concurrent(async |accessor| {
+        instance
+            .kawi_plugin_lifecycle()
+            .call_invoke_command(accessor, "ping".to_string(), Vec::new())
+            .await
+    }))
     .unwrap()
     .unwrap()
     .unwrap();
-    assert!(matches!(
-        result,
-        super::super::bindings::kawi::plugin::types::Argument::Text(value)
-            if value == "pong"
-    ));
+    let super::super::bindings::kawi::plugin::types::Argument::Text(value) = result else {
+        panic!("unexpected ping result");
+    };
+    value
+}
+
+#[test]
+fn instantiates_and_calls_a_component() {
+    let runtime = WasmRuntime::new().unwrap();
+    let bytes = std::fs::read(fixture("echo.wasm")).unwrap();
+    let (component, _, _) = runtime.compile(&bytes, None).unwrap();
+    assert_eq!(invoke_echo_ping(&runtime, &component), "pong");
 }
 
 #[test]
@@ -274,11 +288,10 @@ fn loads_components_from_the_disk_cache() {
     let dir = temp_dir("disk_hit");
     let runtime = WasmRuntime::with_cache_dir(Some(dir.clone())).unwrap();
     let bytes = std::fs::read(fixture("echo.wasm")).unwrap();
+    let hash = digest(&bytes);
     let component = Component::from_binary(runtime.engine(), &bytes).unwrap();
-    cache::store(&dir, "sha256:disk", &component).unwrap();
-    let (loaded, warning) = runtime
-        .load_or_compile("sha256:disk", b"not a component")
-        .unwrap();
+    cache::store(&dir, &hash, &component).unwrap();
+    let (loaded, warning) = runtime.load_or_compile(&hash, &bytes).unwrap();
     assert!(warning.is_none());
     assert!(loaded
         .component_type()
@@ -289,13 +302,29 @@ fn loads_components_from_the_disk_cache() {
 }
 
 #[test]
+fn recompiles_and_invokes_after_cache_tampering() {
+    let dir = temp_dir("tamper_recovery");
+    let runtime = WasmRuntime::with_cache_dir(Some(dir.clone())).unwrap();
+    let bytes = std::fs::read(fixture("echo.wasm")).unwrap();
+    let hash = digest(&bytes);
+    let empty = std::fs::read(fixture("empty.wasm")).unwrap();
+    let empty = Component::from_binary(runtime.engine(), &empty).unwrap();
+    let path = cache::component_path(&dir, &hash);
+    std::fs::write(path, empty.serialize().unwrap()).unwrap();
+    let (component, warning) = runtime.load_or_compile(&hash, &bytes).unwrap();
+    assert!(warning.is_none());
+    assert_eq!(invoke_echo_ping(&runtime, &component), "pong");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn reports_cache_store_failures() {
     let dir = temp_dir("disk_failure");
     let path = dir.join("not_a_directory");
     std::fs::write(&path, b"file").unwrap();
     let runtime = WasmRuntime::with_cache_dir(Some(path)).unwrap();
     let bytes = std::fs::read(fixture("echo.wasm")).unwrap();
-    let (_, warning) = runtime.load_or_compile("sha256:failure", &bytes).unwrap();
+    let (_, warning) = runtime.load_or_compile(&digest(&bytes), &bytes).unwrap();
     assert!(warning.is_some_and(|warning| warning.contains("wasm cache")));
     std::fs::remove_dir_all(dir).unwrap();
 }
