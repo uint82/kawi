@@ -19,7 +19,7 @@ pub use diff::{diff_ropes, RopeChange};
 pub use hash::content_hash;
 pub use history_nav::{UndoLeaf, UndoOffset};
 pub use history_persist::{HistoryDelta, HistoryEntry, PersistedHistory};
-pub use line_adjust::LineAdjust;
+pub use line_adjust::{logical_line_count, LineAdjust};
 pub use line_ending::{normalize as normalize_line_endings, LineEnding};
 pub use text_edit::{
     apply_text_edits, char_offset_at, validate_text_edits, PositionError, TextEdit, TextEditError,
