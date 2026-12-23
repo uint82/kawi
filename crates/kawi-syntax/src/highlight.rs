@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use ropey::Rope;
-use tree_sitter::{InputEdit, Parser, Range as TreeRange, Tree};
+use tree_sitter::{InputEdit, Parser, Tree};
 
 use crate::diff::diff_edit;
 use crate::language::LanguageId;
@@ -35,6 +35,7 @@ pub(crate) struct Document {
     stable: Option<StableHighlights>,
     stable_edits: Vec<SyntaxEdit>,
     initialized: bool,
+    windowed: bool,
 }
 
 impl Document {
@@ -44,6 +45,14 @@ impl Document {
     }
 
     pub(crate) fn with_runtimes(language: LanguageId, runtimes: RuntimeCache) -> Self {
+        Self::create(language, runtimes, false)
+    }
+
+    pub(crate) fn windowed(language: LanguageId, runtimes: RuntimeCache) -> Self {
+        Self::create(language, runtimes, true)
+    }
+
+    fn create(language: LanguageId, runtimes: RuntimeCache, windowed: bool) -> Self {
         let mut parser = Parser::new();
         let _ = parser.set_language(&language.language());
         Self {
@@ -59,6 +68,7 @@ impl Document {
             stable: None,
             stable_edits: Vec::new(),
             initialized: false,
+            windowed,
         }
     }
 
@@ -67,24 +77,38 @@ impl Document {
         request: &SyntaxRequest,
         runtime: &Runtime,
     ) -> (Range<usize>, Vec<SyntaxSpan>) {
+        let never = || false;
         self.refresh_text(request);
-        self.parse_window(request);
+        self.parse_window(request, &never);
         let window = self.window_rows.clone();
         let (spans, _) = self.spans(runtime, window.clone());
         (window, spans)
     }
 
+    #[cfg(test)]
     pub(crate) fn update(
         &mut self,
         request: &SyntaxRequest,
         runtime: &Runtime,
     ) -> (Range<usize>, Vec<SyntaxSpan>) {
-        self.ensure_tree(request);
+        self.update_with_cancel(request, runtime, &|| false)
+    }
+
+    pub(crate) fn update_with_cancel(
+        &mut self,
+        request: &SyntaxRequest,
+        runtime: &Runtime,
+        is_cancelled: &dyn Fn() -> bool,
+    ) -> (Range<usize>, Vec<SyntaxSpan>) {
+        self.ensure_tree(request, is_cancelled);
         let window = if self.large {
             self.window_rows.clone()
         } else {
             window_bounds(&self.text, request.key.top, request.key.end)
         };
+        if is_cancelled() {
+            return (window, Vec::new());
+        }
         let (spans, has_error) = self.spans(runtime, window.clone());
         if !has_error && self.tree.is_some() {
             self.refresh_stable(spans.clone());
@@ -92,8 +116,11 @@ impl Document {
         (window, spans)
     }
 
-    fn ensure_tree(&mut self, request: &SyntaxRequest) {
-        let large = request.text.len_bytes() > WINDOW_PARSE_BYTES;
+    fn ensure_tree(&mut self, request: &SyntaxRequest, is_cancelled: &dyn Fn() -> bool) {
+        if is_cancelled() {
+            return;
+        }
+        let large = self.windowed || request.text.len_bytes() > WINDOW_PARSE_BYTES;
         let revision_changed = request.key.revision != self.revision;
         let was_large = self.large;
         if revision_changed || self.tree.is_none() || large != self.large {
@@ -105,14 +132,14 @@ impl Document {
                 || !self.large
                 || !self.window_covers(request)
             {
-                self.parse_window(request);
+                self.parse_window(request, is_cancelled);
             }
         } else {
             if was_large {
                 self.tree = None;
             }
             if self.tree.is_none() || revision_changed || was_large {
-                self.reparse_full();
+                self.reparse_full(is_cancelled);
             }
         }
     }
@@ -206,33 +233,6 @@ impl Document {
     fn refresh_stable(&mut self, spans: Vec<SyntaxSpan>) {
         self.stable = Some(StableHighlights::new(&self.text, spans));
         self.stable_edits.clear();
-    }
-
-    fn reparse_full(&mut self) {
-        let _ = self.parser.set_included_ranges(&[]);
-        let old_tree = self.tree.take();
-        self.tree = parse::parse_rope(&mut self.parser, &self.text, old_tree.as_ref());
-        self.large = false;
-        self.window_rows = 0..text::line_count(&self.text);
-    }
-
-    fn parse_window(&mut self, request: &SyntaxRequest) {
-        let window = window_bounds(&self.text, request.key.top, request.key.end);
-        let range = TreeRange {
-            start_byte: text::line_start(&self.text, window.start),
-            end_byte: text::line_start(&self.text, window.end),
-            start_point: text::point(&self.text, text::line_start(&self.text, window.start)),
-            end_point: text::point(&self.text, text::line_start(&self.text, window.end)),
-        };
-        let _ = self.parser.set_included_ranges(&[range]);
-        let old_tree = self.tree.take();
-        self.tree = parse::parse_rope(&mut self.parser, &self.text, old_tree.as_ref());
-        self.large = true;
-        self.window_rows = window;
-    }
-
-    fn window_covers(&self, request: &SyntaxRequest) -> bool {
-        self.window_rows.start <= request.key.top && request.key.end <= self.window_rows.end
     }
 
     fn spans(&mut self, runtime: &Runtime, window: Range<usize>) -> (Vec<SyntaxSpan>, bool) {

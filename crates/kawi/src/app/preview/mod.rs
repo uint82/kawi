@@ -1,6 +1,7 @@
 mod menu;
 mod refill;
 mod state;
+mod syntax;
 mod target;
 mod view;
 mod worker;

@@ -115,6 +115,30 @@ fn large_files_use_bounded_windows() {
 }
 
 #[test]
+fn windowed_documents_bound_small_files_to_the_viewport() {
+    let text = "// marker\n".repeat(3_000);
+    assert!(text.len() < WINDOW_PARSE_BYTES);
+    let runtime = Runtime::new(LanguageId::Rust).expect("runtime");
+    let mut document = Document::windowed(LanguageId::Rust, RuntimeCache::new());
+    let (window, spans) = document.update(&request(&text, 1_500, 1_520, 1), &runtime);
+    assert!(document.large);
+    assert_eq!(window, 500..2_520);
+    assert_eq!(document.window_rows, 500..2_520);
+    assert_eq!(name_at(&spans, 1_500, 0), Some("comment"));
+}
+
+#[test]
+fn cancelled_updates_return_no_spans() {
+    let text = "// marker\n".repeat(3_000);
+    let runtime = Runtime::new(LanguageId::Rust).expect("runtime");
+    let mut document = Document::windowed(LanguageId::Rust, RuntimeCache::new());
+    let (_, spans) =
+        document.update_with_cancel(&request(&text, 1_500, 1_520, 1), &runtime, &|| true);
+    assert!(spans.is_empty());
+    assert!(document.tree.is_none());
+}
+
+#[test]
 fn first_paint_parses_only_the_viewport_window() {
     let text = "// marker\n".repeat(3_000);
     let runtime = Runtime::new(LanguageId::Rust).expect("runtime");
