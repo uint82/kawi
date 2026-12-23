@@ -62,6 +62,14 @@ pub(crate) fn policy(contract: &ValidatedContract) -> String {
     let mut output = String::new();
     output.push_str("use super::ImportRule;\n");
     output.push_str("use crate::capability::Capability;\n\n");
+    push_line(
+        &mut output,
+        &format!(
+            "pub(crate) const WIT_VERSION: &str = {:?};",
+            contract.contract_version
+        ),
+    );
+    output.push('\n');
     output.push_str("#[rustfmt::skip]\n");
     output.push_str("pub const WASM_IMPORTS: &[ImportRule] = &[\n");
     for rule in &contract.imports {

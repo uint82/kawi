@@ -13,6 +13,7 @@ use crate::capability::Capability;
 use crate::error::PluginError;
 
 use super::cache;
+use super::contract::validate_contract_imports;
 use super::policy::{requested_import_capabilities, unauthorized_imports};
 
 const MAX_STACK_BYTES: usize = 512 * 1024;
@@ -154,6 +155,7 @@ impl WasmRuntime {
             .imports(&self.engine)
             .flat_map(|(name, item)| collect_import(name, &item, &self.engine))
             .collect::<Vec<_>>();
+        validate_contract_imports(&imports)?;
         let requested = requested
             .iter()
             .copied()
