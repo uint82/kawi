@@ -188,6 +188,10 @@ fn handle_connection(mut stream: UnixStream, sender: &Sender<Event>, wake: &Send
 }
 
 fn read_request(stream: &mut UnixStream) -> Result<PathBuf> {
+    // BSD accept inherits O_NONBLOCK from the listener, Linux does not.
+    stream
+        .set_nonblocking(false)
+        .context("set ipc stream blocking")?;
     stream
         .set_read_timeout(Some(Duration::from_secs(2)))
         .context("set ipc read timeout")?;

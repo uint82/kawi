@@ -26,6 +26,19 @@ fn fallback_socket_paths_fit_the_platform_limit() {
 }
 
 #[test]
+fn read_request_clears_inherited_nonblocking_mode() {
+    use std::os::fd::AsRawFd;
+
+    let (mut client, mut server) = UnixStream::pair().unwrap();
+    server.set_nonblocking(true).unwrap();
+    client.write_all(b"OPEN_WAIT 4\n/tmp").unwrap();
+    assert_eq!(read_request(&mut server).unwrap(), PathBuf::from("/tmp"));
+    let flags = unsafe { libc::fcntl(server.as_raw_fd(), libc::F_GETFL) };
+    assert!(flags >= 0);
+    assert_eq!(flags & libc::O_NONBLOCK, 0);
+}
+
+#[test]
 fn server_and_client_handshake() {
     let root = temp_root("handshake");
     let file = root.join("COMMIT_EDITMSG");
