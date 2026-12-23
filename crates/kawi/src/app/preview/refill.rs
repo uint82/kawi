@@ -14,7 +14,7 @@ impl PreviewState {
         let text = target.text.clone();
         let Some(service) = self.service.as_ref() else {
             self.status = Some("preview unavailable".to_string());
-            self.loading = false;
+            self.loading.finish();
             return true;
         };
         self.request = Some(service.submit(
@@ -25,7 +25,6 @@ impl PreviewState {
                 anchor_line,
             },
         ));
-        self.loading = true;
         true
     }
 
@@ -34,9 +33,9 @@ impl PreviewState {
             return false;
         }
         self.request = None;
+        self.loading.finish();
         if let Some(error) = result.error {
             self.status = Some(error);
-            self.loading = false;
             return true;
         }
         if result.text.is_none() {

@@ -1,3 +1,4 @@
+use super::loading::PreviewLoading;
 use super::syntax::PreviewSyntax;
 use super::view::PreviewView;
 use super::worker::{PreviewFile, PreviewService};
@@ -23,7 +24,7 @@ pub(crate) struct PreviewState {
     pub(super) view: PreviewView,
     tabstop: usize,
     pub(super) status: Option<String>,
-    pub(super) loading: bool,
+    pub(super) loading: PreviewLoading,
 }
 
 pub(super) struct PreviewTarget {
@@ -77,7 +78,7 @@ impl PreviewState {
         self.entry = None;
         self.view.reset_view();
         self.status = None;
-        self.loading = true;
+        self.loading.schedule(now);
     }
 
     pub(crate) fn clear(&mut self) {
@@ -88,22 +89,23 @@ impl PreviewState {
         self.entry = None;
         self.view.clear();
         self.status = None;
-        self.loading = false;
+        self.loading.finish();
     }
 
     pub(crate) fn deadline(&self) -> Option<Instant> {
         self.deadline
+            .into_iter()
+            .chain(self.loading.deadline())
+            .min()
     }
 
     pub(crate) fn tick(&mut self, now: Instant) -> bool {
-        let Some(deadline) = self.deadline else {
-            return false;
-        };
-        if now < deadline {
-            return false;
+        let mut changed = self.loading.tick(now);
+        if self.deadline.is_some_and(|deadline| now >= deadline) {
+            self.deadline = None;
+            changed |= self.submit_pending();
         }
-        self.deadline = None;
-        self.submit_pending()
+        changed
     }
 
     pub(crate) fn poll(&mut self, now: Instant) -> bool {
@@ -160,7 +162,7 @@ impl PreviewState {
     fn submit_syntax(&mut self, path: &Path, text: Rope, first_line: usize, total_lines: usize) {
         let language = LanguageId::from_path(&path.to_string_lossy());
         let Some(entry) = self.entry.as_ref() else {
-            self.loading = false;
+            self.loading.finish();
             return;
         };
         let end = first_line
@@ -168,7 +170,7 @@ impl PreviewState {
             .min(total_lines);
         let submitted = self.syntax.submit(path, language, text, first_line, end);
         if submitted.is_none() {
-            self.loading = false;
+            self.loading.finish();
         }
     }
 
@@ -187,7 +189,7 @@ impl PreviewState {
             return false;
         };
         entry.syntax = result.spans;
-        self.loading = false;
+        self.loading.finish();
         true
     }
 
@@ -283,7 +285,7 @@ impl PreviewState {
     }
 
     pub(crate) fn is_loading(&self) -> bool {
-        self.loading
+        self.loading.is_visible()
     }
 }
 

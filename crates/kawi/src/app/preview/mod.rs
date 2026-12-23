@@ -1,3 +1,4 @@
+mod loading;
 mod menu;
 mod refill;
 mod state;
