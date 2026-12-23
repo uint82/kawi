@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use crossterm::style::Color;
 use std::io::Write;
 
 use super::super::picker_start;
@@ -53,37 +54,46 @@ fn draw_result(
     left: usize,
 ) -> Result<()> {
     apply_result_colors(out, theme, selected);
-    let icon_width = write_icon(out, theme, item.icon, selected, width)?;
+    let icon = item.icon.filter(|_| width >= icons::ICON_CELLS);
+    let icon_cells = icon.map_or(0, |_| icons::ICON_CELLS);
+    let icon_used = match icon {
+        Some(icon) => write_icon(out, icon, result_icon_color(theme, icon, selected), left)?,
+        None => 0,
+    };
     apply_result_colors(out, theme, selected);
     out.set_crossed_out(item.deprecated);
     let primary = sanitize_text(item.primary);
-    let text_width = width.saturating_sub(icon_width);
-    let used = write_row_text(out, theme, item, &primary, text_width, left)?;
+    let used = write_row_text(
+        out,
+        theme,
+        item,
+        &primary,
+        width.saturating_sub(icon_used),
+        left.saturating_sub(icon_cells),
+    )?;
     out.set_crossed_out(false);
-    write_padding(out, icon_width.saturating_add(used), width)
+    write_padding(out, icon_used.saturating_add(used), width)
 }
 
-fn write_icon(
-    out: &mut Surface,
-    theme: &Theme,
-    icon: Option<Icon>,
-    selected: bool,
-    width: usize,
-) -> Result<usize> {
-    let Some(icon) = icon else {
-        return Ok(0);
-    };
-    if width < icons::ICON_CELLS {
-        return Ok(0);
-    }
-    let color = if selected {
+fn result_icon_color(theme: &Theme, icon: Icon, selected: bool) -> Color {
+    if selected {
         theme.selection.foreground
     } else {
         theme.icon_color(icon)
-    };
+    }
+}
+
+fn write_icon(out: &mut Surface, icon: Icon, color: Color, left: usize) -> Result<usize> {
+    if left >= icons::ICON_CELLS {
+        return Ok(0);
+    }
     out.set_foreground(color);
-    write!(out, "{} ", icon.glyph).context("write picker icon")?;
-    Ok(icons::ICON_CELLS)
+    if left == 0 {
+        write!(out, "{} ", icon.glyph).context("write picker icon")?;
+    } else {
+        write!(out, " ").context("write picker icon gap")?;
+    }
+    Ok(icons::ICON_CELLS - left)
 }
 
 fn apply_result_colors(out: &mut Surface, theme: &Theme, selected: bool) {
