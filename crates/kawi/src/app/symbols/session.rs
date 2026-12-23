@@ -80,12 +80,28 @@ impl SymbolSession {
         self.picker.set_view_height(height);
     }
 
+    pub(in crate::app) fn set_view_width(&mut self, width: usize, max_left: usize) {
+        self.picker.set_view_width(width, max_left);
+    }
+
+    pub(in crate::app) fn scroll_view_horizontal(&mut self, delta: isize, page: bool) {
+        self.picker.scroll_view_horizontal(delta, page);
+    }
+
     pub(in crate::app) fn set_preview_height(&mut self, height: usize) {
         self.preview.set_view_height(height);
     }
 
+    pub(in crate::app) fn set_preview_width(&mut self, width: usize, tabstop: usize) {
+        self.preview.set_view_width(width, tabstop);
+    }
+
     pub(in crate::app) fn scroll_preview(&mut self, delta: isize, now: Instant) {
         self.preview.scroll_view(delta, now);
+    }
+
+    pub(in crate::app) fn scroll_preview_horizontal(&mut self, delta: isize, page: bool) {
+        self.preview.scroll_horizontal(delta, page);
     }
 
     pub(in crate::app) fn click_row(

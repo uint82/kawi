@@ -7,13 +7,15 @@ use kawi_tui::frame::Rect;
 
 use super::layout::PickerModal;
 use crate::app::App;
-use crate::mouse::wheel_delta;
+use crate::mouse::{horizontal_wheel_delta, horizontal_wheel_page, wheel_delta};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::app) enum PickerMouseAction {
     Click(usize),
     ScrollResults(isize),
+    ScrollResultsHorizontal { delta: isize, page: bool },
     ScrollPreview(isize),
+    ScrollPreviewHorizontal { delta: isize, page: bool },
 }
 
 pub(in crate::app) fn picker_mouse_action(
@@ -31,11 +33,32 @@ pub(in crate::app) fn picker_mouse_action(
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 wheel_delta(mouse).map(PickerMouseAction::ScrollResults)
             }
+            MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight => {
+                horizontal_wheel_delta(mouse).map(|delta| {
+                    PickerMouseAction::ScrollResultsHorizontal {
+                        delta,
+                        page: horizontal_wheel_page(mouse),
+                    }
+                })
+            }
             _ => None,
         };
     }
     if preview.is_some_and(|rect| rect.contains(column, row)) {
-        return wheel_delta(mouse).map(PickerMouseAction::ScrollPreview);
+        return match mouse.kind {
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                wheel_delta(mouse).map(PickerMouseAction::ScrollPreview)
+            }
+            MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight => {
+                horizontal_wheel_delta(mouse).map(|delta| {
+                    PickerMouseAction::ScrollPreviewHorizontal {
+                        delta,
+                        page: horizontal_wheel_page(mouse),
+                    }
+                })
+            }
+            _ => None,
+        };
     }
     None
 }
@@ -46,7 +69,7 @@ impl App {
             self.screen_height.saturating_sub(2).max(1),
             self.screen_width.max(1),
         );
-        self.sync_active_picker_height(&viewport);
+        self.sync_active_picker_view(&viewport);
         let Some(layout) = self.active_picker_layout(&viewport) else {
             return Ok(false);
         };
@@ -84,9 +107,19 @@ impl App {
                     session.scroll_view(delta);
                 }
             }
+            Some(PickerMouseAction::ScrollResultsHorizontal { delta, page }) => {
+                if let Some(session) = self.picker.as_mut() {
+                    session.scroll_view_horizontal(delta, page);
+                }
+            }
             Some(PickerMouseAction::ScrollPreview(delta)) => {
                 if let Some(preview) = self.picker_preview.as_mut() {
                     preview.scroll_view(delta, Instant::now());
+                }
+            }
+            Some(PickerMouseAction::ScrollPreviewHorizontal { delta, page }) => {
+                if let Some(preview) = self.picker_preview.as_mut() {
+                    preview.scroll_horizontal(delta, page);
                 }
             }
             None => {}

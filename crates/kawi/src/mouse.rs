@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crossterm::event::{MouseEvent, MouseEventKind};
+use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 pub const WHEEL_LINES: isize = 3;
 pub const WHEEL_COLUMNS: isize = 6;
 pub const DOUBLE_CLICK: Duration = Duration::from_millis(400);
@@ -47,10 +47,16 @@ pub fn horizontal_wheel_delta(event: &MouseEvent) -> Option<isize> {
     }
 }
 
+pub fn horizontal_wheel_page(event: &MouseEvent) -> bool {
+    event
+        .modifiers
+        .intersects(KeyModifiers::SHIFT | KeyModifiers::CONTROL)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::{KeyModifiers, MouseButton};
+    use crossterm::event::MouseButton;
 
     fn event(kind: MouseEventKind) -> MouseEvent {
         MouseEvent {
@@ -83,6 +89,16 @@ mod tests {
             horizontal_wheel_delta(&event(MouseEventKind::ScrollRight)),
             Some(WHEEL_COLUMNS)
         );
+    }
+
+    #[test]
+    fn shift_or_control_makes_a_horizontal_wheel_page() {
+        for modifiers in [KeyModifiers::SHIFT, KeyModifiers::CONTROL] {
+            let mut wheel = event(MouseEventKind::ScrollRight);
+            wheel.modifiers = modifiers;
+            assert!(horizontal_wheel_page(&wheel));
+        }
+        assert!(!horizontal_wheel_page(&event(MouseEventKind::ScrollRight)));
     }
 
     #[test]

@@ -32,6 +32,7 @@ fn preview_with_total(
         first_line,
         total_lines,
         top_line,
+        left: 0,
         focus_line,
         syntax_spans: &[],
         tabstop: 8,
@@ -91,7 +92,7 @@ fn colors_nonprintable_placeholders() {
     let rect = Rect::new(0, 0, 16, 2);
     let mut out = Surface::new(16, 2, theme.base.foreground, theme.base.background);
     draw(&mut out, &theme, &preview, rect);
-    let start = preview_gutter_width(&preview).saturating_add(1);
+    let start = line_number_gutter_width(preview.total_lines).saturating_add(1);
     for x in start..start + 6 {
         let style = out.cell(x, 1).expect("placeholder cell").style();
         assert_eq!(style.foreground(), theme.special_key);
@@ -212,7 +213,10 @@ fn gutter_width_stays_stable_when_the_loaded_slice_changes() {
     let lines = vec!["line".to_string()];
     let start = preview_with_total(&lines, 0, 1000, 0, None);
     let later = preview_with_total(&lines, 500, 1000, 500, None);
-    assert_eq!(preview_gutter_width(&start), preview_gutter_width(&later));
+    assert_eq!(
+        line_number_gutter_width(start.total_lines),
+        line_number_gutter_width(later.total_lines)
+    );
 }
 
 #[test]
@@ -248,6 +252,134 @@ fn title_icon_resets_a_stale_selection_background() {
     draw(&mut out, &theme, &preview, rect);
     assert_eq!(
         out.cell(0, 0).expect("icon").style().background(),
+        theme.float_background
+    );
+}
+
+#[test]
+fn explicit_left_slices_source_lines_and_keeps_line_numbers_fixed() {
+    let theme = Theme::default();
+    let lines = vec!["0123456789".to_string()];
+    let mut preview = preview(&lines, 10, None);
+    preview.left = 3;
+    let rect = Rect::new(0, 0, 16, 2);
+    let mut out = Surface::new(16, 2, theme.base.foreground, theme.base.background);
+    draw(&mut out, &theme, &preview, rect);
+    assert_eq!(row_text(&out, 1, 16).trim_end(), " 11 3456789");
+}
+
+#[test]
+fn left_offset_pads_a_wide_character_cut_at_the_edge() {
+    let theme = Theme::default();
+    let lines = vec!["中ab".to_string()];
+    let mut preview = preview(&lines, 10, None);
+    preview.left = 1;
+    let rect = Rect::new(0, 0, 16, 2);
+    let mut out = Surface::new(16, 2, theme.base.foreground, theme.base.background);
+    draw(&mut out, &theme, &preview, rect);
+    assert_eq!(out.cell(4, 1).expect("padding").text(), " ");
+    assert_eq!(out.cell(5, 1).expect("text").text(), "a");
+    assert_eq!(out.cell(6, 1).expect("text").text(), "b");
+}
+
+#[test]
+fn syntax_spans_follow_the_explicit_left_column() {
+    let theme = Theme::default();
+    let lines = vec!["0123456789".to_string()];
+    let highlight = registry().index_of("keyword").expect("keyword capture");
+    let spans = [SyntaxSpan {
+        row: 0,
+        start: 0,
+        end: 5,
+        highlight,
+    }];
+    let mut preview = preview(&lines, 0, None);
+    preview.left = 3;
+    preview.syntax_spans = &spans;
+    let rect = Rect::new(0, 0, 16, 2);
+    let mut out = Surface::new(16, 2, theme.base.foreground, theme.base.background);
+    draw(&mut out, &theme, &preview, rect);
+    let expected = theme
+        .syntax
+        .style(highlight)
+        .and_then(|style| style.foreground)
+        .expect("keyword color");
+    assert_eq!(
+        out.cell(4, 1)
+            .expect("first visible span cell")
+            .style()
+            .foreground(),
+        expected
+    );
+    assert_eq!(
+        out.cell(5, 1)
+            .expect("last visible span cell")
+            .style()
+            .foreground(),
+        expected
+    );
+    assert_ne!(
+        out.cell(6, 1).expect("after span").style().foreground(),
+        expected
+    );
+}
+
+#[test]
+fn special_key_placeholders_follow_the_explicit_left_column() {
+    let theme = Theme::default();
+    let lines = vec!["abc\u{feff}def".to_string()];
+    let mut preview = preview(&lines, 0, None);
+    preview.left = 2;
+    let rect = Rect::new(0, 0, 20, 2);
+    let mut out = Surface::new(20, 2, theme.base.foreground, theme.base.background);
+    draw(&mut out, &theme, &preview, rect);
+    assert_eq!(
+        out.cell(4, 1).expect("plain cell").style().foreground(),
+        theme.base.foreground
+    );
+    assert_eq!(
+        out.cell(5, 1).expect("placeholder").style().foreground(),
+        theme.special_key
+    );
+    assert_eq!(
+        out.cell(9, 1).expect("placeholder").style().foreground(),
+        theme.special_key
+    );
+    assert_eq!(
+        out.cell(10, 1).expect("placeholder").style().foreground(),
+        theme.special_key
+    );
+    assert_eq!(
+        out.cell(11, 1).expect("plain cell").style().foreground(),
+        theme.base.foreground
+    );
+}
+
+#[test]
+fn focus_highlight_patches_only_the_visible_slice() {
+    let theme = Theme::default();
+    let lines = vec!["0123456789".to_string()];
+    let mut preview = preview_with_total(&lines, 0, 1, 0, Some(0));
+    preview.left = 3;
+    let rect = Rect::new(0, 0, 10, 2);
+    let mut out = Surface::new(10, 2, theme.base.foreground, theme.base.background);
+    draw(&mut out, &theme, &preview, rect);
+    assert_eq!(
+        out.cell(2, 1)
+            .expect("visible focus start")
+            .style()
+            .background(),
+        theme.selection.background
+    );
+    assert_eq!(
+        out.cell(8, 1)
+            .expect("visible focus end")
+            .style()
+            .background(),
+        theme.selection.background
+    );
+    assert_eq!(
+        out.cell(9, 1).expect("padding").style().background(),
         theme.float_background
     );
 }

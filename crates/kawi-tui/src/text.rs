@@ -36,6 +36,10 @@ pub fn sanitize_text(text: &str) -> String {
     text.chars().map(sanitize_char).collect()
 }
 
+pub fn line_number_gutter_width(total_lines: usize) -> usize {
+    total_lines.to_string().len().saturating_add(1)
+}
+
 pub fn count_label(count: usize, singular: &str, plural: &str) -> String {
     if count == 1 {
         format!("{count} {singular}")
@@ -64,6 +68,13 @@ mod tests {
     fn truncates_at_display_boundaries() {
         assert_eq!(truncate_to_display_width("ab\u{4e2d}c", 3), "ab");
         assert_eq!(truncate_to_display_width("ab\u{4e2d}c", 4), "ab\u{4e2d}");
+    }
+
+    #[test]
+    fn line_number_gutter_fits_the_last_line_and_a_space() {
+        assert_eq!(line_number_gutter_width(0), 2);
+        assert_eq!(line_number_gutter_width(9), 2);
+        assert_eq!(line_number_gutter_width(10), 3);
     }
 
     #[test]

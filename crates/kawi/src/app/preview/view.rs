@@ -4,6 +4,9 @@ use std::ops::Range;
 pub(super) struct PreviewView {
     top: usize,
     height: usize,
+    left: usize,
+    width: usize,
+    max_left: usize,
 }
 
 impl PreviewView {
@@ -15,13 +18,57 @@ impl PreviewView {
         self.height
     }
 
+    pub(super) fn left(&self) -> usize {
+        self.left
+    }
+
+    pub(super) fn width(&self) -> usize {
+        self.width
+    }
+
     pub(super) fn reset_top(&mut self) {
         self.top = 0;
     }
 
-    pub(super) fn clear(&mut self) {
+    pub(super) fn reset_horizontal(&mut self) {
+        self.left = 0;
+        self.max_left = 0;
+    }
+
+    pub(super) fn reset_view(&mut self) {
         self.reset_top();
+        self.reset_horizontal();
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.reset_view();
         self.height = 0;
+    }
+
+    pub(super) fn set_width(&mut self, width: usize, max_left: usize) {
+        self.width = width;
+        if width == 0 || self.height == 0 {
+            self.reset_horizontal();
+            return;
+        }
+        self.max_left = max_left;
+        self.left = self.left.min(max_left);
+    }
+
+    pub(super) fn scroll_horizontal(&mut self, delta: isize, page: bool) {
+        if self.height == 0 || self.width == 0 || self.max_left == 0 || delta == 0 {
+            return;
+        }
+        let columns = if page {
+            self.width
+        } else {
+            delta.unsigned_abs()
+        };
+        self.left = if delta < 0 {
+            self.left.saturating_sub(columns)
+        } else {
+            self.left.saturating_add(columns).min(self.max_left)
+        };
     }
 
     pub(super) fn set_height(
@@ -34,6 +81,7 @@ impl PreviewView {
         self.height = height;
         if height == 0 || total_lines == 0 {
             self.reset_top();
+            self.reset_horizontal();
             return;
         }
         if was_hidden {

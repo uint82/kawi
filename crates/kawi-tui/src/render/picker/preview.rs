@@ -9,7 +9,9 @@ use crate::frame::{Frame, PickerPreview, Rect};
 use crate::icons::ICON_CELLS;
 use crate::paint;
 use crate::surface::{StylePatch, Surface};
-use crate::text::{display_width, sanitize_text, truncate_to_display_width};
+use crate::text::{
+    display_width, line_number_gutter_width, sanitize_text, truncate_to_display_width,
+};
 use kawi_editor::Viewport;
 
 pub(super) fn draw_preview(
@@ -43,7 +45,8 @@ pub(super) fn draw_preview(
         lines: &preview.lines[first..],
         first,
         rect: body,
-        gutter_width: preview_gutter_width(preview),
+        gutter_width: line_number_gutter_width(preview.total_lines),
+        left: preview.left,
     };
     draw_lines(out, frame, &view)?;
     draw_highlights(out, frame, &view)
@@ -80,6 +83,7 @@ struct PreviewView<'a, 'b> {
     first: usize,
     rect: Rect,
     gutter_width: usize,
+    left: usize,
 }
 
 fn preview_line_number(preview: &PickerPreview<'_>, first: usize, offset: usize) -> usize {
@@ -88,10 +92,6 @@ fn preview_line_number(preview: &PickerPreview<'_>, first: usize, offset: usize)
         .saturating_add(first)
         .saturating_add(offset)
         .saturating_add(1)
-}
-
-fn preview_gutter_width(preview: &PickerPreview<'_>) -> usize {
-    preview.total_lines.to_string().len().saturating_add(1)
 }
 
 fn draw_lines(out: &mut Surface, frame: &Frame, view: &PreviewView<'_, '_>) -> Result<()> {
@@ -105,7 +105,12 @@ fn draw_lines(out: &mut Surface, frame: &Frame, view: &PreviewView<'_, '_>) -> R
             frame.theme.base.foreground,
             frame.theme.float_background,
         );
-        let text = display::slice_screen(line, 0, text_width, view.preview.tabstop);
+        let text = display::slice_screen(
+            line,
+            view.left,
+            view.left.saturating_add(text_width),
+            view.preview.tabstop,
+        );
         write!(out, "{text}").context("write preview line")?;
         write_padding(out, display_width(&text), text_width)?;
     }
@@ -134,7 +139,7 @@ fn draw_highlights(out: &mut Surface, frame: &Frame, view: &PreviewView<'_, '_>)
         rows: std::borrow::Cow::Owned((top..top.saturating_add(view.lines.len())).collect()),
         viewport: &viewport,
         gutter: view.gutter_width,
-        leftcol: 0,
+        leftcol: view.left,
         tabstop: view.preview.tabstop,
     };
     patch_spans_at(
@@ -155,7 +160,7 @@ fn draw_highlights(out: &mut Surface, frame: &Frame, view: &PreviewView<'_, '_>)
                 y: view.rect.y,
                 width: text_width,
                 height: view.rect.height,
-                leftcol: 0,
+                leftcol: view.left,
                 tabstop: view.preview.tabstop,
             },
             frame.theme.special_key,
@@ -187,7 +192,12 @@ fn patch_focus_line(
     focus: FocusLine<'_>,
 ) {
     let width = view.rect.width.saturating_sub(view.gutter_width);
-    let text = display::slice_screen(focus.text, 0, width, view.preview.tabstop);
+    let text = display::slice_screen(
+        focus.text,
+        view.left,
+        view.left.saturating_add(width),
+        view.preview.tabstop,
+    );
     out.patch_range(
         view.rect.x.saturating_add(view.gutter_width),
         view.rect.y.saturating_add(focus.offset),
