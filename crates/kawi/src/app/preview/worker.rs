@@ -1,3 +1,4 @@
+use kawi_buffer::logical_line_count;
 use ropey::Rope;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -196,18 +197,15 @@ fn preview_error(id: u64, path: PathBuf, error: String) -> PreviewFile {
 }
 
 fn preview_text(id: u64, path: PathBuf, text: Rope, position: PreviewPosition) -> PreviewFile {
-    let total_lines = text.len_lines();
+    let total_lines = logical_line_count(&text);
     let focus_line = position.focus_line.min(total_lines.saturating_sub(1));
     let anchor_line = position.anchor_line.min(total_lines.saturating_sub(1));
     let first_line = anchor_line.saturating_sub(PREVIEW_CONTEXT_LINES);
     let last = anchor_line.saturating_add(PREVIEW_CONTEXT_LINES + 1);
     let end = last.min(total_lines);
-    let mut lines: Vec<String> = (first_line..end)
+    let lines: Vec<String> = (first_line..end)
         .map(|line| text.line(line).to_string().trim_end().to_string())
         .collect();
-    if lines.last().is_some_and(String::is_empty) {
-        lines.pop();
-    }
     PreviewFile {
         id,
         path,
@@ -241,13 +239,41 @@ mod tests {
         let result = load_preview(request("ignored.rs", Some("one\ntwo\nthree\n"), 1, 1));
         assert_eq!(result.lines, ["one", "two", "three"]);
         assert_eq!(result.focus_line, 1);
-        assert_eq!(result.total_lines, 4);
+        assert_eq!(result.total_lines, 3);
     }
 
     #[test]
     fn clamps_the_focus_line() {
         let result = load_preview(request("ignored.rs", Some("one\n"), 99, 0));
-        assert_eq!(result.focus_line, 1);
+        assert_eq!(result.focus_line, 0);
+    }
+
+    #[test]
+    fn previews_a_trailing_newline_without_an_extra_line() {
+        let result = load_preview(request("ignored.rs", Some("one\ntwo\n"), 1, 1));
+        assert_eq!(result.lines, ["one", "two"]);
+        assert_eq!(result.total_lines, 2);
+    }
+
+    #[test]
+    fn previews_a_blank_last_line() {
+        let result = load_preview(request("ignored.rs", Some("one\n\n"), 1, 1));
+        assert_eq!(result.lines, ["one", ""]);
+        assert_eq!(result.total_lines, 2);
+    }
+
+    #[test]
+    fn previews_a_file_without_a_trailing_newline() {
+        let result = load_preview(request("ignored.rs", Some("one\ntwo"), 1, 1));
+        assert_eq!(result.lines, ["one", "two"]);
+        assert_eq!(result.total_lines, 2);
+    }
+
+    #[test]
+    fn previews_an_empty_file_as_one_empty_line() {
+        let result = load_preview(request("ignored.rs", Some(""), 0, 0));
+        assert_eq!(result.lines, [""]);
+        assert_eq!(result.total_lines, 1);
     }
 
     #[test]
