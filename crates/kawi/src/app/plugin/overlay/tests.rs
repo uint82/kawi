@@ -71,6 +71,42 @@ fn overlay_opens_updates_and_closes() {
 }
 
 #[test]
+fn failed_update_does_not_queue_overlay_focus() {
+    let mut app = app();
+    let id = open(&mut app, true);
+    assert!(app.close_plugin_overlay(OverlayCloseReason::Escape));
+    let error = app
+        .handle_plugin_request(
+            PLUGIN,
+            "ui.overlay_update",
+            json!({"overlay": id, "focus": true}),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, OVERLAY_NOT_FOUND);
+    assert!(!app.plugin_ui.has_overlay_focus(id));
+}
+
+#[test]
+fn overlay_update_controls_focus() {
+    let mut app = app();
+    let id = open(&mut app, false);
+    app.handle_plugin_request(
+        PLUGIN,
+        "ui.overlay_update",
+        json!({"overlay": id, "focus": true}),
+    )
+    .expect("focus overlay");
+    assert!(app.plugin_ui.has_overlay_focus(id));
+    app.handle_plugin_request(
+        PLUGIN,
+        "ui.overlay_update",
+        json!({"overlay": id, "focus": false}),
+    )
+    .expect("unfocus overlay");
+    assert!(!app.plugin_ui.has_overlay_focus(id));
+}
+
+#[test]
 fn overlay_close_queues_the_plugin_close_event() {
     let mut app = app();
     let id = open(&mut app, true);
