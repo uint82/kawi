@@ -2,10 +2,10 @@ use kawi_buffer::{char_offset_at, validate_text_edits, TextEdit};
 use std::path::{Path, PathBuf};
 
 use kawi_plugin::{
-    validate_diagnostics, ApplyEditParams, ApplyEditResult, DiagnosticSummary, GetStateParams,
-    GetStateResult, InvocationContext, Position, RpcError, Selection, SetDiagnosticsParams,
-    UiMessageParams, UiProgressFinishParams, UiProgressOpenResult, UiProgressStartParams,
-    UiProgressUpdateParams, UiProgressUpdateResult, INTERNAL_ERROR,
+    validate_diagnostics, ApplyEditParams, ApplyEditResult, DiagnosticSummary,
+    EditorGetLinesParams, GetStateParams, GetStateResult, InvocationContext, Position, RpcError,
+    Selection, SetDiagnosticsParams, UiMessageParams, UiProgressFinishParams, UiProgressOpenResult,
+    UiProgressStartParams, UiProgressUpdateParams, UiProgressUpdateResult, INTERNAL_ERROR,
 };
 use ropey::Rope;
 use serde_json::Value;
@@ -15,8 +15,10 @@ use super::super::problems::{plugin_source, Problem, ProblemSeverity};
 use super::super::App;
 
 mod api;
+mod lines;
 mod util;
 
+use lines::line_range;
 use util::mode_name;
 pub(crate) use util::{ensure_response_text_fits, invalid_params, json_result};
 
@@ -29,6 +31,7 @@ impl App {
     ) -> Result<Value, RpcError> {
         match method {
             "editor.get_state" => self.plugin_get_state(params),
+            "editor.get_lines" => self.plugin_get_lines(params),
             "editor.apply_edit" => self.plugin_apply_edit(params),
             "editor.execute" => self.plugin_execute_command(plugin, params),
             "editor.list_commands" => self.plugin_list_commands(plugin, params),
@@ -79,6 +82,20 @@ impl App {
         }
         serde_json::to_value(self.plugin_state(params.include_text))
             .map_err(|error| RpcError::new(INTERNAL_ERROR, error.to_string()))
+    }
+
+    fn plugin_get_lines(&self, params: Value) -> Result<Value, RpcError> {
+        let params: EditorGetLinesParams =
+            serde_json::from_value(params).map_err(invalid_params)?;
+        let snapshot = self.editor.document_snapshot();
+        let range = line_range(
+            &snapshot,
+            self.editor.buffer_number() as u64,
+            self.editor.buffer_revision(),
+            params.start_line,
+            params.line_count,
+        )?;
+        json_result(range)
     }
 
     fn plugin_set_diagnostics(&mut self, plugin: &str, params: Value) -> Result<Value, RpcError> {

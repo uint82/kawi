@@ -1,7 +1,7 @@
 use super::{ApiMaturity, Event, HostMethod};
 use crate::capability::Capability;
 
-pub(crate) const METADATA_PROTOCOL_MINOR: u64 = 19;
+pub(crate) const METADATA_PROTOCOL_MINOR: u64 = 20;
 
 #[rustfmt::skip]
 pub(crate) const HOST_METHOD_ENTRIES: &[HostMethod] = &[
@@ -13,6 +13,7 @@ pub(crate) const HOST_METHOD_ENTRIES: &[HostMethod] = &[
     HostMethod { name: "buffer.close", maturity: ApiMaturity::experimental(19), capability: Some(Capability::EditorBuffersWrite), interactive: false, mutates: true },
     HostMethod { name: "buffer.create", maturity: ApiMaturity::experimental(19), capability: Some(Capability::EditorBuffersWrite), interactive: false, mutates: true },
     HostMethod { name: "buffer.get", maturity: ApiMaturity::stable(13), capability: Some(Capability::EditorBuffers), interactive: false, mutates: false },
+    HostMethod { name: "buffer.get_lines", maturity: ApiMaturity::experimental(20), capability: Some(Capability::EditorBuffers), interactive: false, mutates: false },
     HostMethod { name: "buffer.list", maturity: ApiMaturity::stable(13), capability: Some(Capability::EditorBuffers), interactive: false, mutates: false },
     HostMethod { name: "buffer.open", maturity: ApiMaturity::stable(13), capability: Some(Capability::EditorBuffersWrite), interactive: false, mutates: true },
     HostMethod { name: "command.list", maturity: ApiMaturity::stable(14), capability: Some(Capability::EditorCommands), interactive: false, mutates: false },
@@ -23,6 +24,7 @@ pub(crate) const HOST_METHOD_ENTRIES: &[HostMethod] = &[
     HostMethod { name: "editor.apply_edit", maturity: ApiMaturity::stable(0), capability: Some(Capability::EditorWrite), interactive: false, mutates: true },
     HostMethod { name: "editor.emit_user_event", maturity: ApiMaturity::stable(15), capability: Some(Capability::EditorAutocmds), interactive: false, mutates: false },
     HostMethod { name: "editor.execute", maturity: ApiMaturity::stable(3), capability: Some(Capability::EditorExecute), interactive: false, mutates: true },
+    HostMethod { name: "editor.get_lines", maturity: ApiMaturity::experimental(20), capability: Some(Capability::EditorRead), interactive: false, mutates: false },
     HostMethod { name: "editor.get_state", maturity: ApiMaturity::stable(0), capability: Some(Capability::EditorRead), interactive: false, mutates: false },
     HostMethod { name: "editor.list_commands", maturity: ApiMaturity::stable(3), capability: Some(Capability::EditorExecute), interactive: false, mutates: false },
     HostMethod { name: "editor.set_cursor", maturity: ApiMaturity::stable(13), capability: Some(Capability::EditorControl), interactive: false, mutates: true },
@@ -89,6 +91,7 @@ pub(crate) const HOST_METHOD_NAMES: &[&str] = &[
     "buffer.close",
     "buffer.create",
     "buffer.get",
+    "buffer.get_lines",
     "buffer.list",
     "buffer.open",
     "command.list",
@@ -99,6 +102,7 @@ pub(crate) const HOST_METHOD_NAMES: &[&str] = &[
     "editor.apply_edit",
     "editor.emit_user_event",
     "editor.execute",
+    "editor.get_lines",
     "editor.get_state",
     "editor.list_commands",
     "editor.set_cursor",

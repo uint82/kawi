@@ -1,5 +1,7 @@
 use super::*;
-use crate::api_maturity::{WASM_AUTOMATION_MINOR, WASM_SCRATCH_BUFFERS_MINOR, WASM_TASKS_MINOR};
+use crate::api_maturity::{
+    WASM_AUTOMATION_MINOR, WASM_LINE_RANGES_MINOR, WASM_SCRATCH_BUFFERS_MINOR, WASM_TASKS_MINOR,
+};
 
 fn requests(text: &str) -> (CapabilityRequests, Vec<String>) {
     let value: toml::Value = toml::from_str(text).expect("toml");
@@ -287,4 +289,24 @@ fn buffer_lifecycle_methods_require_write_at_the_introduction_minor() {
         );
         assert_eq!(host_method_minor(method), Some(WASM_SCRATCH_BUFFERS_MINOR));
     }
+}
+
+#[test]
+fn line_range_methods_require_editor_or_buffer_read_at_the_introduction_minor() {
+    assert_eq!(
+        host_method_capability("editor.get_lines"),
+        MethodCapability::Required(Capability::EditorRead)
+    );
+    assert_eq!(
+        host_method_capability("buffer.get_lines"),
+        MethodCapability::Required(Capability::EditorBuffers)
+    );
+    assert_eq!(
+        host_method_minor("editor.get_lines"),
+        Some(WASM_LINE_RANGES_MINOR)
+    );
+    assert_eq!(
+        host_method_minor("buffer.get_lines"),
+        Some(WASM_LINE_RANGES_MINOR)
+    );
 }

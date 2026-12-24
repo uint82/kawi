@@ -1,12 +1,12 @@
 # kawi-plugin-sdk
 
-Rust SDK for Kawi WebAssembly plugins. It re-exports the versioned `kawi:plugin@0.14.0` WIT bindings and provides helpers for UTF-8 positions, stale-revision retries, and protocol error codes.
+Rust SDK for Kawi WebAssembly plugins. It re-exports the versioned `kawi:plugin@0.15.0` WIT bindings and provides helpers for UTF-8 positions, stale-revision retries, and protocol error codes.
 
 ## Install
 
 ```toml
 [dependencies]
-kawi-plugin-sdk = "0.14.1"
+kawi-plugin-sdk = "0.15.0"
 ```
 
 The SDK requires Rust 1.98 or newer and the `wasm32-wasip2` target. The SDK crate version and `kawi:plugin` contract version are independent. An SDK-only release keeps the contract unchanged, so existing components load without a rebuild. A contract revision changes the WIT namespace and requires rebuilding components built against an earlier `kawi:plugin` package.

@@ -18,6 +18,7 @@ mod test_minors {
     pub(crate) const WASM_OVERLAYS_MINOR: u64 = 17;
     pub(crate) const WASM_TASKS_MINOR: u64 = 18;
     pub(crate) const WASM_SCRATCH_BUFFERS_MINOR: u64 = 19;
+    pub(crate) const WASM_LINE_RANGES_MINOR: u64 = 20;
 }
 
 #[cfg(test)]

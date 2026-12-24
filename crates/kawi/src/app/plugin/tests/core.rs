@@ -2,9 +2,9 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use kawi_buffer::Buffer;
 use kawi_editor::Action;
 use kawi_plugin::{
-    ApplyEditParams, DiagnosticSummary, GetStateParams, Position, ProtocolTextEdit, RpcError,
-    SetDiagnosticsParams, INVALID_PARAMS, INVALID_POSITION, MAX_HOST_RESPONSE_BYTES,
-    STALE_REVISION,
+    ApplyEditParams, DiagnosticSummary, GetStateParams, LineRange, Position, ProtocolTextEdit,
+    RpcError, SetDiagnosticsParams, INVALID_PARAMS, INVALID_POSITION, MAX_HOST_RESPONSE_BYTES,
+    MAX_LINE_RANGE_LINES, STALE_REVISION,
 };
 use serde_json::json;
 use std::fs;
@@ -101,6 +101,79 @@ fn get_state_uses_utf8_byte_columns() {
     assert_eq!(value["cursor"]["line"], 0);
     assert_eq!(value["cursor"]["byte_column"], 3);
     assert_eq!(value["mode"], "normal");
+}
+
+#[test]
+fn get_lines_reads_the_requested_line_range() {
+    let mut app = App::new(Buffer::from_string("alpha\nbeta\ngamma"), Flavor::Vim);
+    let value = app
+        .handle_plugin_request(
+            "test",
+            "editor.get_lines",
+            json!({ "start_line": 1, "line_count": 2 }),
+        )
+        .unwrap();
+    let range: LineRange = serde_json::from_value(value).unwrap();
+    assert_eq!(range.buffer, 1);
+    assert_eq!(range.revision, app.editor.buffer_revision());
+    assert_eq!(range.start_line, 1);
+    assert_eq!(range.lines, vec!["beta", "gamma"]);
+}
+
+#[test]
+fn get_lines_strips_crlf_endings() {
+    let mut app = App::new(Buffer::from_string("one\r\ntwo\r\n"), Flavor::Vim);
+    let value = app
+        .handle_plugin_request(
+            "test",
+            "editor.get_lines",
+            json!({ "start_line": 0, "line_count": 2 }),
+        )
+        .unwrap();
+    let range: LineRange = serde_json::from_value(value).unwrap();
+    assert_eq!(range.lines, vec!["one", "two"]);
+}
+
+#[test]
+fn get_lines_past_the_end_returns_no_lines() {
+    let mut app = App::new(Buffer::from_string("alpha"), Flavor::Vim);
+    let value = app
+        .handle_plugin_request(
+            "test",
+            "editor.get_lines",
+            json!({ "start_line": 4, "line_count": 2 }),
+        )
+        .unwrap();
+    let range: LineRange = serde_json::from_value(value).unwrap();
+    assert_eq!(range.start_line, 4);
+    assert!(range.lines.is_empty());
+}
+
+#[test]
+fn get_lines_rejects_counts_above_the_line_limit() {
+    let mut app = App::new(Buffer::from_string("alpha"), Flavor::Vim);
+    let error = app
+        .handle_plugin_request(
+            "test",
+            "editor.get_lines",
+            json!({ "start_line": 0, "line_count": MAX_LINE_RANGE_LINES + 1 }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, INVALID_PARAMS);
+}
+
+#[test]
+fn get_lines_rejects_a_line_at_the_host_response_limit() {
+    let text = "x".repeat(MAX_HOST_RESPONSE_BYTES);
+    let mut app = App::new(Buffer::from_string(&text), Flavor::Vim);
+    let error = app
+        .handle_plugin_request(
+            "test",
+            "editor.get_lines",
+            json!({ "start_line": 0, "line_count": 1 }),
+        )
+        .unwrap_err();
+    assert_eq!(error, RpcError::response_too_large());
 }
 
 #[test]

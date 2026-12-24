@@ -32,7 +32,7 @@ pub use wit_bindgen::{FutureReader, StreamReader};
 /// The `kawi:plugin` WIT contract version this SDK targets.
 ///
 /// It tracks the bundled WIT package, not the SDK crate version.
-pub const WIT_VERSION: &str = "0.14.0";
+pub const WIT_VERSION: &str = "0.15.0";
 
 #[cfg(test)]
 mod tests {

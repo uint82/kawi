@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use crate::protocol::{
-    BufferInfo, BufferState, OptionInfo, RpcError, Selection, WindowInfo, INVALID_PARAMS,
+    BufferInfo, BufferState, LineRange, OptionInfo, RpcError, Selection, WindowInfo, INVALID_PARAMS,
 };
 
 use super::super::bindings::kawi::plugin::types as wit;
@@ -22,6 +22,17 @@ pub fn buffer_state_from_json(value: Value) -> Result<wit::BufferState, RpcError
         language: state.language,
         modified: state.modified,
         text: state.text,
+    })
+}
+
+pub fn line_range_from_json(value: Value) -> Result<wit::LineRange, RpcError> {
+    let range: LineRange = serde_json::from_value(value)
+        .map_err(|error| RpcError::new(INVALID_PARAMS, error.to_string()))?;
+    Ok(wit::LineRange {
+        buffer: range.buffer,
+        revision: range.revision,
+        start_line: range.start_line,
+        lines: range.lines,
     })
 }
 

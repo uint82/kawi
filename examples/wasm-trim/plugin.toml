@@ -4,7 +4,7 @@ protocol = 1
 runtime = "wasm"
 description = "Trim trailing whitespace"
 component = "trim.wasm"
-sha256 = "sha256:9eb519180a7c5e1f1738a8f80d0678784478591cd7682c8e876b26782f4d35c8"
+sha256 = "sha256:939bf17bec706ab4bd6893cd11eefbb7826de55c192c72f117d73bc693c6f801"
 timeout_ms = 5000
 subscribes = ["file_saved"]
 

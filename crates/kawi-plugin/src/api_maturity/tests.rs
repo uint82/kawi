@@ -56,6 +56,8 @@ fn method_introduction_minors_follow_the_protocol_history() {
         ("ui.overlay_open", WASM_OVERLAYS_MINOR),
         ("task.start", WASM_TASKS_MINOR),
         ("buffer.create", WASM_SCRATCH_BUFFERS_MINOR),
+        ("editor.get_lines", WASM_LINE_RANGES_MINOR),
+        ("buffer.get_lines", WASM_LINE_RANGES_MINOR),
     ] {
         assert_eq!(host_method_since(name), Some(minor), "{name}");
     }

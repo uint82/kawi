@@ -37,8 +37,8 @@ imports = [
 ]
 
 [package]
-id = "kawi:plugin@0.14.0"
-protocol-minor = 19
+id = "kawi:plugin@0.15.0"
+protocol-minor = 20
 
 [methods]
 "editor-autocmds.clear" = { rpc = "autocmd.clear", since = 15, stability = "stable", capability = "editor.autocmds" }
@@ -49,6 +49,7 @@ protocol-minor = 19
 "editor-buffers-write.close" = { rpc = "buffer.close", since = 19, stability = "experimental", capability = "editor.buffers_write", mutates = true }
 "editor-buffers-write.create" = { rpc = "buffer.create", since = 19, stability = "experimental", capability = "editor.buffers_write", mutates = true }
 "editor-buffers.get" = { rpc = "buffer.get", since = 13, stability = "stable", capability = "editor.buffers" }
+"editor-buffers.get-lines" = { rpc = "buffer.get_lines", since = 20, stability = "experimental", capability = "editor.buffers" }
 "editor-buffers.list-buffers" = { rpc = "buffer.list", since = 13, stability = "stable", capability = "editor.buffers" }
 "editor-buffers-write.open" = { rpc = "buffer.open", since = 13, stability = "stable", capability = "editor.buffers_write", mutates = true }
 "editor-commands.list-registered" = { rpc = "command.list", since = 14, stability = "stable", capability = "editor.commands" }
@@ -59,6 +60,7 @@ protocol-minor = 19
 "editor-write.apply-edit" = { rpc = "editor.apply_edit", since = 0, stability = "stable", capability = "editor.write", mutates = true }
 "editor-autocmds.emit-user-event" = { rpc = "editor.emit_user_event", since = 15, stability = "stable", capability = "editor.autocmds" }
 "editor-execute.execute" = { rpc = "editor.execute", since = 3, stability = "stable", capability = "editor.execute", mutates = true }
+"editor-read.get-lines" = { rpc = "editor.get_lines", since = 20, stability = "experimental", capability = "editor.read" }
 "editor-read.get-state" = { rpc = "editor.get_state", since = 0, stability = "stable", capability = "editor.read" }
 "editor-execute.list-commands" = { rpc = "editor.list_commands", since = 3, stability = "stable", capability = "editor.execute" }
 "editor-control.set-cursor" = { rpc = "editor.set_cursor", since = 13, stability = "stable", capability = "editor.control", mutates = true }

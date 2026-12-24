@@ -7,7 +7,7 @@ related = ["plugins", "plugin-capabilities"]
 
 WASM plugins run in a WebAssembly component with a versioned manifest. This guide covers creating, building, publishing, installing, running, and inspecting a Rust plugin. Plugins are experimental and the runtime is built by default.
 
-The `kawi-plugin-sdk` crate re-exports the versioned WIT bindings and a small set of helpers. The current SDK crate version is 0.14.1, and it targets contract `kawi:plugin@0.14.0`. The crate and contract versions are separate: the SDK version tracks the Rust package release, while the contract version changes only with a WIT revision. The release workflow publishes the SDK on crates.io. It pins `wit-bindgen` 0.63.0. Components implement the async lifecycle exports and the exported `callback-handler.on-callback` function. The trim example and conformance suite build with the current SDK and contract and load the component under Wasmtime 50.0.5. A component built for a different WIT version fails before activation with an error naming the required and found versions and the rebuild step. Other languages work if they target the component model, but only Rust has an SDK and tested template today.
+The `kawi-plugin-sdk` crate re-exports the versioned WIT bindings and a small set of helpers. The current SDK crate version is 0.15.0, and it targets contract `kawi:plugin@0.15.0`. The crate and contract versions are separate: the SDK version tracks the Rust package release, while the contract version changes only with a WIT revision. The release workflow publishes the SDK on crates.io. It pins `wit-bindgen` 0.63.0. Components implement the async lifecycle exports and the exported `callback-handler.on-callback` function. The trim example and conformance suite build with the current SDK and contract and load the component under Wasmtime 50.0.5. A component built for a different WIT version fails before activation with an error naming the required and found versions and the rebuild step. Other languages work if they target the component model, but only Rust has an SDK and tested template today.
 
 ## Prerequisites
 
@@ -613,6 +613,7 @@ let all = config_read::get_all()?;
 
 - Positions use zero-based lines and UTF-8 byte columns, not character columns. A multibyte codepoint advances the byte column by its encoded length. Use `kawi_plugin_sdk::position_at` and `byte_offset` instead of counting characters.
 - `editor.get_state` returns a revision. Pass that revision to `editor.apply_edit`. A stale revision returns code `-32010`.
+- `editor_read::get_lines` and `editor_buffers::get_lines` return a bounded page of lines without copying the full buffer. Lines omit their terminators, `start_line` is zero-based, and a start at or past the end returns an empty range. Each call accepts at most 10000 lines and its response stays within the host response limit. Check the returned buffer and revision before using the lines.
 - `kawi_plugin_sdk::apply_edit_with_retry` fetches fresh state, rebuilds edits, and retries a bounded number of times. Declare `editor.read` and `editor.write` to use it.
 - `editor_execute::list_commands` returns only commands in the allowlist. `editor_execute::execute` runs a canonical built-in command. Plugin-defined commands, `keys.send`, and commands that require arguments are rejected. The editor runs the command before the host call returns.
 - `config_read::get` returns one effective setting value as `option<setting-value>`. `config_read::get_all` returns every effective setting. Values come from the manifest defaults overlaid with the user's `plugins.toml`. Invalid user values fall back to their defaults and are logged. Kawi reads the file on demand, so changes apply on the next call without restarting the plugin.
@@ -657,4 +658,4 @@ A denied call returns `-32012`. The component tried to use an interface it did n
 
 ## Honest scope
 
-The Rust SDK and template are the supported authoring path. Any language that can produce a component targeting `kawi:plugin@0.14.0` can work, but it must provide its own async bindings, UTF-8 position handling, stale-revision retry, and error mapping. The conformance suite is the source of truth for behavior across runtimes.
+The Rust SDK and template are the supported authoring path. Any language that can produce a component targeting `kawi:plugin@0.15.0` can work, but it must provide its own async bindings, UTF-8 position handling, stale-revision retry, and error mapping. The conformance suite is the source of truth for behavior across runtimes.

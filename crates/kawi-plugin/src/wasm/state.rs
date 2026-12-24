@@ -6,15 +6,15 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 use crate::error::PluginError;
 use crate::protocol::{
     ConfigGetParams, ConfigGetResult, ConfigListResult, DecorationScope, EditorExecuteParams,
-    GetStateParams, RpcError, SetDecorationsParams, SetDiagnosticsParams, SetStatuslineParams,
-    UiMessageParams, PLUGIN_UNAVAILABLE,
+    EditorGetLinesParams, GetStateParams, RpcError, SetDecorationsParams, SetDiagnosticsParams,
+    SetStatuslineParams, UiMessageParams, PLUGIN_UNAVAILABLE,
 };
 
 pub use super::bridge::{fail_pending, output_pipes, pending_calls, HostBridge, PendingCalls};
 
 use super::bindings::kawi::plugin::editor_signs::Sign as WitSign;
 use super::bindings::kawi::plugin::types::{
-    CommandInfo, Decoration, Edit, Error, ProcessOutput, Setting, SettingValue, State,
+    CommandInfo, Decoration, Edit, Error, LineRange, ProcessOutput, Setting, SettingValue, State,
 };
 use super::bindings::kawi::plugin::ui_statusline::StatuslineSegment as WitStatuslineSegment;
 use super::bindings::kawi::plugin::{
@@ -24,8 +24,8 @@ use super::bindings::kawi::plugin::{
 use super::byte_budget::NetworkBudget;
 use super::convert::{
     command_infos_from_json, decorations_to_protocol, diagnostics_to_protocol, error_from_rpc,
-    setting_value_from_json, settings_from_json, signs_to_protocol, state_from_json,
-    statusline_to_protocol,
+    line_range_from_json, setting_value_from_json, settings_from_json, signs_to_protocol,
+    state_from_json, statusline_to_protocol,
 };
 use super::limits::WasmLimits;
 use super::net::NetworkPolicy;
@@ -146,6 +146,18 @@ impl editor_read::Host for WasmState {
             .request("editor.get_state", params)
             .map_err(error_from_rpc)?;
         state_from_json(value).map_err(error_from_rpc)
+    }
+
+    fn get_lines(&mut self, start_line: u32, line_count: u32) -> Result<LineRange, Error> {
+        let params = serialize_params(EditorGetLinesParams {
+            start_line,
+            line_count,
+        })?;
+        let value = self
+            .bridge
+            .request("editor.get_lines", params)
+            .map_err(error_from_rpc)?;
+        line_range_from_json(value).map_err(error_from_rpc)
     }
 }
 
