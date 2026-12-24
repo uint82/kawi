@@ -101,6 +101,13 @@ impl PluginRuntime {
         self.timers.retain(|_, timer| timer.plugin != plugin);
     }
 
+    pub(super) fn clear_timers(&mut self, plugin: Option<&str>) {
+        match plugin {
+            Some(plugin) => self.clear_plugin_timers(plugin),
+            None => self.timers.clear(),
+        }
+    }
+
     pub(crate) fn timer_deadline(&self, now: Instant) -> Option<Duration> {
         self.timers
             .values()
