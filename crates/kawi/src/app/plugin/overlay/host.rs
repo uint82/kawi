@@ -40,6 +40,9 @@ impl App {
         let params: OverlayUpdateParams = serde_json::from_value(params).map_err(invalid_params)?;
         validate_overlay_update(&params)?;
         self.plugin_ui.validate_overlay(plugin, params.overlay)?;
+        self.plugin_overlays
+            .validate_active(plugin, params.overlay)?;
+        // Check active state before queueing focus so a rejected update does not swallow editor keys.
         if params.focus == Some(true) {
             self.plugin_ui.add_overlay_focus(plugin, params.overlay)?;
         }
