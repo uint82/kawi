@@ -128,10 +128,22 @@ pub fn contains_start_marker<'a>(chunks: impl IntoIterator<Item = &'a str>) -> b
                 return true;
             }
         }
-        if chunk.contains(START_MARKER) {
+        if contains_start_in(chunk) {
             return true;
         }
         trailing = trailing_marker_bytes(chunk, trailing);
+    }
+    false
+}
+
+fn contains_start_in(chunk: &str) -> bool {
+    let mut offset = 0;
+    while let Some(index) = chunk[offset..].find(char::from(MARKER_PREFIX)) {
+        let start = offset + index;
+        if chunk[start..].starts_with(START_MARKER) {
+            return true;
+        }
+        offset = start + 1;
     }
     false
 }
@@ -303,6 +315,12 @@ mod tests {
     #[test]
     fn ignores_chunks_without_start_marker() {
         assert!(!contains_start_marker(["<<<<<<", "a<<<<<<", "text"]));
+    }
+
+    #[test]
+    fn finds_start_marker_after_other_angle_brackets() {
+        assert!(contains_start_marker(["<a <<<<<<< HEAD"]));
+        assert!(!contains_start_marker(["<a <b <<<<<<"]));
     }
 
     #[test]
