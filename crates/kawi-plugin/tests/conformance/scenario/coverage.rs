@@ -141,6 +141,10 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires editor buffer state; covered by app plugin host API tests",
     },
     Uncovered {
+        name: "buffer.get_lines",
+        reason: "requires editor buffer state; covered by app plugin host API tests",
+    },
+    Uncovered {
         name: "buffer.open",
         reason:
             "requires a workspace and editor buffer state; covered by app plugin host API tests",
@@ -176,6 +180,10 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
     Uncovered {
         name: "window.close",
         reason: "requires editor window state; covered by app plugin host API tests",
+    },
+    Uncovered {
+        name: "editor.get_lines",
+        reason: "requires editor buffer state; covered by app plugin host API tests",
     },
     Uncovered {
         name: "editor.set_cursor",

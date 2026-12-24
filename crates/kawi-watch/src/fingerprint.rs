@@ -3,18 +3,34 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
-use kawi_buffer::content_hash;
+use kawi_buffer::source_hash;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fingerprint {
     stamp: Stamp,
-    hash: u64,
+    hash: Option<u64>,
 }
 
 impl Fingerprint {
     pub fn read(path: &Path) -> io::Result<Self> {
         let metadata = fs::metadata(path)?;
         Self::read_content(path, Stamp::from_metadata(&metadata))
+    }
+
+    pub fn from_metadata(path: &Path) -> io::Result<Self> {
+        let metadata = fs::metadata(path)?;
+        Ok(Self {
+            stamp: Stamp::from_metadata(&metadata),
+            hash: None,
+        })
+    }
+
+    pub fn from_source_hash(path: &Path, digest: &[u8; 32]) -> io::Result<Self> {
+        let metadata = fs::metadata(path)?;
+        Ok(Self {
+            stamp: Stamp::from_metadata(&metadata),
+            hash: Some(digest_hash(digest)),
+        })
     }
 
     pub fn refresh(path: &Path, previous: Option<&Self>) -> io::Result<Self> {
@@ -27,7 +43,13 @@ impl Fingerprint {
     }
 
     pub fn matches(&self, other: &Self) -> bool {
-        self.stamp.len == other.stamp.len && self.hash == other.hash
+        if self.stamp.len != other.stamp.len {
+            return false;
+        }
+        match (self.hash, other.hash) {
+            (Some(hash), Some(other)) => hash == other,
+            _ => self.stamp == other.stamp,
+        }
     }
 
     pub fn modified(&self) -> Option<SystemTime> {
@@ -38,9 +60,15 @@ impl Fingerprint {
         let bytes = fs::read(path)?;
         Ok(Self {
             stamp,
-            hash: content_hash(&bytes),
+            hash: Some(digest_hash(&source_hash(&bytes))),
         })
     }
+}
+
+fn digest_hash(digest: &[u8; 32]) -> u64 {
+    let mut prefix = [0u8; 8];
+    prefix.copy_from_slice(&digest[..8]);
+    u64::from_le_bytes(prefix)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,7 +126,7 @@ mod tests {
         let metadata = fs::metadata(&path).expect("metadata");
         let previous = Fingerprint {
             stamp: Stamp::from_metadata(&metadata),
-            hash: u64::MAX,
+            hash: Some(u64::MAX),
         };
         let refreshed = Fingerprint::refresh(&path, Some(&previous)).expect("refresh");
         assert_eq!(refreshed, previous);
@@ -111,12 +139,43 @@ mod tests {
         let metadata = fs::metadata(&path).expect("metadata");
         let previous = Fingerprint {
             stamp: Stamp::from_metadata(&metadata),
-            hash: u64::MAX,
+            hash: Some(u64::MAX),
         };
         fs::write(&path, "beta and a longer body\n").expect("change");
         let refreshed = Fingerprint::refresh(&path, Some(&previous)).expect("refresh");
         assert_ne!(refreshed, previous);
         assert!(refreshed.matches(&Fingerprint::read(&path).expect("read")));
+        fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn metadata_fingerprint_reuses_matching_metadata() {
+        let (dir, path) = temp_file("metadata_reuse");
+        let metadata = Fingerprint::from_metadata(&path).expect("metadata");
+        let refreshed = Fingerprint::refresh(&path, Some(&metadata)).expect("refresh");
+        assert_eq!(refreshed, metadata);
+        assert!(metadata.matches(&refreshed));
+        fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn metadata_fingerprint_detects_changed_content() {
+        let (dir, path) = temp_file("metadata_changed");
+        let metadata = Fingerprint::from_metadata(&path).expect("metadata");
+        fs::write(&path, "beta and a longer body\n").expect("change");
+        let refreshed = Fingerprint::refresh(&path, Some(&metadata)).expect("refresh");
+        assert!(!metadata.matches(&refreshed));
+        assert!(refreshed.matches(&Fingerprint::read(&path).expect("read")));
+        fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn from_source_hash_matches_reading_the_file() {
+        let (dir, path) = temp_file("source_hash");
+        let bytes = fs::read(&path).expect("read");
+        let digest = source_hash(&bytes);
+        let from_digest = Fingerprint::from_source_hash(&path, &digest).expect("from digest");
+        assert_eq!(from_digest, Fingerprint::read(&path).expect("read"));
         fs::remove_dir_all(dir).expect("cleanup");
     }
 }

@@ -1,15 +1,18 @@
 use std::collections::BTreeMap;
 use std::fs;
 
+use kawi_buffer::Buffer;
 use kawi_plugin::{
     BufferInfo as PluginBufferInfo, BufferState, Capability, EffectiveCapabilities,
-    HostEnvironment, PluginHostEvent, PluginStatus, Scope, BUFFER_MODIFIED, BUFFER_NOT_ACTIVE,
-    BUFFER_NOT_FOUND, BUFFER_NOT_OWNED, CAPABILITY_DENIED, MODE_NOT_SUPPORTED, OPTION_NOT_FOUND,
+    HostEnvironment, LineRange, PluginHostEvent, PluginStatus, RpcError, Scope, BUFFER_MODIFIED,
+    BUFFER_NOT_ACTIVE, BUFFER_NOT_FOUND, BUFFER_NOT_OWNED, CAPABILITY_DENIED,
+    MAX_HOST_RESPONSE_BYTES, MAX_LINE_RANGE_LINES, MODE_NOT_SUPPORTED, OPTION_NOT_FOUND,
 };
 use serde_json::{json, Value};
 
 use super::common::{app, temp_dir, write_manifest};
 use crate::app::App;
+use crate::keymap::Flavor;
 
 mod automation;
 mod events;
@@ -55,6 +58,110 @@ fn lists_buffers_and_reads_their_state() {
 
     let error =
         request(&mut app, "buffer.get", json!({ "buffer": 99 })).expect_err("unknown buffer");
+    assert_eq!(error.code, BUFFER_NOT_FOUND);
+}
+
+#[test]
+fn buffer_get_lines_reads_an_inactive_buffer() {
+    let mut app = app();
+    let number = app.editor.create_scratch_buffer("one\ntwo\nthree", false);
+    let value = request(
+        &mut app,
+        "buffer.get_lines",
+        json!({ "buffer": number, "start_line": 1, "line_count": 2 }),
+    )
+    .expect("lines");
+    let range: LineRange = serde_json::from_value(value).expect("line range");
+    assert_eq!(range.buffer, number as u64);
+    assert_eq!(range.start_line, 1);
+    assert_eq!(range.lines, vec!["two", "three"]);
+}
+
+#[test]
+fn buffer_get_lines_returns_empty_past_the_end() {
+    let mut app = app();
+    let value = request(
+        &mut app,
+        "buffer.get_lines",
+        json!({ "buffer": 1, "start_line": 3, "line_count": 2 }),
+    )
+    .expect("lines");
+    let range: LineRange = serde_json::from_value(value).expect("line range");
+    assert!(range.lines.is_empty());
+}
+
+#[test]
+fn buffer_get_lines_reports_missing_buffers_before_count_checks() {
+    let mut app = app();
+    let error = request(
+        &mut app,
+        "buffer.get_lines",
+        json!({ "buffer": 99, "start_line": 0, "line_count": MAX_LINE_RANGE_LINES + 1 }),
+    )
+    .unwrap_err();
+    assert_eq!(error.code, BUFFER_NOT_FOUND);
+}
+
+#[test]
+fn buffer_get_lines_rejects_counts_above_the_line_limit() {
+    let mut app = app();
+    let error = request(
+        &mut app,
+        "buffer.get_lines",
+        json!({ "buffer": 1, "start_line": 0, "line_count": MAX_LINE_RANGE_LINES + 1 }),
+    )
+    .unwrap_err();
+    assert_eq!(error.code, kawi_plugin::INVALID_PARAMS);
+}
+
+#[test]
+fn buffer_get_lines_rejects_a_line_at_the_host_response_limit() {
+    let text = "x".repeat(MAX_HOST_RESPONSE_BYTES);
+    let mut app = App::new(Buffer::from_string(&text), Flavor::Vim);
+    let error = request(
+        &mut app,
+        "buffer.get_lines",
+        json!({ "buffer": 1, "start_line": 0, "line_count": 1 }),
+    )
+    .unwrap_err();
+    assert_eq!(error, RpcError::response_too_large());
+}
+
+#[test]
+fn buffer_get_rejects_text_at_the_host_response_limit() {
+    let text = "x".repeat(MAX_HOST_RESPONSE_BYTES);
+    let mut app = App::new(Buffer::from_string(&text), Flavor::Vim);
+    let error = request(
+        &mut app,
+        "buffer.get",
+        json!({ "buffer": 1, "include_text": true }),
+    )
+    .unwrap_err();
+    assert_eq!(error, RpcError::response_too_large());
+}
+
+#[test]
+fn buffer_get_omits_oversized_text_when_not_requested() {
+    let text = "x".repeat(MAX_HOST_RESPONSE_BYTES);
+    let mut app = App::new(Buffer::from_string(&text), Flavor::Vim);
+    let value = request(
+        &mut app,
+        "buffer.get",
+        json!({ "buffer": 1, "include_text": false }),
+    )
+    .unwrap();
+    assert!(value["text"].is_null());
+}
+
+#[test]
+fn buffer_get_reports_missing_buffers_before_text_size_checks() {
+    let mut app = app();
+    let error = request(
+        &mut app,
+        "buffer.get",
+        json!({ "buffer": 99, "include_text": true }),
+    )
+    .unwrap_err();
     assert_eq!(error.code, BUFFER_NOT_FOUND);
 }
 

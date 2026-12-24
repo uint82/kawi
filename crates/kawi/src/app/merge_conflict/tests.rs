@@ -33,6 +33,13 @@ fn occur(text: &str, line: usize) -> App {
 }
 
 #[test]
+fn large_buffers_skip_conflict_scanning() {
+    let text = format!("{CONFLICT}{}", "x".repeat(super::sync::MAX_SCAN_BYTES));
+    let app = App::new(Buffer::from_string(&text), Flavor::Vim);
+    assert!(app.merge_conflict.blocks().is_empty());
+}
+
+#[test]
 fn sync_places_conflict_signs_on_block_starts() {
     let app = app(CONFLICT);
     let signs = app.view_signs().expect("signs");

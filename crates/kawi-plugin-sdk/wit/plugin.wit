@@ -1,4 +1,4 @@
-package kawi:plugin@0.14.0;
+package kawi:plugin@0.15.0;
 
 interface types {
   record position {
@@ -26,6 +26,13 @@ interface types {
     language: option<string>,
     modified: bool,
     text: option<string>,
+  }
+
+  record line-range {
+    buffer: u64,
+    revision: u64,
+    start-line: u32,
+    lines: list<string>,
   }
 
   record window-info {
@@ -323,8 +330,9 @@ interface types {
 }
 
 interface editor-read {
-  use types.{state, error};
+  use types.{state, line-range, error};
   get-state: func(include-text: bool) -> result<state, error>;
+  get-lines: func(start-line: u32, line-count: u32) -> result<line-range, error>;
 }
 
 interface editor-write {
@@ -339,9 +347,10 @@ interface editor-execute {
 }
 
 interface editor-buffers {
-  use types.{buffer-info, buffer-state, error};
+  use types.{buffer-info, buffer-state, line-range, error};
   list-buffers: func() -> result<list<buffer-info>, error>;
   get: func(buffer: u64, include-text: bool) -> result<buffer-state, error>;
+  get-lines: func(buffer: u64, start-line: u32, line-count: u32) -> result<line-range, error>;
 }
 
 interface editor-buffers-write {

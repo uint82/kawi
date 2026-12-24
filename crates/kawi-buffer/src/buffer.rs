@@ -2,7 +2,6 @@ use anyhow::{Context, Result};
 use ropey::Rope;
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
-use std::fs;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,6 +13,7 @@ use crate::history::History;
 use crate::history_persist::PersistedHistory;
 use crate::line_adjust::{self, LineAdjust};
 use crate::line_ending::{self, LineEnding};
+use crate::load;
 use crate::text_edit::TextEdit;
 use crate::unicode;
 use crate::write;
@@ -62,9 +62,17 @@ impl Buffer {
     }
 
     fn build(id: String, text: &str, line_ending: LineEnding) -> Self {
+        Self::from_rope(
+            id,
+            Rope::from_str(&line_ending::normalize(text)),
+            line_ending,
+        )
+    }
+
+    fn from_rope(id: String, rope: Rope, line_ending: LineEnding) -> Self {
         Self {
             id,
-            rope: Rope::from_str(&line_ending::normalize(text)),
+            rope,
             path: None,
             history: History::new(),
             revision: 0,
@@ -85,14 +93,22 @@ impl Buffer {
         }
     }
 
+    fn from_loaded(path: &str, loaded: load::LoadedText) -> Self {
+        let mut buffer = Self::from_rope(next_id(), loaded.rope, loaded.line_ending);
+        buffer.path = Some(path.to_string());
+        buffer.source_hash = loaded.source_hash;
+        buffer
+    }
+
     pub fn from_file(path: &str) -> Result<Self> {
-        let bytes = fs::read(path).with_context(|| format!("failed to open {path}"))?;
-        Self::from_bytes_with_path(bytes, path)
+        let loaded =
+            load::read_file(Path::new(path)).with_context(|| format!("failed to open {path}"))?;
+        Ok(Self::from_loaded(path, loaded))
     }
 
     pub fn open(path: &str) -> Result<Self> {
-        match fs::read(path) {
-            Ok(bytes) => Self::from_bytes_with_path(bytes, path),
+        match load::read_file(Path::new(path)) {
+            Ok(loaded) => Ok(Self::from_loaded(path, loaded)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let mut buffer = Self::from_string("");
                 buffer.path = Some(path.to_string());
@@ -102,20 +118,6 @@ impl Buffer {
         }
     }
 
-    fn from_bytes_with_path(bytes: Vec<u8>, path: &str) -> Result<Self> {
-        let source_hash = sha256(&bytes);
-        let text = String::from_utf8(bytes).with_context(|| format!("failed to open {path}"))?;
-        let mut buffer = Self::from_text_with_path(&text, path);
-        buffer.source_hash = Some(source_hash);
-        Ok(buffer)
-    }
-
-    fn from_text_with_path(text: &str, path: &str) -> Self {
-        let mut buffer = Self::from_string(text);
-        buffer.path = Some(path.to_string());
-        buffer
-    }
-
     pub fn reload_from_disk(&mut self) -> Result<()> {
         if self.readonly {
             return Ok(());
@@ -123,23 +125,17 @@ impl Buffer {
         let Some(path) = self.path.clone() else {
             anyhow::bail!("no file name");
         };
-        let (text, source_hash) = match fs::read(&path) {
-            Ok(bytes) => {
-                let hash = sha256(&bytes);
-                let text =
-                    String::from_utf8(bytes).with_context(|| format!("failed to open {path}"))?;
-                (text, Some(hash))
+        let (rope, line_ending, source_hash) = match load::read_file(Path::new(&path)) {
+            Ok(loaded) => (loaded.rope, loaded.line_ending, loaded.source_hash),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                (Rope::new(), LineEnding::Lf, None)
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (String::new(), None),
             Err(error) => {
                 return Err(error).with_context(|| format!("failed to open {path}"));
             }
         };
-        self.line_ending = LineEnding::detect(&text);
-        let old = std::mem::replace(
-            &mut self.rope,
-            Rope::from_str(&line_ending::normalize(&text)),
-        );
+        self.line_ending = line_ending;
+        let old = std::mem::replace(&mut self.rope, rope);
         self.record_rope_diff(&old);
         self.source_hash = source_hash;
         self.touch();
@@ -1316,10 +1312,6 @@ fn next_id() -> String {
         .as_nanos();
     let counter = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     format!("{}-{:x}-{:x}", std::process::id(), nanos, counter)
-}
-
-fn sha256(bytes: &[u8]) -> [u8; 32] {
-    Sha256::digest(bytes).into()
 }
 
 struct HashingWriter<'a, W> {

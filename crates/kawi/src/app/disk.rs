@@ -24,7 +24,11 @@ impl App {
 
     pub(super) fn sync_watched_files(&mut self) {
         let files = self.open_files();
-        let Some(parents) = self.disk.sync(&files) else {
+        let editor = &self.editor;
+        let Some(parents) = self
+            .disk
+            .sync(&files, |number| editor.buffer_source_hash(number))
+        else {
             return;
         };
         if let Some(watcher) = self.file_watch.as_ref() {

@@ -5,6 +5,8 @@ use ropey::{Rope, RopeSlice};
 
 use super::MergeConflictState;
 
+pub(super) const MAX_SCAN_BYTES: usize = 8 * 1024 * 1024;
+
 struct Line<'a>(Cow<'a, str>);
 
 impl AsRef<str> for Line<'_> {
@@ -27,7 +29,13 @@ impl MergeConflictState {
         revision: u64,
         rope: &Rope,
     ) -> bool {
-        let blocks = conflict::parse(rope.lines().map(rope_line));
+        let blocks = if rope.len_bytes() <= MAX_SCAN_BYTES
+            && conflict::contains_start_marker(rope.chunks())
+        {
+            conflict::parse(rope.lines().map(rope_line))
+        } else {
+            Vec::new()
+        };
         self.replace_blocks(buffer_id, revision, blocks)
     }
 

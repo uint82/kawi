@@ -89,6 +89,77 @@ pub struct DiagnosticsChangedEvent {
     pub diagnostics: Vec<DiagnosticSummary>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BufferEnterEvent {
+    pub buffer: u64,
+    pub path: Option<String>,
+    pub language: Option<String>,
+    pub revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BufferLeaveEvent {
+    pub buffer: u64,
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WindowEnterEvent {
+    pub window: u64,
+    pub buffer: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WindowLeaveEvent {
+    pub window: u64,
+    pub buffer: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CursorMovedEvent {
+    pub buffer: u64,
+    pub cursor: Position,
+    pub selection: Option<Selection>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SelectionChangedEvent {
+    pub buffer: u64,
+    pub selection: Option<Selection>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FocusChangedEvent {
+    pub window: u64,
+    pub buffer: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WindowCreatedEvent {
+    pub window: u64,
+    pub buffer: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WindowClosedEvent {
+    pub window: u64,
+    pub buffer: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LanguageChangedEvent {
+    pub buffer: u64,
+    pub path: Option<String>,
+    pub previous: Option<String>,
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UserEvent {
+    pub name: String,
+    pub payload: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,75 +235,4 @@ mod tests {
             );
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct BufferEnterEvent {
-    pub buffer: u64,
-    pub path: Option<String>,
-    pub language: Option<String>,
-    pub revision: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct BufferLeaveEvent {
-    pub buffer: u64,
-    pub path: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct WindowEnterEvent {
-    pub window: u64,
-    pub buffer: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct WindowLeaveEvent {
-    pub window: u64,
-    pub buffer: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct CursorMovedEvent {
-    pub buffer: u64,
-    pub cursor: Position,
-    pub selection: Option<Selection>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SelectionChangedEvent {
-    pub buffer: u64,
-    pub selection: Option<Selection>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct FocusChangedEvent {
-    pub window: u64,
-    pub buffer: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct WindowCreatedEvent {
-    pub window: u64,
-    pub buffer: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct WindowClosedEvent {
-    pub window: u64,
-    pub buffer: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct LanguageChangedEvent {
-    pub buffer: u64,
-    pub path: Option<String>,
-    pub previous: Option<String>,
-    pub language: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct UserEvent {
-    pub name: String,
-    pub payload: Option<String>,
 }

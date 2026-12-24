@@ -1,20 +1,20 @@
 use super::super::bindings::kawi::plugin::types::{
-    BufferInfo as WitBufferInfo, BufferState as WitBufferState, Edit, Error,
+    BufferInfo as WitBufferInfo, BufferState as WitBufferState, Edit, Error, LineRange,
     OptionInfo as WitOptionInfo, Position as WitPosition, State, WindowInfo as WitWindowInfo,
 };
 use super::super::bindings::kawi::plugin::{
     editor_buffers, editor_buffers_write, editor_control, editor_windows, options_read,
 };
 use super::super::convert::{
-    buffer_infos_from_json, buffer_state_from_json, error_from_rpc, option_info_from_json,
-    option_infos_from_json, position_to_protocol, selection_to_protocol, split_direction_name,
-    window_info_from_json, window_infos_from_json,
+    buffer_infos_from_json, buffer_state_from_json, error_from_rpc, line_range_from_json,
+    option_info_from_json, option_infos_from_json, position_to_protocol, selection_to_protocol,
+    split_direction_name, window_info_from_json, window_infos_from_json,
 };
 use super::{apply_edit, serialize_params, WasmState};
 use crate::protocol::{
-    BufferCloseParams, BufferCreateParams, BufferGetParams, BufferOpenParams, OptionsGetParams,
-    OptionsListParams, SetCursorParams, SetModeParams, SetSelectionParams, WindowCloseParams,
-    WindowOpenParams, WindowParams,
+    BufferCloseParams, BufferCreateParams, BufferGetLinesParams, BufferGetParams, BufferOpenParams,
+    OptionsGetParams, OptionsListParams, SetCursorParams, SetModeParams, SetSelectionParams,
+    WindowCloseParams, WindowOpenParams, WindowParams,
 };
 
 impl editor_buffers::Host for WasmState {
@@ -36,6 +36,24 @@ impl editor_buffers::Host for WasmState {
             .request("buffer.get", params)
             .map_err(error_from_rpc)?;
         buffer_state_from_json(value).map_err(error_from_rpc)
+    }
+
+    fn get_lines(
+        &mut self,
+        buffer: u64,
+        start_line: u32,
+        line_count: u32,
+    ) -> Result<LineRange, Error> {
+        let params = serialize_params(BufferGetLinesParams {
+            buffer,
+            start_line,
+            line_count,
+        })?;
+        let value = self
+            .bridge
+            .request("buffer.get_lines", params)
+            .map_err(error_from_rpc)?;
+        line_range_from_json(value).map_err(error_from_rpc)
     }
 }
 

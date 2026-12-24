@@ -92,6 +92,20 @@ pub struct GetStateParams {
     pub include_text: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EditorGetLinesParams {
+    pub start_line: u32,
+    pub line_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LineRange {
+    pub buffer: u64,
+    pub revision: u64,
+    pub start_line: u32,
+    pub lines: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetStateResult {
     pub buffer: u64,

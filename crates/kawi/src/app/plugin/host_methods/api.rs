@@ -23,6 +23,7 @@ pub(super) fn handle(
     match method {
         "buffer.list" => app.plugin_buffer_list(),
         "buffer.get" => app.plugin_buffer_get(params),
+        "buffer.get_lines" => app.plugin_buffer_get_lines(params),
         "buffer.open" => app.plugin_buffer_open(plugin, params),
         "buffer.apply_edit" => app.plugin_buffer_apply_edit(plugin, params),
         "buffer.create" => app.plugin_buffer_create(plugin, params),

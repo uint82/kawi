@@ -27,6 +27,13 @@ pub(super) fn lookup(name: &str) -> Option<ApiSignatureMetadata> {
             "null",
         ),
         "editor.execute" => signature(parameters![required("command", "string")], "null"),
+        "editor.get_lines" => signature(
+            parameters![
+                required("start_line", "integer"),
+                required("line_count", "integer"),
+            ],
+            "LineRange",
+        ),
         "editor.get_state" => signature(
             parameters![optional("include_text", "boolean")],
             "GetStateResult",

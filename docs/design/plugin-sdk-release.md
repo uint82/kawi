@@ -8,7 +8,7 @@ Set the `CARGO_REGISTRY_TOKEN` repository secret to a crates.io API token with p
 
 ## Versioning
 
-`kawi-plugin-sdk` is versioned independently from the editor and the WIT package. The WIT package version identifies the plugin contract; the current package is `kawi:plugin@0.14.0`. The SDK crate version identifies the Rust package release. Each SDK release targets one WIT package version.
+`kawi-plugin-sdk` is versioned independently from the editor and the WIT package. The WIT package version identifies the plugin contract; the current package is `kawi:plugin@0.15.0`. The SDK crate version identifies the Rust package release. Each SDK release targets one WIT package version.
 
 The SDK follows Cargo SemVer. Before 1.0, Cargo treats a minor version as the breaking boundary. During Experimental, every contract revision bumps the WIT minor version, for example from `kawi:plugin@0.14.0` to `kawi:plugin@0.15.0`. A contract revision also bumps the SDK minor version because the target contract changed. The SDK version comes from its own release history rather than from the WIT version: in the current example both move from `0.14.0` to `0.15.0`, but the numbers are not derived from each other and an SDK-only release can move the SDK while the contract stays fixed.
 

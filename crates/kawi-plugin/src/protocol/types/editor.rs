@@ -29,6 +29,13 @@ pub struct BufferGetParams {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BufferGetLinesParams {
+    pub buffer: u64,
+    pub start_line: u32,
+    pub line_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BufferOpenParams {
     pub path: String,
 }

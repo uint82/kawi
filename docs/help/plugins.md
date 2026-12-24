@@ -5,7 +5,7 @@ related = ["plugin-capabilities", "plugin-authoring", "keymaps", "configuration"
 ---
 # Plugins
 
-Plugins are an experimental escape hatch, not part of the stable editor surface. The component contract is `kawi:plugin@0.14.0`, and the plugin API is Experimental. The runtime is built by default; `--no-default-features` builds Kawi without it. Contract changes ship in coordinated revisions that require rebuilding components.
+Plugins are an experimental escape hatch, not part of the stable editor surface. The component contract is `kawi:plugin@0.15.0`, and the plugin API is Experimental. The runtime is built by default; `--no-default-features` builds Kawi without it. Contract changes ship in coordinated revisions that require rebuilding components.
 
 Kawi installs managed plugins from GitHub releases. A managed plugin is a WebAssembly component with a versioned manifest. Kawi verifies the signed release tag, pins the resolved commit, signer, and checksum, and enables the plugin after one confirmation. There is no permission file and no per-capability prompt. Installing or updating a plugin is the trust decision.
 
@@ -189,6 +189,7 @@ Kawi sends diagnostics from LSP and tasks to plugins. A plugin with `diagnostics
 ## Host methods
 
 - `editor.get_state` returns the buffer identifier, revision, path, language, mode, cursor, selection, and optionally the full text.
+- `editor.get_lines` returns a bounded page of lines from the active buffer with its identifier and revision. `buffer.get_lines` reads a listed buffer by identifier. Lines omit terminators, and at most 10000 lines fit in one request.
 - `editor.apply_edit` applies text edits only when the supplied buffer identifier and revision match the current buffer. Stale edits are rejected and the buffer is unchanged.
 - `editor.execute` runs a built-in editor command from the declared allowlist. Plugin commands and commands that require arguments are rejected.
 - `editor.list_commands` returns the allowed canonical command IDs, descriptions, and aliases.

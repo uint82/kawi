@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 
 const WIT: &[u8] = include_bytes!("../wit/plugin.wit");
-const FROZEN_SHA256: &str = "71522d4b42d9efe4dafee4be95a7709221784b328a334a2b3f29db306d0cfacd";
+const FROZEN_SHA256: &str = "9e1f752a8cbe2c0e90910e69610aec9153609775d53e08356e85dcf7ff228784";
 
 #[test]
 fn plugin_wit_is_frozen() {

@@ -1,14 +1,15 @@
 use std::path::Path;
 
-use kawi_editor::BufferError;
+use kawi_editor::{BufferError, BufferInfo as EditorBufferInfo};
 use kawi_plugin::{
-    ApplyEditParams, BufferCloseParams, BufferCreateParams, BufferGetParams, BufferInfo,
-    BufferOpenParams, BufferState, Capability, RpcError, INTERNAL_ERROR,
+    ApplyEditParams, BufferCloseParams, BufferCreateParams, BufferGetLinesParams, BufferGetParams,
+    BufferInfo, BufferOpenParams, BufferState, Capability, RpcError, INTERNAL_ERROR,
 };
 use serde_json::Value;
 
 use super::super::super::super::App;
-use super::super::{invalid_params, json_result};
+use super::super::lines::line_range;
+use super::super::{ensure_response_text_fits, invalid_params, json_result};
 use super::ensure_active_buffer;
 
 impl App {
@@ -31,9 +32,29 @@ impl App {
     pub(super) fn plugin_buffer_get(&self, params: Value) -> Result<Value, RpcError> {
         let params: BufferGetParams = serde_json::from_value(params).map_err(invalid_params)?;
         let state = self
-            .buffer_state(params.buffer, params.include_text)
+            .buffer_state(params.buffer, params.include_text)?
             .ok_or_else(|| RpcError::buffer_not_found(params.buffer))?;
         json_result(state)
+    }
+
+    pub(super) fn plugin_buffer_get_lines(&self, params: Value) -> Result<Value, RpcError> {
+        let params: BufferGetLinesParams =
+            serde_json::from_value(params).map_err(invalid_params)?;
+        let info = self
+            .buffer_info(params.buffer)
+            .ok_or_else(|| RpcError::buffer_not_found(params.buffer))?;
+        let snapshot = self
+            .editor
+            .buffer_snapshot(info.number)
+            .ok_or_else(|| RpcError::buffer_not_found(params.buffer))?;
+        let range = line_range(
+            &snapshot,
+            params.buffer,
+            info.revision,
+            params.start_line,
+            params.line_count,
+        )?;
+        json_result(range)
     }
 
     pub(super) fn plugin_buffer_open(
@@ -51,7 +72,7 @@ impl App {
             .map_err(|diagnostic| RpcError::invalid_params(diagnostic.render()))?;
         let buffer = self.editor.buffer_number() as u64;
         let state = self
-            .buffer_state(buffer, false)
+            .buffer_state(buffer, false)?
             .ok_or_else(|| RpcError::buffer_not_found(buffer))?;
         json_result(state)
     }
@@ -66,7 +87,7 @@ impl App {
         let buffer = number as u64;
         self.plugins.claim_buffer(plugin, buffer);
         let state = self
-            .buffer_state(buffer, false)
+            .buffer_state(buffer, false)?
             .ok_or_else(|| RpcError::buffer_not_found(buffer))?;
         json_result(state)
     }
@@ -119,22 +140,41 @@ impl App {
         self.plugin_apply_edit(params)
     }
 
-    fn buffer_state(&self, buffer: u64, include_text: bool) -> Option<BufferState> {
+    fn buffer_info(&self, buffer: u64) -> Option<EditorBufferInfo> {
         let number = usize::try_from(buffer).ok()?;
-        let info = self
-            .editor
+        self.editor
             .buffer_infos()
             .into_iter()
-            .find(|info| info.number == number)?;
-        Some(BufferState {
+            .find(|info| info.number == number)
+    }
+
+    fn buffer_state(
+        &self,
+        buffer: u64,
+        include_text: bool,
+    ) -> Result<Option<BufferState>, RpcError> {
+        let Some(info) = self.buffer_info(buffer) else {
+            return Ok(None);
+        };
+        let Some(modified) = self.editor.buffer_is_dirty(info.number) else {
+            return Ok(None);
+        };
+        let text = if include_text {
+            let Some(snapshot) = self.editor.buffer_snapshot(info.number) else {
+                return Ok(None);
+            };
+            ensure_response_text_fits(snapshot.len_bytes())?;
+            Some(snapshot.to_string())
+        } else {
+            None
+        };
+        Ok(Some(BufferState {
             buffer,
             revision: info.revision,
-            modified: self.editor.buffer_is_dirty(number)?,
-            text: include_text
-                .then(|| self.editor.buffer_text(number))
-                .flatten(),
+            modified,
+            text,
             path: info.path,
             language: info.language,
-        })
+        }))
     }
 }

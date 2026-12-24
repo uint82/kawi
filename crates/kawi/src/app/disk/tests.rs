@@ -51,6 +51,17 @@ fn reloads_clean_buffers_and_preserves_the_cursor() {
 }
 
 #[test]
+fn initial_disk_fingerprint_matches_the_file() {
+    let dir = temp_dir("initial_fingerprint");
+    let path = dir.join("a.txt");
+    fs::write(&path, "alpha\n").expect("write");
+    let app = app_with(&dir, "a.txt");
+    let expected = kawi_watch::Fingerprint::read(&path).expect("fingerprint");
+    assert_eq!(app.disk.fingerprint(1), Some(expected));
+    fs::remove_dir_all(dir).expect("cleanup");
+}
+
+#[test]
 fn identical_content_does_not_reload() {
     let dir = temp_dir("same");
     let path = dir.join("a.txt");
