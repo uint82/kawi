@@ -447,6 +447,7 @@ impl App {
     pub fn run(&mut self) -> Result<()> {
         crate::recovery::install_panic_hook();
         self.sync_viewport_size();
+        self.start_syntax_prewarm();
         self.events.start_input_thread()?;
         self.events.start_signal_handlers()?;
         self.start_file_watch();
@@ -778,20 +779,25 @@ impl App {
                 return true;
             }
             self.shift_syntax_spans(&request);
-            self.syntax_text = request.text.clone();
-            self.syntax_text_revision = request.key.revision;
-            let wake = self.events.wake();
-            let service = self
-                .syntax
-                .get_or_insert_with(|| SyntaxService::with_wake(wake));
-            self.syntax_latest = service.submit(request);
-            self.syntax_pending = true;
-            self.syntax_key = Some(key);
+            self.queue_syntax_request(request);
             return false;
         }
         self.syntax_pending = false;
         self.apply_syntax_results();
         false
+    }
+
+    fn queue_syntax_request(&mut self, request: SyntaxRequest) {
+        let key = request.key;
+        self.syntax_text = request.text.clone();
+        self.syntax_text_revision = key.revision;
+        let wake = self.events.wake();
+        let service = self
+            .syntax
+            .get_or_insert_with(|| SyntaxService::with_wake(wake));
+        self.syntax_latest = service.submit(request);
+        self.syntax_pending = true;
+        self.syntax_key = Some(key);
     }
 
     fn shift_syntax_spans(&mut self, request: &SyntaxRequest) {
