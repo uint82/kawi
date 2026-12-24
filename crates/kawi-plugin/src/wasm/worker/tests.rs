@@ -276,4 +276,5 @@ mod events;
 #[cfg(unix)]
 mod fs;
 mod imports;
+mod shutdown;
 mod timeout;

@@ -174,7 +174,8 @@ impl WasmWorkerHandle {
         self.cancellation.request_shutdown();
         self.cancel_pending("plugin stopped");
         self.wake_operations();
-        let _ = self.commands.send(WasmCommand::Shutdown);
+        // Cancellation lets the worker exit even when the bounded queue is full.
+        let _ = self.commands.try_send(WasmCommand::Shutdown);
     }
 
     fn cancel_pending(&self, reason: &str) {
