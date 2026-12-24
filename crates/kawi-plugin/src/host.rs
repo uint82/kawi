@@ -6,7 +6,10 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
-use crate::capability::{is_event_allowed, Capability, CapabilityRegistry};
+use crate::capability::{
+    is_callback_allowed, is_event_allowed, is_timer_callback_allowed, Capability,
+    CapabilityRegistry,
+};
 use crate::environment::HostEnvironment;
 use crate::error::PluginError;
 use crate::jobs::JobManager;
@@ -115,6 +118,9 @@ impl PluginHost {
             .workers
             .get(plugin)
             .ok_or_else(|| PluginError::Spawn(format!("unknown plugin: {plugin}")))?;
+        if !is_callback_allowed(&self.capabilities, plugin, event) {
+            return Ok(NotifyOutcome::Denied);
+        }
         if payload_too_large(&payload) {
             return Ok(NotifyOutcome::Overflow);
         }
@@ -131,6 +137,9 @@ impl PluginHost {
             .workers
             .get(plugin)
             .ok_or_else(|| PluginError::Spawn(format!("unknown plugin: {plugin}")))?;
+        if !is_timer_callback_allowed(&self.capabilities, plugin) {
+            return Ok(NotifyOutcome::Denied);
+        }
         worker.timer_callback(timer, payload)
     }
 

@@ -269,6 +269,7 @@ fn forwards_events_to_a_wasm_component() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+mod authorization;
 mod editor;
 mod errors;
 mod events;
