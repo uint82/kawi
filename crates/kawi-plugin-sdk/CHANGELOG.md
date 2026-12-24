@@ -1,3 +1,16 @@
+## 0.15.0 - 2026-12-25
+
+### Breaking
+
+- Bump the SDK and WIT package to 0.15.0 (`kawi:plugin@0.15.0`).
+- Components built against `kawi:plugin@0.14.0` must be rebuilt with this release.
+
+### Added
+
+- Add `editor_read::get_lines` and `editor_buffers::get_lines` for bounded line reads without copying the full buffer.
+- Add the `line-range` record with the buffer ID, revision, start line, and snapshot lines.
+- Range reads omit line terminators, cap requests at 10000 lines, return an empty range at or past EOF, and reject larger requests with `INVALID_PARAMS`.
+
 ## 0.14.1 - 2026-12-22
 
 ### Added
