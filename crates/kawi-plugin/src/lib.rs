@@ -1,6 +1,7 @@
 mod api_maturity;
 pub mod api_metadata;
 pub mod capability;
+mod component_reader;
 mod decoration_group;
 
 pub const NETWORK_WARNING_PREFIX: &str = "network warning: ";

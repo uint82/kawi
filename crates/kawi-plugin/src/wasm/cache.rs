@@ -8,9 +8,12 @@ use sha2::{Digest, Sha256};
 use wasmtime::component::Component;
 use wasmtime::Engine;
 
+use crate::component_reader::{read_component, MAX_COMPONENT_BYTES};
+
 const CHECKSUM_BYTES: usize = 32;
 const CHECKSUM_DOMAIN: &[u8] = b"kawi.wasm.cache.v1\0";
 const CHECKSUM_KEY_SEPARATOR: &[u8] = b"\0";
+const MAX_CACHE_ENTRY_BYTES: u64 = MAX_COMPONENT_BYTES + CHECKSUM_BYTES as u64;
 
 static CACHE_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(1);
@@ -29,7 +32,7 @@ pub(crate) fn load(engine: &Engine, dir: &Path, hash: &str) -> Option<Component>
     if !metadata.is_file() {
         return None;
     }
-    let bytes = fs::read(&path).ok();
+    let bytes = read_component(&path, MAX_CACHE_ENTRY_BYTES).ok();
     if let Some(component) = bytes
         .as_deref()
         .and_then(|bytes| deserialize_verified(engine, hash, bytes))

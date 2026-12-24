@@ -5,6 +5,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use super::PluginManifest;
+use crate::component_reader::{read_component, MAX_COMPONENT_BYTES};
 
 const SHA256_PREFIX: &str = "sha256:";
 const SHA256_HEX_LEN: usize = 64;
@@ -69,10 +70,17 @@ fn validate_wasm(manifest: &mut PluginManifest, dir: &Path) -> Artifact {
         Ok(path) => path,
         Err(message) => return Artifact::disabled(message, None),
     };
-    let (bytes, computed) = match read_component(&path) {
-        Ok(component) => component,
-        Err(message) => return Artifact::disabled(message, None),
+    let bytes = match read_component(&path, MAX_COMPONENT_BYTES) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            return Artifact::disabled(
+                format!("cannot read component {}: {error}", path.display()),
+                None,
+            );
+        }
     };
+    let digest = Sha256::digest(&bytes);
+    let computed = format!("sha256:{digest:x}");
     if computed != expected {
         return Artifact::disabled(
             format!("component hash mismatch: expected {expected}, got {computed}"),
@@ -124,13 +132,6 @@ fn normalize_sha256(value: &str) -> Result<String, String> {
         return Err("sha256 must be 64 hexadecimal characters".to_string());
     }
     Ok(format!("sha256:{}", hex.to_ascii_lowercase()))
-}
-
-fn read_component(path: &Path) -> Result<(Vec<u8>, String), String> {
-    let bytes = fs::read(path)
-        .map_err(|error| format!("cannot read component {}: {error}", path.display()))?;
-    let digest = Sha256::digest(&bytes);
-    Ok((bytes, format!("sha256:{digest:x}")))
 }
 
 fn validate_component_bytes(bytes: &[u8]) -> Result<(), String> {
