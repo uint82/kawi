@@ -1,15 +1,18 @@
 use std::collections::BTreeMap;
 use std::fs;
 
+use kawi_buffer::Buffer;
 use kawi_plugin::{
     BufferInfo as PluginBufferInfo, BufferState, Capability, EffectiveCapabilities,
-    HostEnvironment, PluginHostEvent, PluginStatus, Scope, BUFFER_MODIFIED, BUFFER_NOT_ACTIVE,
-    BUFFER_NOT_FOUND, BUFFER_NOT_OWNED, CAPABILITY_DENIED, MODE_NOT_SUPPORTED, OPTION_NOT_FOUND,
+    HostEnvironment, PluginHostEvent, PluginStatus, RpcError, Scope, BUFFER_MODIFIED,
+    BUFFER_NOT_ACTIVE, BUFFER_NOT_FOUND, BUFFER_NOT_OWNED, CAPABILITY_DENIED,
+    MAX_HOST_RESPONSE_BYTES, MODE_NOT_SUPPORTED, OPTION_NOT_FOUND,
 };
 use serde_json::{json, Value};
 
 use super::common::{app, temp_dir, write_manifest};
 use crate::app::App;
+use crate::keymap::Flavor;
 
 mod automation;
 mod events;
@@ -55,6 +58,44 @@ fn lists_buffers_and_reads_their_state() {
 
     let error =
         request(&mut app, "buffer.get", json!({ "buffer": 99 })).expect_err("unknown buffer");
+    assert_eq!(error.code, BUFFER_NOT_FOUND);
+}
+
+#[test]
+fn buffer_get_rejects_text_at_the_host_response_limit() {
+    let text = "x".repeat(MAX_HOST_RESPONSE_BYTES);
+    let mut app = App::new(Buffer::from_string(&text), Flavor::Vim);
+    let error = request(
+        &mut app,
+        "buffer.get",
+        json!({ "buffer": 1, "include_text": true }),
+    )
+    .unwrap_err();
+    assert_eq!(error, RpcError::response_too_large());
+}
+
+#[test]
+fn buffer_get_omits_oversized_text_when_not_requested() {
+    let text = "x".repeat(MAX_HOST_RESPONSE_BYTES);
+    let mut app = App::new(Buffer::from_string(&text), Flavor::Vim);
+    let value = request(
+        &mut app,
+        "buffer.get",
+        json!({ "buffer": 1, "include_text": false }),
+    )
+    .unwrap();
+    assert!(value["text"].is_null());
+}
+
+#[test]
+fn buffer_get_reports_missing_buffers_before_text_size_checks() {
+    let mut app = app();
+    let error = request(
+        &mut app,
+        "buffer.get",
+        json!({ "buffer": 99, "include_text": true }),
+    )
+    .unwrap_err();
     assert_eq!(error.code, BUFFER_NOT_FOUND);
 }
 

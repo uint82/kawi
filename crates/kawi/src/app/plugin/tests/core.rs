@@ -2,8 +2,9 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use kawi_buffer::Buffer;
 use kawi_editor::Action;
 use kawi_plugin::{
-    ApplyEditParams, DiagnosticSummary, GetStateParams, Position, ProtocolTextEdit,
-    SetDiagnosticsParams, INVALID_PARAMS, INVALID_POSITION, STALE_REVISION,
+    ApplyEditParams, DiagnosticSummary, GetStateParams, Position, ProtocolTextEdit, RpcError,
+    SetDiagnosticsParams, INVALID_PARAMS, INVALID_POSITION, MAX_HOST_RESPONSE_BYTES,
+    STALE_REVISION,
 };
 use serde_json::json;
 use std::fs;
@@ -100,6 +101,31 @@ fn get_state_uses_utf8_byte_columns() {
     assert_eq!(value["cursor"]["line"], 0);
     assert_eq!(value["cursor"]["byte_column"], 3);
     assert_eq!(value["mode"], "normal");
+}
+
+#[test]
+fn get_state_rejects_text_at_the_host_response_limit() {
+    let text = "x".repeat(MAX_HOST_RESPONSE_BYTES);
+    let mut app = App::new(Buffer::from_string(&text), Flavor::Vim);
+    let params = serde_json::to_value(GetStateParams { include_text: true }).unwrap();
+    let error = app
+        .handle_plugin_request("test", "editor.get_state", params)
+        .unwrap_err();
+    assert_eq!(error, RpcError::response_too_large());
+}
+
+#[test]
+fn get_state_omits_oversized_text_when_not_requested() {
+    let text = "x".repeat(MAX_HOST_RESPONSE_BYTES);
+    let mut app = App::new(Buffer::from_string(&text), Flavor::Vim);
+    let params = serde_json::to_value(GetStateParams {
+        include_text: false,
+    })
+    .unwrap();
+    let value = app
+        .handle_plugin_request("test", "editor.get_state", params)
+        .unwrap();
+    assert!(value["text"].is_null());
 }
 
 #[test]

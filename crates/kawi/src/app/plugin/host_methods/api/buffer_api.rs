@@ -8,7 +8,7 @@ use kawi_plugin::{
 use serde_json::Value;
 
 use super::super::super::super::App;
-use super::super::{invalid_params, json_result};
+use super::super::{ensure_response_text_fits, invalid_params, json_result};
 use super::ensure_active_buffer;
 
 impl App {
@@ -31,7 +31,7 @@ impl App {
     pub(super) fn plugin_buffer_get(&self, params: Value) -> Result<Value, RpcError> {
         let params: BufferGetParams = serde_json::from_value(params).map_err(invalid_params)?;
         let state = self
-            .buffer_state(params.buffer, params.include_text)
+            .buffer_state(params.buffer, params.include_text)?
             .ok_or_else(|| RpcError::buffer_not_found(params.buffer))?;
         json_result(state)
     }
@@ -51,7 +51,7 @@ impl App {
             .map_err(|diagnostic| RpcError::invalid_params(diagnostic.render()))?;
         let buffer = self.editor.buffer_number() as u64;
         let state = self
-            .buffer_state(buffer, false)
+            .buffer_state(buffer, false)?
             .ok_or_else(|| RpcError::buffer_not_found(buffer))?;
         json_result(state)
     }
@@ -66,7 +66,7 @@ impl App {
         let buffer = number as u64;
         self.plugins.claim_buffer(plugin, buffer);
         let state = self
-            .buffer_state(buffer, false)
+            .buffer_state(buffer, false)?
             .ok_or_else(|| RpcError::buffer_not_found(buffer))?;
         json_result(state)
     }
@@ -119,22 +119,41 @@ impl App {
         self.plugin_apply_edit(params)
     }
 
-    fn buffer_state(&self, buffer: u64, include_text: bool) -> Option<BufferState> {
-        let number = usize::try_from(buffer).ok()?;
-        let info = self
+    fn buffer_state(
+        &self,
+        buffer: u64,
+        include_text: bool,
+    ) -> Result<Option<BufferState>, RpcError> {
+        let Some(number) = usize::try_from(buffer).ok() else {
+            return Ok(None);
+        };
+        let Some(info) = self
             .editor
             .buffer_infos()
             .into_iter()
-            .find(|info| info.number == number)?;
-        Some(BufferState {
+            .find(|info| info.number == number)
+        else {
+            return Ok(None);
+        };
+        let Some(modified) = self.editor.buffer_is_dirty(number) else {
+            return Ok(None);
+        };
+        let text = if include_text {
+            let Some(snapshot) = self.editor.buffer_snapshot(number) else {
+                return Ok(None);
+            };
+            ensure_response_text_fits(snapshot.len_bytes())?;
+            Some(snapshot.to_string())
+        } else {
+            None
+        };
+        Ok(Some(BufferState {
             buffer,
             revision: info.revision,
-            modified: self.editor.buffer_is_dirty(number)?,
-            text: include_text
-                .then(|| self.editor.buffer_text(number))
-                .flatten(),
+            modified,
+            text,
             path: info.path,
             language: info.language,
-        })
+        }))
     }
 }

@@ -18,7 +18,7 @@ mod api;
 mod util;
 
 use util::mode_name;
-pub(crate) use util::{invalid_params, json_result};
+pub(crate) use util::{ensure_response_text_fits, invalid_params, json_result};
 
 impl App {
     pub(crate) fn handle_plugin_request(
@@ -74,6 +74,9 @@ impl App {
 
     fn plugin_get_state(&self, params: Value) -> Result<Value, RpcError> {
         let params: GetStateParams = serde_json::from_value(params).map_err(invalid_params)?;
+        if params.include_text {
+            ensure_response_text_fits(self.editor.document_snapshot().len_bytes())?;
+        }
         serde_json::to_value(self.plugin_state(params.include_text))
             .map_err(|error| RpcError::new(INTERNAL_ERROR, error.to_string()))
     }
