@@ -125,6 +125,10 @@ impl PluginOverlays {
         });
     }
 
+    pub(crate) fn validate_active(&self, plugin: &str, id: u64) -> Result<(), RpcError> {
+        self.entry(plugin, id).map(|_| ())
+    }
+
     pub(crate) fn update(
         &mut self,
         plugin: &str,
