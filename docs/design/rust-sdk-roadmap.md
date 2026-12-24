@@ -263,7 +263,7 @@ Decision: host API, SDK helper, docs, harness, example, or no change.
 | --- | --- | --- | --- | --- | --- | --- |
 | R1.4 | SDK-only release | Release proof | `kawi-plugin-sdk` 0.14.1 built a fresh crates.io scaffold and loaded and invoked it in released Kawi 0.1.0-alpha.2 (`kawi:plugin@0.14.0`). | None | No change | Verified 2026-12-22 |
 | R2.2.1 | R2.2 audit | UI overlay focus | `ui.overlay_update` queues focus before checking that the overlay is active. Updating a closed overlay with an unconsumed close event returns `OVERLAY_NOT_FOUND` but leaves focus queued, so editor keys are swallowed until Esc or `:`. | Major | host API | Fixed |
-| R2.2.2 | R2.2 audit | Callback and timer authorization | Queued autocmd and timer callbacks skip grant checks at execution and shutdown is asynchronous, so queued callbacks ahead of `Shutdown` run in the old session after stop or reload. Reload also leaves timers until the stopped event clears state, so a due timer can dispatch through the new host. | blocker | host API | Open |
+| R2.2.2 | R2.2 audit | Callback and timer authorization | Queued autocmd and timer callbacks skip grant checks at execution and shutdown is asynchronous, so queued callbacks ahead of `Shutdown` run in the old session after stop or reload. Reload also leaves timers until the stopped event clears state, so a due timer can dispatch through the new host. | blocker | host API | Fixed |
 
 ## Roadmap
 

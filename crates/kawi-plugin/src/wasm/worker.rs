@@ -7,7 +7,9 @@ use serde_json::Value;
 use super::backoff::Backoff;
 use super::bridge::OperationWakes;
 use super::cancellation::Cancellation;
-use crate::capability::{is_event_allowed, CapabilityRegistry};
+use crate::capability::{
+    is_callback_allowed, is_event_allowed, is_timer_callback_allowed, CapabilityRegistry,
+};
 use crate::environment::HostEnvironment;
 use crate::error::PluginError;
 use crate::host::{send_event, set_status, PluginHostEvent, PluginStatus};
@@ -127,6 +129,9 @@ impl WasmWorker {
             .unwrap_or_else(|error| error.into_inner()) = Some(thread::current());
         while let Ok(command) = commands.recv() {
             match command {
+                WasmCommand::Restart => self.restart(),
+                WasmCommand::Shutdown => break,
+                command if self.cancellation.is_requested() => self.discard_queued_command(command),
                 WasmCommand::Activate => self.activate(),
                 WasmCommand::Invoke {
                     request,
@@ -143,11 +148,18 @@ impl WasmWorker {
                 WasmCommand::TimerCallback { timer, payload } => {
                     self.handle_timer_callback(timer, payload)
                 }
-                WasmCommand::Restart => self.restart(),
-                WasmCommand::Shutdown => break,
             }
         }
         self.shutdown();
+    }
+
+    fn discard_queued_command(&self, command: WasmCommand) {
+        let WasmCommand::Invoke { request, .. } = command else {
+            return;
+        };
+        if let Some(error) = self.cancellation.error() {
+            self.finish_request(request, Err(error));
+        }
     }
 
     fn start(&mut self) {
@@ -293,6 +305,9 @@ impl WasmWorker {
     }
 
     fn handle_timer_callback(&mut self, timer: u64, payload: Option<String>) {
+        if !is_timer_callback_allowed(&self.capabilities, &self.plugin.manifest.name) {
+            return;
+        }
         if let Err(error) = self.backoff.check() {
             self.log(error.to_string());
             return;
@@ -301,6 +316,9 @@ impl WasmWorker {
     }
 
     fn handle_callback(&mut self, registration: u64, event: &str, payload: Value) {
+        if !is_callback_allowed(&self.capabilities, &self.plugin.manifest.name, event) {
+            return;
+        }
         if let Err(error) = self.backoff.check() {
             self.log(error.to_string());
             return;

@@ -44,6 +44,7 @@ impl Guest for Plugin {
 impl CallbackGuest for Plugin {
     async fn on_callback(callback: Callback) -> Result<(), Error> {
         let Callback::Autocmd(callback) = callback else {
+            ui_message::message("timer")?;
             return Ok(());
         };
         let text = match callback.event {

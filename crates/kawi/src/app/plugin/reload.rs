@@ -76,16 +76,17 @@ impl PluginRuntime {
         workspace: &std::path::Path,
         wake: std::sync::mpsc::Sender<()>,
     ) -> Result<(), PluginError> {
-        let Some(host) = self.host.as_mut() else {
-            self.replace_host(catalog, workspace, wake);
-            return Ok(());
-        };
         let target = plugin.filter(|name| {
             catalog
                 .plugins
                 .iter()
                 .any(|plugin| plugin.manifest.name == *name)
         });
+        self.clear_timers(target);
+        let Some(host) = self.host.as_mut() else {
+            self.replace_host(catalog, workspace, wake);
+            return Ok(());
+        };
         host.reload(catalog, target)
     }
 }

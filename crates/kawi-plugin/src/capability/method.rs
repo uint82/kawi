@@ -39,6 +39,14 @@ pub fn is_event_allowed(registry: &CapabilityRegistry, plugin: &str, event: &str
     missing_event_capability(registry, plugin, event).is_none()
 }
 
+pub fn is_callback_allowed(registry: &CapabilityRegistry, plugin: &str, event: &str) -> bool {
+    registry.has(plugin, Capability::EditorAutocmds) && is_event_allowed(registry, plugin, event)
+}
+
+pub fn is_timer_callback_allowed(registry: &CapabilityRegistry, plugin: &str) -> bool {
+    registry.has(plugin, Capability::EditorSchedule)
+}
+
 pub fn missing_event_capability(
     registry: &CapabilityRegistry,
     plugin: &str,

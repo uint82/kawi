@@ -13,7 +13,8 @@ pub use crate::api_maturity::{event_since as event_minor, host_method_since as h
 pub(crate) use command::{authorize_command, resolve as resolve_command};
 pub use method::{
     advertised_events, advertised_host_methods, event_capability, host_method_capability,
-    is_event_allowed, is_host_method_allowed, missing_event_capability, MethodCapability,
+    is_callback_allowed, is_event_allowed, is_host_method_allowed, is_timer_callback_allowed,
+    missing_event_capability, MethodCapability,
 };
 pub use registry::CapabilityRegistry;
 #[cfg(feature = "wasm")]
