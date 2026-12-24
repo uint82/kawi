@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use sha2::{Digest, Sha256};
 
-use super::common::{app, invoke_plugin, load_plugins, temp_dir};
+use super::common::{app, invoke_plugin, load_plugins, temp_dir, PLUGIN_INVOCATION_TIMEOUT};
 use crate::app::App;
 use crate::command::CommandHandler;
 
@@ -135,7 +135,7 @@ fn start_plugin(app: &mut App, name: &str) {
 }
 
 fn wait_for(app: &mut App, label: &str, predicate: impl Fn(&App) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + PLUGIN_INVOCATION_TIMEOUT;
     while Instant::now() < deadline {
         app.poll_plugins();
         if predicate(app) {

@@ -20,7 +20,7 @@ const ECHO_COMPONENT: &str = concat!(
     "/../kawi-plugin/tests/fixtures/wasm/echo.wasm"
 );
 #[cfg(feature = "wasm")]
-const PLUGIN_INVOCATION_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const PLUGIN_INVOCATION_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) fn app() -> App {
     App::new(Buffer::from_string("alpha"), Flavor::Vim)
