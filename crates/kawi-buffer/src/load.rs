@@ -9,27 +9,38 @@ use crate::line_ending::{self, LineEnding};
 
 const CHUNK_BYTES: usize = 1024 * 1024;
 const MAX_UTF8_CARRY: usize = 3;
+const MAX_SOURCE_HASH_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug)]
 pub(crate) struct LoadedText {
     pub(crate) rope: Rope,
-    pub(crate) source_hash: [u8; 32],
+    pub(crate) source_hash: Option<[u8; 32]>,
     pub(crate) line_ending: LineEnding,
 }
 
 pub(crate) fn read_file(path: &Path) -> io::Result<LoadedText> {
-    read_chunks(path, CHUNK_BYTES)
+    read_chunks_with_hash_limit(path, CHUNK_BYTES, MAX_SOURCE_HASH_BYTES)
 }
 
+#[cfg(test)]
 fn read_chunks(path: &Path, chunk_bytes: usize) -> io::Result<LoadedText> {
+    read_chunks_with_hash_limit(path, chunk_bytes, MAX_SOURCE_HASH_BYTES)
+}
+
+fn read_chunks_with_hash_limit(
+    path: &Path,
+    chunk_bytes: usize,
+    max_hash_bytes: u64,
+) -> io::Result<LoadedText> {
     let mut file = File::open(path)?;
-    let mut loader = Loader::new(chunk_bytes);
+    let hash_source = file.metadata()?.len() <= max_hash_bytes;
+    let mut loader = Loader::new(chunk_bytes, hash_source);
     while loader.read_chunk(&mut file)? {}
     loader.finish()
 }
 
 struct Loader {
-    hasher: Sha256,
+    hasher: Option<Sha256>,
     normalizer: Normalizer,
     builder: RopeBuilder,
     buf: Vec<u8>,
@@ -38,9 +49,9 @@ struct Loader {
 }
 
 impl Loader {
-    fn new(chunk_bytes: usize) -> Self {
+    fn new(chunk_bytes: usize, hash_source: bool) -> Self {
         Self {
-            hasher: Sha256::new(),
+            hasher: hash_source.then(Sha256::new),
             normalizer: Normalizer::new(),
             builder: RopeBuilder::new(),
             buf: vec![0; MAX_UTF8_CARRY + chunk_bytes],
@@ -56,7 +67,9 @@ impl Loader {
             return Ok(false);
         }
         let end = self.carry + read;
-        self.hasher.update(&self.buf[self.carry..end]);
+        if let Some(hasher) = self.hasher.as_mut() {
+            hasher.update(&self.buf[self.carry..end]);
+        }
         self.carry = self.push_text(end)?;
         Ok(true)
     }
@@ -107,10 +120,16 @@ impl Loader {
         let line_ending = normalizer.line_ending(&rope);
         Ok(LoadedText {
             rope,
-            source_hash: hasher.finalize().into(),
+            source_hash: hasher.map(|hasher| hasher.finalize().into()),
             line_ending,
         })
     }
+}
+
+fn contains_carriage_return(text: &str) -> bool {
+    text.as_bytes()
+        .iter()
+        .fold(false, |found, &byte| found | (byte == b'\r'))
 }
 
 struct Normalizer {
@@ -130,7 +149,7 @@ impl Normalizer {
         if text.is_empty() {
             return;
         }
-        if !self.pending_cr && !text.contains('\r') {
+        if !self.pending_cr && !contains_carriage_return(text) {
             builder.append(text);
             return;
         }
@@ -205,7 +224,10 @@ mod tests {
         let path = temp_file("empty", b"");
         let loaded = load(&path, 4);
         assert_eq!(loaded.rope.len_bytes(), 0);
-        assert_eq!(loaded.source_hash, <[u8; 32]>::from(Sha256::digest(b"")));
+        assert_eq!(
+            loaded.source_hash,
+            Some(<[u8; 32]>::from(Sha256::digest(b"")))
+        );
         assert_eq!(loaded.line_ending, LineEnding::Lf);
         let _ = fs::remove_dir_all(path.parent().expect("parent"));
     }
@@ -250,7 +272,29 @@ mod tests {
         let bytes = b"a\r\nb\r\n";
         let path = temp_file("hash", bytes);
         let loaded = load(&path, 3);
-        assert_eq!(loaded.source_hash, <[u8; 32]>::from(Sha256::digest(bytes)));
+        assert_eq!(
+            loaded.source_hash,
+            Some(<[u8; 32]>::from(Sha256::digest(bytes)))
+        );
+        let _ = fs::remove_dir_all(path.parent().expect("parent"));
+    }
+
+    #[test]
+    fn hashes_files_at_the_size_limit() {
+        let path = temp_file("hash_limit", b"abcd");
+        let loaded = read_chunks_with_hash_limit(&path, 2, 4).expect("load");
+        assert_eq!(
+            loaded.source_hash,
+            Some(<[u8; 32]>::from(Sha256::digest(b"abcd")))
+        );
+        let _ = fs::remove_dir_all(path.parent().expect("parent"));
+    }
+
+    #[test]
+    fn skips_hashing_files_over_the_size_limit() {
+        let path = temp_file("hash_limit_skip", b"abcde");
+        let loaded = read_chunks_with_hash_limit(&path, 2, 4).expect("load");
+        assert_eq!(loaded.source_hash, None);
         let _ = fs::remove_dir_all(path.parent().expect("parent"));
     }
 

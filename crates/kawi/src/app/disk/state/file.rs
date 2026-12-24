@@ -18,17 +18,12 @@ pub(super) struct DiskFile {
 }
 
 impl DiskFile {
-    pub(super) fn new(path: PathBuf) -> Self {
-        let observed = ObservedFile::read(&path, None);
-        Self::from_observed(path, observed)
-    }
-
     pub(super) fn from_source_hash(path: PathBuf, source_hash: Option<[u8; 32]>) -> Self {
-        let Some(source_hash) = source_hash else {
-            return Self::new(path);
+        let fingerprint = match source_hash {
+            Some(source_hash) => Fingerprint::from_source_hash(&path, &source_hash),
+            None => Fingerprint::from_metadata(&path),
         };
-        let fingerprint = Fingerprint::from_source_hash(&path, &source_hash).ok();
-        Self::from_fingerprint(path, fingerprint)
+        Self::from_fingerprint(path, fingerprint.ok())
     }
 
     pub(super) fn fingerprint(&self) -> Option<Fingerprint> {
@@ -135,5 +130,24 @@ impl DiskFile {
         self.deleted = false;
         self.conflict = false;
         self.dismissed = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::test_support::temp_dir;
+
+    #[test]
+    fn missing_source_hash_uses_metadata_only_fingerprint() {
+        let dir = temp_dir("disk_file_metadata");
+        let path = dir.join("a.txt");
+        fs::write(&path, "alpha\n").expect("write");
+        let file = DiskFile::from_source_hash(path.clone(), None);
+        let expected = Fingerprint::from_metadata(&path).expect("metadata");
+        assert_eq!(file.fingerprint(), Some(expected));
+        fs::remove_dir_all(dir).expect("cleanup");
     }
 }

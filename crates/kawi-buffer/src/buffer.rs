@@ -96,7 +96,7 @@ impl Buffer {
     fn from_loaded(path: &str, loaded: load::LoadedText) -> Self {
         let mut buffer = Self::from_rope(next_id(), loaded.rope, loaded.line_ending);
         buffer.path = Some(path.to_string());
-        buffer.source_hash = Some(loaded.source_hash);
+        buffer.source_hash = loaded.source_hash;
         buffer
     }
 
@@ -126,7 +126,7 @@ impl Buffer {
             anyhow::bail!("no file name");
         };
         let (rope, line_ending, source_hash) = match load::read_file(Path::new(&path)) {
-            Ok(loaded) => (loaded.rope, loaded.line_ending, Some(loaded.source_hash)),
+            Ok(loaded) => (loaded.rope, loaded.line_ending, loaded.source_hash),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 (Rope::new(), LineEnding::Lf, None)
             }
