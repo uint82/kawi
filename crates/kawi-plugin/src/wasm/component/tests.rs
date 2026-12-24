@@ -7,6 +7,8 @@ use super::*;
 use crate::wasm::cache;
 use crate::wasm::policy::WIT_VERSION;
 
+mod limits;
+
 #[test]
 fn hashes_component_bytes() {
     assert_eq!(

@@ -4,6 +4,7 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 
 use super::*;
+use crate::component_reader::MAX_COMPONENT_BYTES;
 use crate::manifest::test_support::temp_dir;
 
 fn wasm_manifest(name: &str, hash: &str) -> String {
@@ -118,6 +119,28 @@ fn rejects_component_symlinks_outside_the_plugin_directory() {
         .as_deref()
         .unwrap()
         .contains("inside the plugin directory"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn disables_oversized_components() {
+    let root = temp_dir("wasm");
+    let dir = root.join("wasm");
+    fs::create_dir_all(&dir).unwrap();
+    let file = fs::File::create(dir.join("plugin.wasm")).unwrap();
+    file.set_len(MAX_COMPONENT_BYTES + 1).unwrap();
+    fs::write(
+        dir.join(MANIFEST_FILE),
+        wasm_manifest("wasm", &"0".repeat(64)),
+    )
+    .unwrap();
+    let catalog = load_catalog(&root);
+    assert_eq!(catalog.plugins.len(), 1);
+    let reason = catalog.plugins[0].disabled_reason.as_deref().unwrap();
+    assert!(
+        reason.contains("component exceeds the maximum size"),
+        "{reason}"
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
