@@ -14,8 +14,13 @@ pub enum LineEnding {
 
 impl LineEnding {
     pub fn detect(text: &str) -> Self {
-        let newlines = count_byte(text, LF_BYTE);
-        let crlf = text.match_indices("\r\n").count();
+        if !text.contains("\r\n") {
+            return Self::Lf;
+        }
+        Self::from_counts(newline_count(text), text.matches("\r\n").count())
+    }
+
+    pub(crate) fn from_counts(newlines: usize, crlf: usize) -> Self {
         if crlf > newlines.saturating_sub(crlf) {
             Self::Crlf
         } else {
@@ -60,6 +65,10 @@ fn write_crlf(out: &mut impl Write, text: &str) -> io::Result<()> {
         start = index.saturating_add(1);
     }
     out.write_all(&text.as_bytes()[start..])
+}
+
+pub(crate) fn newline_count(text: &str) -> usize {
+    count_byte(text, LF_BYTE)
 }
 
 fn count_byte(text: &str, byte: u8) -> usize {
