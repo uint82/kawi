@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 const START_MARKER: &str = "<<<<<<<";
+const MARKER_PREFIX: u8 = b'<';
 const BASE_MARKER: &str = "|||||||";
 const SEPARATOR: &str = "=======";
 const END_MARKER: &str = ">>>>>>>";
@@ -113,6 +114,40 @@ where
             state.observe(index, line.as_ref().trim_end_matches(['\r', '\n']))
         })
         .collect()
+}
+
+pub fn contains_start_marker<'a>(chunks: impl IntoIterator<Item = &'a str>) -> bool {
+    let mut trailing = 0;
+    for chunk in chunks {
+        if trailing > 0 {
+            let leading = chunk
+                .bytes()
+                .take_while(|byte| *byte == MARKER_PREFIX)
+                .count();
+            if trailing + leading >= START_MARKER.len() {
+                return true;
+            }
+        }
+        if chunk.contains(START_MARKER) {
+            return true;
+        }
+        trailing = trailing_marker_bytes(chunk, trailing);
+    }
+    false
+}
+
+fn trailing_marker_bytes(chunk: &str, previous: usize) -> usize {
+    let tail = chunk
+        .bytes()
+        .rev()
+        .take_while(|byte| *byte == MARKER_PREFIX)
+        .count();
+    let run = if tail == chunk.len() {
+        previous + tail
+    } else {
+        tail
+    };
+    run.min(START_MARKER.len() - 1)
 }
 
 pub fn has_markers<'a>(lines: impl IntoIterator<Item = &'a str>) -> bool {
@@ -253,6 +288,21 @@ mod tests {
         assert_eq!(blocks[0].start, 1);
         assert_eq!(blocks[0].separator, 3);
         assert_eq!(blocks[0].end, 5);
+    }
+
+    #[test]
+    fn contains_start_marker_across_chunks() {
+        assert!(contains_start_marker(["<<<", "<<<< HEAD"]));
+    }
+
+    #[test]
+    fn tracks_marker_prefix_over_many_chunks() {
+        assert!(contains_start_marker(["<", "<", "<", "<", "<", "<", "<"]));
+    }
+
+    #[test]
+    fn ignores_chunks_without_start_marker() {
+        assert!(!contains_start_marker(["<<<<<<", "a<<<<<<", "text"]));
     }
 
     #[test]

@@ -27,7 +27,11 @@ impl MergeConflictState {
         revision: u64,
         rope: &Rope,
     ) -> bool {
-        let blocks = conflict::parse(rope.lines().map(rope_line));
+        let blocks = if conflict::contains_start_marker(rope.chunks()) {
+            conflict::parse(rope.lines().map(rope_line))
+        } else {
+            Vec::new()
+        };
         self.replace_blocks(buffer_id, revision, blocks)
     }
 
