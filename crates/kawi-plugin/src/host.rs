@@ -17,7 +17,7 @@ use crate::manifest::LoadedPlugin;
 use crate::payload_size::payload_too_large;
 use crate::protocol::{
     InvocationContext, ProcessJobEvent, ProcessJobParams, ProcessOpenParams, ProcessOpenResult,
-    ProcessSignalParams, ProcessStatusResult, ProcessWriteParams, RpcError, INTERNAL_ERROR,
+    ProcessSignalParams, ProcessStatusResult, ProcessWriteParams, RpcError,
 };
 use crate::NotifyOutcome;
 use kawi_process::ProcessPool;
@@ -265,10 +265,7 @@ impl PluginHost {
             .get(plugin)
             .ok_or_else(|| PluginError::Spawn(format!("unknown plugin: {plugin}")))?;
         let result = match result {
-            Ok(value) if payload_too_large(&value) => Err(RpcError::new(
-                INTERNAL_ERROR,
-                "host response exceeds the maximum size",
-            )),
+            Ok(value) if payload_too_large(&value) => Err(RpcError::response_too_large()),
             result => result,
         };
         worker.respond(id, result)

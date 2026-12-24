@@ -117,6 +117,10 @@ impl RpcError {
         Self::new(INVALID_PARAMS, message)
     }
 
+    pub fn response_too_large() -> Self {
+        Self::new(INTERNAL_ERROR, "host response exceeds the maximum size")
+    }
+
     pub fn method_not_found(method: &str) -> Self {
         Self::new(METHOD_NOT_FOUND, format!("method not found: {method}"))
     }

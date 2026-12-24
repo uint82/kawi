@@ -2,6 +2,7 @@ pub const PROTOCOL_VERSION: u64 = 1;
 pub const PROTOCOL_MINOR: u64 = crate::api_maturity::METADATA_PROTOCOL_MINOR;
 pub const POSITION_ENCODING: &str = "utf-8-bytes";
 pub const HOST_METHODS: &[&str] = crate::api_maturity::HOST_METHOD_NAMES;
+pub const MAX_HOST_RESPONSE_BYTES: usize = kawi_jsonrpc::framing::MAX_MESSAGE_BYTES;
 pub const MAX_PLUGIN_DECORATIONS: usize = 10_000;
 pub const MAX_DECORATION_TEXT_BYTES: usize = 512;
 pub const MAX_PLUGIN_STATUSLINE_SEGMENTS: usize = 16;
