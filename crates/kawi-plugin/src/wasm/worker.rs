@@ -121,13 +121,25 @@ struct WasmWorker {
     backoff: Backoff,
 }
 
+fn next_command(
+    commands: &Receiver<WasmCommand>,
+    cancellation: &Cancellation,
+) -> Option<WasmCommand> {
+    if matches!(cancellation.error(), Some(PluginError::Shutdown)) {
+        // A full queue can reject the shutdown command itself, so drain it instead of waiting.
+        commands.try_recv().ok()
+    } else {
+        commands.recv().ok()
+    }
+}
+
 impl WasmWorker {
     fn run(mut self, commands: Receiver<WasmCommand>) {
         *self
             .wake_thread
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(thread::current());
-        while let Ok(command) = commands.recv() {
+        while let Some(command) = next_command(&commands, &self.cancellation) {
             match command {
                 WasmCommand::Restart => self.restart(),
                 WasmCommand::Shutdown => break,
