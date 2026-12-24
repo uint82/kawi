@@ -46,15 +46,22 @@ pub(super) enum Observation {
 }
 
 impl DiskState {
-    pub(super) fn sync(&mut self, files: &[(usize, PathBuf)]) -> Option<BTreeSet<PathBuf>> {
+    pub(super) fn sync(
+        &mut self,
+        files: &[(usize, PathBuf)],
+        source_hash: impl Fn(usize) -> Option<[u8; 32]>,
+    ) -> Option<BTreeSet<PathBuf>> {
         let numbers: BTreeSet<usize> = files.iter().map(|(number, _)| *number).collect();
         self.files.retain(|number, _| numbers.contains(number));
         for (number, path) in files {
             match self.files.get_mut(number) {
                 Some(file) if file.path == *path => {}
-                Some(file) => *file = DiskFile::new(path.clone()),
+                Some(file) => {
+                    *file = DiskFile::from_source_hash(path.clone(), source_hash(*number));
+                }
                 None => {
-                    self.files.insert(*number, DiskFile::new(path.clone()));
+                    let file = DiskFile::from_source_hash(path.clone(), source_hash(*number));
+                    self.files.insert(*number, file);
                 }
             }
         }

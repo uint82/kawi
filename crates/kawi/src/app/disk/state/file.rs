@@ -23,6 +23,14 @@ impl DiskFile {
         Self::from_observed(path, observed)
     }
 
+    pub(super) fn from_source_hash(path: PathBuf, source_hash: Option<[u8; 32]>) -> Self {
+        let Some(source_hash) = source_hash else {
+            return Self::new(path);
+        };
+        let fingerprint = Fingerprint::from_source_hash(&path, &source_hash).ok();
+        Self::from_fingerprint(path, fingerprint)
+    }
+
     pub(super) fn fingerprint(&self) -> Option<Fingerprint> {
         self.current.or(self.base)
     }

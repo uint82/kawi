@@ -3,7 +3,7 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
-use kawi_buffer::content_hash;
+use kawi_buffer::source_hash;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fingerprint {
@@ -15,6 +15,14 @@ impl Fingerprint {
     pub fn read(path: &Path) -> io::Result<Self> {
         let metadata = fs::metadata(path)?;
         Self::read_content(path, Stamp::from_metadata(&metadata))
+    }
+
+    pub fn from_source_hash(path: &Path, digest: &[u8; 32]) -> io::Result<Self> {
+        let metadata = fs::metadata(path)?;
+        Ok(Self {
+            stamp: Stamp::from_metadata(&metadata),
+            hash: digest_hash(digest),
+        })
     }
 
     pub fn refresh(path: &Path, previous: Option<&Self>) -> io::Result<Self> {
@@ -38,9 +46,15 @@ impl Fingerprint {
         let bytes = fs::read(path)?;
         Ok(Self {
             stamp,
-            hash: content_hash(&bytes),
+            hash: digest_hash(&source_hash(&bytes)),
         })
     }
+}
+
+fn digest_hash(digest: &[u8; 32]) -> u64 {
+    let mut prefix = [0u8; 8];
+    prefix.copy_from_slice(&digest[..8]);
+    u64::from_le_bytes(prefix)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,6 +131,16 @@ mod tests {
         let refreshed = Fingerprint::refresh(&path, Some(&previous)).expect("refresh");
         assert_ne!(refreshed, previous);
         assert!(refreshed.matches(&Fingerprint::read(&path).expect("read")));
+        fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn from_source_hash_matches_reading_the_file() {
+        let (dir, path) = temp_file("source_hash");
+        let bytes = fs::read(&path).expect("read");
+        let digest = source_hash(&bytes);
+        let from_digest = Fingerprint::from_source_hash(&path, &digest).expect("from digest");
+        assert_eq!(from_digest, Fingerprint::read(&path).expect("read"));
         fs::remove_dir_all(dir).expect("cleanup");
     }
 }
