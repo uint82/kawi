@@ -1,5 +1,7 @@
+#[cfg(not(unix))]
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+#[cfg(not(unix))]
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -10,7 +12,12 @@ use crate::protocol::{RpcError, PLUGIN_UNAVAILABLE};
 use kawi_process::ProcessPool;
 
 use super::bindings::kawi::plugin::types::ProcessOutput;
+use super::cancellation::Cancellation;
 use super::convert::process_output;
+#[cfg(unix)]
+mod output;
+#[cfg(unix)]
+use output::OutputCapture;
 
 const MIN_TIMEOUT_MS: u32 = 100;
 const MAX_TIMEOUT_MS: u32 = 300_000;
@@ -22,6 +29,7 @@ pub struct ProcessRunner {
     capabilities: CapabilityRegistry,
     environment: HostEnvironment,
     pool: ProcessPool,
+    cancellation: Cancellation,
 }
 
 impl ProcessRunner {
@@ -36,6 +44,7 @@ impl ProcessRunner {
             capabilities,
             environment,
             ProcessPool::new(crate::protocol::MAX_CHILD_PROCESSES_PER_PLUGIN),
+            Cancellation::new(),
         )
     }
 
@@ -44,12 +53,14 @@ impl ProcessRunner {
         capabilities: CapabilityRegistry,
         environment: HostEnvironment,
         pool: ProcessPool,
+        cancellation: Cancellation,
     ) -> Self {
         Self {
             plugin,
             capabilities,
             environment,
             pool,
+            cancellation,
         }
     }
 
@@ -59,6 +70,9 @@ impl ProcessRunner {
         args: &[String],
         timeout_ms: u32,
     ) -> Result<ProcessOutput, RpcError> {
+        if let Some(error) = self.cancellation.error() {
+            return Err(RpcError::new(PLUGIN_UNAVAILABLE, error.to_string()));
+        }
         let path = self.authorize(command)?;
         let slot = self
             .pool
@@ -78,6 +92,52 @@ impl ProcessRunner {
         let mut child = command
             .spawn()
             .map_err(|error| RpcError::new(PLUGIN_UNAVAILABLE, error.to_string()))?;
+        #[cfg(unix)]
+        let result = self.wait_for_child(&mut child, timeout);
+        #[cfg(not(unix))]
+        let result = self.wait_for_threads(&mut child, timeout);
+        drop(slot);
+        result
+    }
+
+    #[cfg(unix)]
+    fn wait_for_child(
+        &self,
+        child: &mut Child,
+        timeout: Duration,
+    ) -> Result<ProcessOutput, RpcError> {
+        let mut output = OutputCapture::new(child.stdout.take(), child.stderr.take())
+            .map_err(|error| abort_child(child, error.to_string()))?;
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(error) = self.cancellation.error() {
+                return Err(abort_child(child, error.to_string()));
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    output.drain();
+                    let (stdout, stderr) = output.into_strings();
+                    return Ok(process_output(stdout, stderr, status.code()));
+                }
+                Ok(None) => {}
+                Err(error) => return Err(abort_child(child, error.to_string())),
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(abort_child(child, "process timed out".to_string()));
+            }
+            let ready = kawi_process::wait_readable(output.fds(), remaining.min(POLL_INTERVAL))
+                .map_err(|error| abort_child(child, error.to_string()))?;
+            output.read_ready(ready);
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn wait_for_threads(
+        &self,
+        child: &mut Child,
+        timeout: Duration,
+    ) -> Result<ProcessOutput, RpcError> {
         let stdout = read_stream(child.stdout.take());
         let stderr = read_stream(child.stderr.take());
         let deadline = Instant::now() + timeout;
@@ -86,16 +146,15 @@ impl ProcessRunner {
                 Ok(Some(status)) => break status,
                 Ok(None) if Instant::now() < deadline => thread::sleep(POLL_INTERVAL),
                 Ok(None) => {
-                    kawi_process::terminate(&mut child);
+                    kawi_process::terminate(child);
                     return Err(RpcError::new(PLUGIN_UNAVAILABLE, "process timed out"));
                 }
                 Err(error) => {
-                    kawi_process::terminate(&mut child);
+                    kawi_process::terminate(child);
                     return Err(RpcError::new(PLUGIN_UNAVAILABLE, error.to_string()));
                 }
             }
         };
-        drop(slot);
         let stdout = join_stream(stdout);
         let stderr = join_stream(stderr);
         Ok(process_output(stdout, stderr, status.code()))
@@ -128,6 +187,13 @@ fn command_not_found(command: &str) -> RpcError {
     RpcError::new(PLUGIN_UNAVAILABLE, format!("command not found: {command}"))
 }
 
+#[cfg(unix)]
+fn abort_child(child: &mut Child, message: String) -> RpcError {
+    kawi_process::terminate(child);
+    RpcError::new(PLUGIN_UNAVAILABLE, message)
+}
+
+#[cfg(not(unix))]
 fn read_stream(stream: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
     thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -148,6 +214,7 @@ fn read_stream(stream: Option<impl Read + Send + 'static>) -> thread::JoinHandle
     })
 }
 
+#[cfg(not(unix))]
 fn join_stream(stream: thread::JoinHandle<String>) -> String {
     stream.join().unwrap_or_default()
 }
