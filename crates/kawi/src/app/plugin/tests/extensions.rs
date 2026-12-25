@@ -174,6 +174,34 @@ fn registers_lists_replaces_and_removes_runtime_keymaps() {
 }
 
 #[test]
+fn denied_keymap_set_through_the_host_gate_adds_no_binding() {
+    let (root, mut app) = loaded();
+    let mode = crate::keymap::KeyContext::Normal;
+    let keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
+
+    let redraw = app.handle_plugin_host_request(
+        "echo",
+        serde_json::Value::Null,
+        "keymap.set",
+        json!({
+            "mode": "normal",
+            "keys": "<leader>pg",
+            "command": "echo.ping"
+        }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs("echo")
+        .iter()
+        .any(|line| line == "denied editor.keymaps"));
+    assert!(app.keymaps.binding_at(mode, keys.chords()).is_none());
+    assert!(app.plugins.registered_keymaps("echo").is_empty());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn rejects_runtime_keymap_collisions() {
     let (root, mut app) = loaded();
     let user_command = app.commands.find("file.save").expect("builtin");
@@ -197,6 +225,12 @@ fn rejects_runtime_keymap_collisions() {
         )
         .expect_err("user binding");
     assert_eq!(error.code, INVALID_PARAMS);
+    let binding = app
+        .keymaps
+        .binding_at(mode, keys.chords())
+        .expect("user binding");
+    assert_eq!(binding.source, crate::keymap::BindingSource::User);
+    assert_eq!(binding.command, user_command);
     app.keymaps.unbind(mode, &keys);
     let target = app.plugins.targets.len() as u32;
     app.commands
@@ -236,12 +270,19 @@ fn rejects_runtime_keymap_collisions() {
         )
         .expect_err("plugin binding");
     assert_eq!(error.code, INVALID_PARAMS);
+    let binding = app
+        .keymaps
+        .binding_at(mode, keys.chords())
+        .expect("plugin binding");
+    assert_eq!(binding.source, crate::keymap::BindingSource::Plugin);
+    assert_eq!(binding.command, other);
     fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn rejects_runtime_keymaps_with_reserved_prefixes() {
     let (root, mut app) = loaded();
+    let mode = crate::keymap::KeyContext::Normal;
     for keys in ["1", "\"a"] {
         let error = app
             .handle_plugin_request(
@@ -255,7 +296,10 @@ fn rejects_runtime_keymaps_with_reserved_prefixes() {
             )
             .expect_err("reserved prefix");
         assert_eq!(error.code, INVALID_PARAMS);
+        let parsed = crate::keymap::KeySequence::parse(keys, &app.leaders).unwrap();
+        assert!(app.keymaps.binding_at(mode, parsed.chords()).is_none());
     }
+    assert!(app.plugins.registered_keymaps("echo").is_empty());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -283,6 +327,9 @@ fn rejects_runtime_keymaps_that_shadow_a_user_prefix() {
         )
         .expect_err("shorter than user mapping");
     assert_eq!(error.code, INVALID_PARAMS);
+    let attempted = crate::keymap::KeySequence::parse("<leader>p", &app.leaders).unwrap();
+    assert!(app.keymaps.binding_at(mode, attempted.chords()).is_none());
+    assert!(app.plugins.registered_keymaps("echo").is_empty());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -310,6 +357,9 @@ fn rejects_runtime_keymaps_that_extend_a_user_prefix() {
         )
         .expect_err("longer than user mapping");
     assert_eq!(error.code, INVALID_PARAMS);
+    let attempted = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
+    assert!(app.keymaps.binding_at(mode, attempted.chords()).is_none());
+    assert!(app.plugins.registered_keymaps("echo").is_empty());
     fs::remove_dir_all(root).unwrap();
 }
 
