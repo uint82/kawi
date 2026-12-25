@@ -250,6 +250,30 @@ fn lists_and_reads_options_by_name_or_alias() {
 }
 
 #[test]
+fn denied_options_set_through_the_host_gate_leaves_the_option_unchanged() {
+    let root = temp_dir("options-set-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = app();
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "options.set",
+        json!({ "name": "number", "value": false }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs(PLUGIN)
+        .iter()
+        .any(|line| line == "denied options.write"));
+    assert!(app.editor.number());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn authorizes_buffer_writes_by_path_scope() {
     let root = temp_dir("host_api_paths").canonicalize().unwrap();
     let outside = root.parent().unwrap().join(format!(
