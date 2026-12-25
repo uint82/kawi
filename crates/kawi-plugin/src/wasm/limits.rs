@@ -2,6 +2,9 @@ use wasmtime::ResourceLimiter;
 
 const MAX_MEMORY_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TABLE_ELEMENTS: usize = 1024 * 1024;
+const MAX_INSTANCES: usize = 8;
+const MAX_TABLES: usize = 4;
+const MAX_MEMORIES: usize = 1;
 
 pub struct WasmLimits {
     memory_bytes: usize,
@@ -24,6 +27,18 @@ impl Default for WasmLimits {
 }
 
 impl ResourceLimiter for WasmLimits {
+    fn instances(&self) -> usize {
+        MAX_INSTANCES
+    }
+
+    fn tables(&self) -> usize {
+        MAX_TABLES
+    }
+
+    fn memories(&self) -> usize {
+        MAX_MEMORIES
+    }
+
     fn memory_growing(
         &mut self,
         _current: usize,
@@ -55,7 +70,31 @@ impl ResourceLimiter for WasmLimits {
 
 #[cfg(test)]
 mod tests {
+    use wasmtime::{Engine, Instance, Module, Store};
+
     use super::*;
+
+    fn new_store(engine: &Engine) -> Store<WasmLimits> {
+        let mut store = Store::new(engine, WasmLimits::new());
+        store.limiter(|limits| limits);
+        store
+    }
+
+    fn module(engine: &Engine, wat: &str) -> Module {
+        Module::new(engine, wat).unwrap()
+    }
+
+    fn instantiate(store: &mut Store<WasmLimits>, module: &Module, count: usize) {
+        for _ in 0..count {
+            Instance::new(&mut *store, module, &[]).unwrap();
+        }
+    }
+
+    fn assert_limit_error(result: wasmtime::Result<Instance>, resource: &str, count: usize) {
+        let message = result.unwrap_err().to_string();
+        let expected = format!("resource limit exceeded: {resource} count too high at {count}");
+        assert!(message.contains(&expected), "{message}");
+    }
 
     #[test]
     fn rejects_memory_above_the_limit() {
@@ -73,5 +112,59 @@ mod tests {
             .table_growing(0, MAX_TABLE_ELEMENTS + 1, None)
             .unwrap());
         assert!(limits.table_growing(0, MAX_TABLE_ELEMENTS, None).unwrap());
+    }
+
+    #[test]
+    fn accepts_exactly_the_instance_limit() {
+        let engine = Engine::default();
+        let mut store = new_store(&engine);
+        let module = module(&engine, "(module)");
+        instantiate(&mut store, &module, MAX_INSTANCES);
+    }
+
+    #[test]
+    fn rejects_instances_above_the_limit() {
+        let engine = Engine::default();
+        let mut store = new_store(&engine);
+        let module = module(&engine, "(module)");
+        instantiate(&mut store, &module, MAX_INSTANCES);
+        let result = Instance::new(&mut store, &module, &[]);
+        assert_limit_error(result, "instance", MAX_INSTANCES + 1);
+    }
+
+    #[test]
+    fn accepts_exactly_the_memory_limit() {
+        let engine = Engine::default();
+        let mut store = new_store(&engine);
+        let module = module(&engine, "(module (memory 1))");
+        instantiate(&mut store, &module, MAX_MEMORIES);
+    }
+
+    #[test]
+    fn rejects_memories_above_the_limit() {
+        let engine = Engine::default();
+        let mut store = new_store(&engine);
+        let module = module(&engine, "(module (memory 1))");
+        instantiate(&mut store, &module, MAX_MEMORIES);
+        let result = Instance::new(&mut store, &module, &[]);
+        assert_limit_error(result, "memory", MAX_MEMORIES + 1);
+    }
+
+    #[test]
+    fn accepts_exactly_the_table_limit() {
+        let engine = Engine::default();
+        let mut store = new_store(&engine);
+        let module = module(&engine, "(module (table 1 funcref))");
+        instantiate(&mut store, &module, MAX_TABLES);
+    }
+
+    #[test]
+    fn rejects_tables_above_the_aggregate_limit() {
+        let engine = Engine::default();
+        let mut store = new_store(&engine);
+        let module = module(&engine, "(module (table 1 funcref))");
+        instantiate(&mut store, &module, MAX_TABLES);
+        let result = Instance::new(&mut store, &module, &[]);
+        assert_limit_error(result, "table", MAX_TABLES + 1);
     }
 }

@@ -73,12 +73,18 @@
       i32.const 16
     )
     (func (;2;) (type 0) (param i32 i32 i32 i32) (result i32)
-      i32.const 1025
-      memory.grow
-      i32.const -1
+      local.get 0
+      i32.load8_u
+      i32.const 116
       i32.eq
       if ;; label = @1
-        unreachable
+        i32.const 1025
+        memory.grow
+        i32.const -1
+        i32.eq
+        if ;; label = @2
+          unreachable
+        end
       end
       i32.const 32
       i32.const 0

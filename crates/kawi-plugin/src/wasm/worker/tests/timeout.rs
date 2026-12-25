@@ -234,6 +234,33 @@ fn wait_for_status(handle: &WasmWorkerHandle, expected: PluginStatus) -> bool {
 }
 
 #[test]
+fn rejects_components_above_the_aggregate_memory_limit() {
+    let plugin = plugin_with("aggregate-memory-limit.wasm");
+    let dir = plugin.dir.clone();
+    let (handle, events_rx) = start(plugin, CapabilityRegistry::default());
+    handle
+        .invoke(
+            6,
+            "ping".to_string(),
+            json!([]),
+            InvocationContext::redacted(),
+        )
+        .unwrap();
+    let error = wait_for_invocation_error(&events_rx);
+    assert!(
+        error
+            .to_string()
+            .contains("resource limit exceeded: memory count too high at 2"),
+        "{error}"
+    );
+    assert!(matches!(
+        handle.status(),
+        PluginStatus::Backoff { .. } | PluginStatus::Disabled
+    ));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn discards_the_store_after_a_wall_clock_trap() {
     let mut plugin = plugin_with("loop.wasm");
     let dir = plugin.dir.clone();
