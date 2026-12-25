@@ -279,6 +279,30 @@ fn denied_editor_set_selection_through_the_host_gate_leaves_selection_unchanged(
 }
 
 #[test]
+fn denied_editor_set_mode_through_the_host_gate_leaves_the_mode_unchanged() {
+    let root = temp_dir("editor-set-mode-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = app();
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "editor.set_mode",
+        json!({ "buffer": 1, "mode": "insert" }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs(PLUGIN)
+        .iter()
+        .any(|line| line == "denied editor.control"));
+    assert_eq!(app.editor.mode(), kawi_editor::Mode::Normal);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn lists_and_reads_options_by_name_or_alias() {
     let mut app = app();
     grant(&mut app, Capability::OptionsRead, Scope::Unscoped);
