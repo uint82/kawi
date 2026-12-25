@@ -358,11 +358,17 @@ impl Session {
             .instantiate_pre(&component)
             .map_err(|error| PluginError::Initialize(format!("wasm instantiate: {error}")))?;
         let deadline = store.data().bridge.deadline();
-        let raw_instance = block_on(pre.instantiate_async(&mut store), &deadline)
-            .map_err(|error| PluginError::Initialize(format!("wasm instantiate: {error}")))?;
-        let instance = Host_::new(&mut store, &raw_instance)
-            .map_err(|error| PluginError::Initialize(format!("wasm instantiate: {error}")))?;
+        let result =
+            block_on(pre.instantiate_async(&mut store), &deadline).and_then(|raw_instance| {
+                Host_::new(&mut store, &raw_instance).map(|instance| (raw_instance, instance))
+            });
+        let failure = store.data().call_failure();
         store.data_mut().clear_call();
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        let (raw_instance, instance) = result
+            .map_err(|error| PluginError::Initialize(format!("wasm instantiate: {error}")))?;
         Ok(Self {
             store,
             instance,

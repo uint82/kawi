@@ -33,6 +33,30 @@ fn starts_fresh_after_a_blocked_host_call_times_out() {
 }
 
 #[test]
+fn rejects_a_session_that_finishes_after_its_startup_deadline() {
+    let mut plugin = plugin_with("echo.wasm");
+    let dir = plugin.dir.clone();
+    plugin.manifest.timeout_ms = 0;
+    let (events, _events_rx) = mpsc::channel();
+    let (wake, _wake_rx) = mpsc::channel();
+    let result = Session::open(
+        &plugin,
+        &CapabilityRegistry::default(),
+        &HostEnvironment::default(),
+        SessionInit {
+            events,
+            wake,
+            pending: pending_calls(),
+            cancellation: Cancellation::new(),
+            pool: kawi_process::ProcessPool::new(crate::protocol::MAX_CHILD_PROCESSES_PER_PLUGIN),
+            operation_wakes: OperationWakes::default(),
+        },
+    );
+    assert_eq!(result.err(), Some(PluginError::Timeout));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn restart_cancels_a_blocked_host_call() {
     let plugin = request(plugin_with("editor-host.wasm"), &[Capability::EditorRead]);
     let dir = plugin.dir.clone();
