@@ -4,6 +4,8 @@ mod composition;
 mod core;
 mod extensions;
 mod host_api;
+#[cfg(feature = "wasm")]
+mod host_gate;
 mod manager;
 mod panel;
 mod queue;
