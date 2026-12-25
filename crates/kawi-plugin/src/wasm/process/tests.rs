@@ -176,6 +176,7 @@ fn refuses_to_spawn_when_the_pool_is_full() {
         registry(Some(Scope::Commands(vec!["/bin/sh".to_string()]))),
         HostEnvironment::default(),
         pool,
+        Cancellation::new(),
     );
     let marker =
         std::env::temp_dir().join(format!("kawi-process-pool-full-{}", std::process::id()));
@@ -196,6 +197,7 @@ fn releases_the_slot_after_the_process_exits() {
         registry(Some(Scope::Commands(vec!["/bin/sh".to_string()]))),
         HostEnvironment::default(),
         pool.clone(),
+        Cancellation::new(),
     );
     runner
         .run("/bin/sh", &["-c".to_string(), "exit 0".to_string()], 1_000)

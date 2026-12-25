@@ -327,6 +327,13 @@ impl Session {
             );
         }
         let timeout = Duration::from_millis(plugin.manifest.timeout_ms);
+        let process = ProcessRunner::with_pool(
+            plugin.clone(),
+            capabilities.clone(),
+            environment.clone(),
+            pool,
+            cancellation.clone(),
+        );
         let bridge = HostBridge::new(
             plugin.manifest.name.clone(),
             events,
@@ -335,12 +342,6 @@ impl Session {
             cancellation,
             timeout,
             operation_wakes,
-        );
-        let process = ProcessRunner::with_pool(
-            plugin.clone(),
-            capabilities.clone(),
-            environment.clone(),
-            pool,
         );
         let state = WasmState::new(wasi, network, bridge, process, stdout, stderr);
         let mut store = Store::new(runtime.engine(), state);
