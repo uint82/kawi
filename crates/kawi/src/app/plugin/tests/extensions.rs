@@ -10,8 +10,15 @@ use super::common::*;
 use crate::command::CommandHandler;
 
 fn loaded() -> (std::path::PathBuf, crate::app::App) {
+    loaded_with_plugins(&[])
+}
+
+fn loaded_with_plugins(extra: &[&str]) -> (std::path::PathBuf, crate::app::App) {
     let root = temp_dir("extensions");
     manifest(&root);
+    for name in extra {
+        write_manifest(&root, name, "0.1.0", "");
+    }
     let mut app = app();
     let warnings = load_plugins(&mut app, &root);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -39,6 +46,23 @@ fn runtime_command_state(
             .keymaps
             .binding_at(mode, keys.chords())
             .map(|binding| binding.command),
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct KeymapState {
+    registered: Vec<RegisteredKeymap>,
+    binding: Option<(crate::keymap::BindingSource, crate::command::CommandId)>,
+}
+
+fn keymap_state(app: &crate::app::App, keys: &crate::keymap::KeySequence) -> KeymapState {
+    let mode = crate::keymap::KeyContext::Normal;
+    KeymapState {
+        registered: app.plugins.registered_keymaps("echo"),
+        binding: app
+            .keymaps
+            .binding_at(mode, keys.chords())
+            .map(|binding| (binding.source, binding.command)),
     }
 }
 
@@ -270,12 +294,7 @@ fn denied_command_unregister_through_the_host_gate_keeps_command_and_keymap() {
 
 #[test]
 fn another_plugin_cannot_unregister_a_runtime_command() {
-    let root = temp_dir("command-unregister-ownership");
-    manifest(&root);
-    write_manifest(&root, "other", "0.1.0", "");
-    let mut app = app();
-    let warnings = load_plugins(&mut app, &root);
-    assert!(warnings.is_empty(), "{warnings:?}");
+    let (root, mut app) = loaded_with_plugins(&["other"]);
     register(&mut app);
     set_keymap(&mut app, "normal", "<leader>pg", "hello");
     let keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
@@ -364,6 +383,50 @@ fn denied_keymap_set_through_the_host_gate_adds_no_binding() {
         .any(|line| line == "denied editor.keymaps"));
     assert!(app.keymaps.binding_at(mode, keys.chords()).is_none());
     assert!(app.plugins.registered_keymaps("echo").is_empty());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn denied_keymap_remove_through_the_host_gate_keeps_binding() {
+    let (root, mut app) = loaded();
+    set_keymap(&mut app, "normal", "<leader>pg", "echo.ping");
+    let keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
+    let before = keymap_state(&app, &keys);
+
+    let redraw = app.handle_plugin_host_request(
+        "echo",
+        serde_json::Value::Null,
+        "keymap.remove",
+        json!({ "mode": "normal", "keys": "<leader>pg" }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs("echo")
+        .iter()
+        .any(|line| line == "denied editor.keymaps"));
+    assert_eq!(keymap_state(&app, &keys), before);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn another_plugin_cannot_remove_a_runtime_keymap() {
+    let (root, mut app) = loaded_with_plugins(&["other"]);
+    set_keymap(&mut app, "normal", "<leader>pg", "echo.ping");
+    let keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
+    let before = keymap_state(&app, &keys);
+
+    let error = app
+        .handle_plugin_request(
+            "other",
+            "keymap.remove",
+            json!({ "mode": "normal", "keys": "<leader>pg" }),
+        )
+        .expect_err("wrong plugin");
+
+    assert_eq!(error.code, INVALID_PARAMS);
+    assert_eq!(keymap_state(&app, &keys), before);
     fs::remove_dir_all(root).unwrap();
 }
 
