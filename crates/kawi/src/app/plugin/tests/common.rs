@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 use kawi_buffer::Buffer;
 use kawi_plugin::PluginLock;
+#[cfg(feature = "wasm")]
+use kawi_plugin::PluginStatus;
 use sha2::{Digest, Sha256};
 
 use crate::app::App;
@@ -145,6 +147,21 @@ pub(super) fn load_plugins_raw(app: &mut App, root: &Path) -> Vec<String> {
     );
     app.rebuild_plugin_styles();
     warnings
+}
+
+#[cfg(feature = "wasm")]
+pub(super) fn wait_until_ready(app: &mut App, plugin: &str) {
+    let deadline = Instant::now() + PLUGIN_INVOCATION_TIMEOUT;
+    while app.plugins.status(plugin) != Some(PluginStatus::Ready) {
+        assert!(
+            Instant::now() < deadline,
+            "plugin did not become ready: {:?} {:?}",
+            app.plugins.status(plugin),
+            app.plugins.logs(plugin)
+        );
+        app.poll_plugins();
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[cfg(feature = "wasm")]

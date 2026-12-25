@@ -96,7 +96,7 @@ fn wasm_resolution_warning_is_listed_without_counting_as_failure() {
     let mut app = app();
     load_plugins(&mut app, &root);
     app.plugins.restart(Some("wasm")).unwrap();
-    wait_until_ready(&mut app);
+    wait_until_ready(&mut app, "wasm");
     wait_for_network_warning(&mut app);
     app.handle_plugin_command("list");
     let lines = app.pager.as_ref().expect("pager");
@@ -113,7 +113,7 @@ fn wasm_resolution_warning_is_listed_without_counting_as_failure() {
         .any(|line| line.contains("network warning: kawi-resolution.invalid")));
     for _ in 0..6 {
         app.plugins.restart(Some("wasm")).unwrap();
-        wait_until_ready(&mut app);
+        wait_until_ready(&mut app, "wasm");
         assert_eq!(app.plugins.status("wasm"), Some(PluginStatus::Ready));
     }
     app.poll_plugins();
@@ -140,21 +140,6 @@ fn wait_for_network_warning(app: &mut crate::app::App) {
         assert!(
             std::time::Instant::now() < deadline,
             "network warning did not arrive: {:?}",
-            app.plugins.logs("wasm")
-        );
-        app.poll_plugins();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-}
-
-#[cfg(feature = "wasm")]
-fn wait_until_ready(app: &mut crate::app::App) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while app.plugins.status("wasm") != Some(PluginStatus::Ready) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "plugin did not become ready: {:?} {:?}",
-            app.plugins.status("wasm"),
             app.plugins.logs("wasm")
         );
         app.poll_plugins();
