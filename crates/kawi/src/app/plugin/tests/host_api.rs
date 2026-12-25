@@ -414,6 +414,55 @@ fn edits_an_owned_scratch_buffer_without_a_path_scope() {
 }
 
 #[test]
+fn denied_buffer_apply_edit_through_the_host_gate_leaves_scratch_text_unchanged() {
+    let root = temp_dir("buffer-edit-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = app();
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+    grant(&mut app, Capability::EditorBuffersWrite, Scope::Unscoped);
+    let value = request(
+        &mut app,
+        "buffer.create",
+        json!({ "text": "scratch text\n" }),
+    )
+    .expect("create");
+    let state: BufferState = serde_json::from_value(value).expect("buffer state");
+    grant_all(&mut app, []);
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "buffer.apply_edit",
+        json!({
+            "buffer": state.buffer,
+            "revision": state.revision,
+            "edits": [{
+                "start": { "line": 0, "byte_column": 0 },
+                "end": { "line": 0, "byte_column": 0 },
+                "text": "edited "
+            }]
+        }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs(PLUGIN)
+        .iter()
+        .any(|line| line == "denied editor.buffers.write"));
+    let value = request(
+        &mut app,
+        "buffer.get",
+        json!({ "buffer": state.buffer, "include_text": true }),
+    )
+    .expect("get scratch");
+    let after: BufferState = serde_json::from_value(value).expect("buffer state");
+    assert_eq!(after.text.as_deref(), Some("scratch text\n"));
+    assert_eq!(after.revision, state.revision);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn rejects_edits_to_pathless_buffers_the_plugin_does_not_own() {
     let mut app = app();
     grant(&mut app, Capability::EditorBuffersWrite, Scope::Unscoped);
