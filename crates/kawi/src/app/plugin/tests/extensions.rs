@@ -2,6 +2,7 @@ use std::fs;
 
 use kawi_plugin::{
     PluginHostEvent, PluginStatus, RegisteredCommand, RegisteredKeymap, INVALID_PARAMS,
+    MAX_RUNTIME_COMMANDS_PER_PLUGIN,
 };
 use serde_json::json;
 
@@ -46,6 +47,33 @@ fn registers_runtime_commands_with_aliases_and_args() {
         panic!("plugin target");
     };
     assert!(app.plugins.target_accepts_args(target));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn denied_command_register_through_the_host_gate_adds_no_command() {
+    let (root, mut app) = loaded();
+
+    let redraw = app.handle_plugin_host_request(
+        "echo",
+        serde_json::Value::Null,
+        "command.register",
+        json!({
+            "id": "blocked",
+            "title": "Blocked",
+            "aliases": ["blocked"]
+        }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs("echo")
+        .iter()
+        .any(|line| line == "denied editor.commands"));
+    assert!(app.commands.find("echo.blocked").is_none());
+    assert!(app.commands.find("blocked").is_none());
+    assert!(app.plugins.registered_commands("echo").is_empty());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -97,6 +125,8 @@ fn reuses_target_slots_after_unregistering_a_command() {
 fn rejects_duplicate_and_reserved_runtime_commands() {
     let (root, mut app) = loaded();
     register(&mut app);
+    let active_targets = app.plugins.targets.iter().flatten().count();
+    let greet = app.commands.find("echo.greet").expect("runtime command");
     let error = app
         .handle_plugin_request(
             "echo",
@@ -109,6 +139,9 @@ fn rejects_duplicate_and_reserved_runtime_commands() {
         )
         .expect_err("duplicate");
     assert_eq!(error.code, INVALID_PARAMS);
+    assert_eq!(app.commands.find("echo.greet"), Some(greet));
+    assert_eq!(app.plugins.registered_commands("echo").len(), 1);
+    let ping = app.commands.find("echo.ping").expect("manifest command");
     let error = app
         .handle_plugin_request(
             "echo",
@@ -121,6 +154,48 @@ fn rejects_duplicate_and_reserved_runtime_commands() {
         )
         .expect_err("manifest command");
     assert_eq!(error.code, INVALID_PARAMS);
+    assert_eq!(app.commands.find("echo.ping"), Some(ping));
+    assert_eq!(app.plugins.registered_commands("echo").len(), 1);
+    assert_eq!(app.plugins.targets.iter().flatten().count(), active_targets);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn rejected_command_registration_at_the_limit_leaves_registered_commands_unchanged() {
+    let (root, mut app) = loaded();
+    for index in 0..MAX_RUNTIME_COMMANDS_PER_PLUGIN {
+        app.handle_plugin_request(
+            "echo",
+            "command.register",
+            json!({
+                "id": format!("cmd{index}"),
+                "title": "Command",
+                "aliases": []
+            }),
+        )
+        .expect("within limit");
+    }
+    let targets = app.plugins.targets.len();
+
+    let error = app
+        .handle_plugin_request(
+            "echo",
+            "command.register",
+            json!({
+                "id": "overflow",
+                "title": "Overflow",
+                "aliases": []
+            }),
+        )
+        .expect_err("over limit");
+
+    assert_eq!(error.code, INVALID_PARAMS);
+    assert!(app.commands.find("echo.overflow").is_none());
+    assert_eq!(
+        app.plugins.registered_commands("echo").len(),
+        MAX_RUNTIME_COMMANDS_PER_PLUGIN
+    );
+    assert_eq!(app.plugins.targets.len(), targets);
     fs::remove_dir_all(root).unwrap();
 }
 
