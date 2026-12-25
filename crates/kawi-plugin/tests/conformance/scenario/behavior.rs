@@ -139,7 +139,7 @@ impl Behavior {
     }
 
     pub(crate) fn expects_load_warning(self) -> bool {
-        self == Self::HashMismatch
+        matches!(self, Self::HashMismatch | Self::OversizeComponent)
     }
 
     pub(crate) fn oversizes_component(self) -> bool {

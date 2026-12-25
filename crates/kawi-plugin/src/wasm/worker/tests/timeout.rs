@@ -162,6 +162,32 @@ fn rejects_component_bytes_that_changed_after_load() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn rejects_oversized_components_during_session_start() {
+    let plugin = plugin_with("echo.wasm");
+    let dir = plugin.dir.clone();
+    let file = std::fs::File::create(dir.join("plugin.wasm")).unwrap();
+    file.set_len(crate::component_reader::MAX_COMPONENT_BYTES + 1)
+        .unwrap();
+    let (handle, events_rx) = start(plugin, CapabilityRegistry::default());
+    handle
+        .invoke(
+            5,
+            "ping".to_string(),
+            json!([]),
+            InvocationContext::redacted(),
+        )
+        .unwrap();
+    let error = wait_for_invocation_error(&events_rx);
+    assert!(
+        error
+            .to_string()
+            .contains("component exceeds the maximum size"),
+        "{error}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 fn wait_for_host_request(
     events: &std::sync::mpsc::Receiver<PluginHostEvent>,
     method: &str,

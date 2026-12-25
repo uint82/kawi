@@ -10,6 +10,7 @@ use wasmtime::component::Component;
 use wasmtime::{Config, Engine};
 
 use crate::capability::Capability;
+use crate::component_reader::{read_component, MAX_COMPONENT_BYTES};
 use crate::error::PluginError;
 
 use super::cache;
@@ -117,7 +118,7 @@ impl WasmRuntime {
         expected_hash: Option<&str>,
         requested: &[Capability],
     ) -> Result<ComponentInspection, PluginError> {
-        let bytes = std::fs::read(path)
+        let bytes = read_component(path, MAX_COMPONENT_BYTES)
             .map_err(|error| PluginError::Spawn(format!("cannot read component: {error}")))?;
         self.inspect_bytes(&bytes, expected_hash, requested)
     }

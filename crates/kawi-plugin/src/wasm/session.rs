@@ -7,6 +7,7 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, UpdateDeadline};
 
 use crate::capability::{Capability, CapabilityRegistry};
+use crate::component_reader::{read_component, ComponentReadError, MAX_COMPONENT_BYTES};
 use crate::environment::HostEnvironment;
 use crate::error::PluginError;
 use crate::host::{send_event, PluginHostEvent};
@@ -32,7 +33,6 @@ use super::wasi_setup::{build_wasi, WasiSetup};
 use super::WasmRuntime;
 
 const WALL_CLOCK_CHECK_TICKS: u64 = 1;
-const MAX_COMPONENT_BYTES: u64 = 64 * 1024 * 1024;
 
 mod linker;
 #[cfg(test)]
@@ -242,15 +242,12 @@ impl Session {
         let path = plugin
             .component_path()
             .ok_or_else(|| PluginError::Initialize("missing component path".to_string()))?;
-        let metadata = std::fs::metadata(&path)
-            .map_err(|error| PluginError::Initialize(format!("cannot read component: {error}")))?;
-        if metadata.len() > MAX_COMPONENT_BYTES {
-            return Err(PluginError::Initialize(
-                "component exceeds the maximum size".to_string(),
-            ));
-        }
-        let bytes = std::fs::read(&path)
-            .map_err(|error| PluginError::Initialize(format!("cannot read component: {error}")))?;
+        let bytes = read_component(&path, MAX_COMPONENT_BYTES).map_err(|error| match error {
+            error @ ComponentReadError::TooLarge => PluginError::Initialize(error.to_string()),
+            error @ ComponentReadError::Io(_) => {
+                PluginError::Initialize(format!("cannot read component: {error}"))
+            }
+        })?;
         let runtime = WasmRuntime::new()?;
         let requested = plugin
             .manifest

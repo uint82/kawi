@@ -60,6 +60,18 @@ fn corrupt_components_are_removed_after_a_miss() {
 }
 
 #[test]
+fn oversized_components_are_removed_after_a_miss() {
+    let dir = temp_dir("oversized");
+    let runtime = WasmRuntime::new().unwrap();
+    let path = component_path(&dir, "sha256:oversized");
+    let file = fs::File::create(&path).unwrap();
+    file.set_len(MAX_CACHE_ENTRY_BYTES + 1).unwrap();
+    assert!(load(runtime.engine(), &dir, "sha256:oversized").is_none());
+    assert!(!path.exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn tampered_entries_are_removed_after_a_miss() {
     let dir = temp_dir("tampered");
     let runtime = WasmRuntime::new().unwrap();
