@@ -18,6 +18,30 @@ fn loaded() -> (std::path::PathBuf, crate::app::App) {
     (root, app)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct RuntimeCommandState {
+    registered: Vec<RegisteredCommand>,
+    command: Option<crate::command::CommandId>,
+    alias: Option<crate::command::CommandId>,
+    keymap: Option<crate::command::CommandId>,
+}
+
+fn runtime_command_state(
+    app: &crate::app::App,
+    keys: &crate::keymap::KeySequence,
+) -> RuntimeCommandState {
+    let mode = crate::keymap::KeyContext::Normal;
+    RuntimeCommandState {
+        registered: app.plugins.registered_commands("echo"),
+        command: app.commands.find("echo.greet"),
+        alias: app.commands.find("hello"),
+        keymap: app
+            .keymaps
+            .binding_at(mode, keys.chords())
+            .map(|binding| binding.command),
+    }
+}
+
 fn register(app: &mut crate::app::App) -> RegisteredCommand {
     let value = app
         .handle_plugin_request(
@@ -196,6 +220,53 @@ fn rejected_command_registration_at_the_limit_leaves_registered_commands_unchang
         MAX_RUNTIME_COMMANDS_PER_PLUGIN
     );
     assert_eq!(app.plugins.targets.len(), targets);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn denied_command_unregister_through_the_host_gate_keeps_command_and_keymap() {
+    let (root, mut app) = loaded();
+    register(&mut app);
+    set_keymap(&mut app, "normal", "<leader>pg", "hello");
+    let keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
+    let before = runtime_command_state(&app, &keys);
+
+    let redraw = app.handle_plugin_host_request(
+        "echo",
+        serde_json::Value::Null,
+        "command.unregister",
+        json!({ "id": "greet" }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs("echo")
+        .iter()
+        .any(|line| line == "denied editor.commands"));
+    assert_eq!(runtime_command_state(&app, &keys), before);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn another_plugin_cannot_unregister_a_runtime_command() {
+    let root = temp_dir("command-unregister-ownership");
+    manifest(&root);
+    write_manifest(&root, "other", "0.1.0", "");
+    let mut app = app();
+    let warnings = load_plugins(&mut app, &root);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    register(&mut app);
+    set_keymap(&mut app, "normal", "<leader>pg", "hello");
+    let keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
+    let before = runtime_command_state(&app, &keys);
+
+    let error = app
+        .handle_plugin_request("other", "command.unregister", json!({ "id": "greet" }))
+        .expect_err("wrong plugin");
+
+    assert_eq!(error.code, INVALID_PARAMS);
+    assert_eq!(runtime_command_state(&app, &keys), before);
     fs::remove_dir_all(root).unwrap();
 }
 
