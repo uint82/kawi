@@ -291,6 +291,8 @@ mod tests {
     use kawi_buffer::{BufferChange, BufferChangeOrigin, TextPosition};
     use kawi_editor::BufferChanges;
 
+    mod limits;
+
     fn buffer(revision: u64) -> BufferChanges {
         buffer_at(1, revision)
     }
