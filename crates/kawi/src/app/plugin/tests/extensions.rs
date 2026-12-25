@@ -125,22 +125,30 @@ fn denied_command_register_through_the_host_gate_adds_no_command() {
     fs::remove_dir_all(root).unwrap();
 }
 
+fn assert_denied_listing_logs_only_denial(
+    app: &mut crate::app::App,
+    method: &str,
+    capability: &str,
+) {
+    let mut expected_logs = app.plugins.logs("echo");
+    let redraw = app.handle_plugin_host_request("echo", serde_json::Value::Null, method, json!({}));
+
+    assert!(!redraw);
+    expected_logs.extend([
+        format!("denied {capability}"),
+        format!("{capability} is not declared by the plugin manifest"),
+    ]);
+    assert_eq!(app.plugins.logs("echo"), expected_logs);
+}
+
 #[test]
 fn denied_command_list_through_the_host_gate_logs_only_the_denial() {
     let (root, mut app) = loaded();
     register(&mut app);
     let commands = app.plugins.registered_commands("echo");
-    let mut expected_logs = app.plugins.logs("echo");
 
-    let redraw =
-        app.handle_plugin_host_request("echo", serde_json::Value::Null, "command.list", json!({}));
+    assert_denied_listing_logs_only_denial(&mut app, "command.list", "editor.commands");
 
-    assert!(!redraw);
-    expected_logs.extend([
-        "denied editor.commands".to_string(),
-        "editor.commands is not declared by the plugin manifest".to_string(),
-    ]);
-    assert_eq!(app.plugins.logs("echo"), expected_logs);
     assert_eq!(app.plugins.registered_commands("echo"), commands);
     fs::remove_dir_all(root).unwrap();
 }
@@ -383,6 +391,19 @@ fn denied_keymap_set_through_the_host_gate_adds_no_binding() {
         .any(|line| line == "denied editor.keymaps"));
     assert!(app.keymaps.binding_at(mode, keys.chords()).is_none());
     assert!(app.plugins.registered_keymaps("echo").is_empty());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn denied_keymap_list_through_the_host_gate_logs_only_the_denial() {
+    let (root, mut app) = loaded();
+    set_keymap(&mut app, "normal", "<leader>pg", "echo.ping");
+    let keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
+    let before = keymap_state(&app, &keys);
+
+    assert_denied_listing_logs_only_denial(&mut app, "keymap.list", "editor.keymaps");
+
+    assert_eq!(keymap_state(&app, &keys), before);
     fs::remove_dir_all(root).unwrap();
 }
 
