@@ -346,6 +346,31 @@ fn authorizes_buffer_writes_in_plugin_data() {
 }
 
 #[test]
+fn denied_buffer_create_through_the_host_gate_adds_no_buffer() {
+    let root = temp_dir("buffer-create-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = app();
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+    let buffers = app.editor.all_buffer_numbers();
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "buffer.create",
+        json!({ "text": "scratch\n" }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs(PLUGIN)
+        .iter()
+        .any(|line| line == "denied editor.buffers.write"));
+    assert_eq!(app.editor.all_buffer_numbers(), buffers);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn creates_and_closes_owned_scratch_buffers() {
     let mut app = app();
     grant(&mut app, Capability::EditorBuffersWrite, Scope::Unscoped);
