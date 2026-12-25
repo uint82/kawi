@@ -97,6 +97,9 @@ status = "pass"
 [rows."wasm.limits.linear_memory"]
 status = "pass"
 
+[rows."wasm.limits.memory_recovery"]
+status = "pass"
+
 [rows."wasm.limits.table"]
 status = "pass"
 
