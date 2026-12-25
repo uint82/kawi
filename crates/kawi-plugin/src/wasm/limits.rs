@@ -2,6 +2,9 @@ use wasmtime::ResourceLimiter;
 
 const MAX_MEMORY_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TABLE_ELEMENTS: usize = 1024 * 1024;
+const MAX_INSTANCES: usize = 8;
+const MAX_TABLES: usize = 4;
+const MAX_MEMORIES: usize = 1;
 
 pub struct WasmLimits {
     memory_bytes: usize,
@@ -24,6 +27,18 @@ impl Default for WasmLimits {
 }
 
 impl ResourceLimiter for WasmLimits {
+    fn instances(&self) -> usize {
+        MAX_INSTANCES
+    }
+
+    fn tables(&self) -> usize {
+        MAX_TABLES
+    }
+
+    fn memories(&self) -> usize {
+        MAX_MEMORIES
+    }
+
     fn memory_growing(
         &mut self,
         _current: usize,
