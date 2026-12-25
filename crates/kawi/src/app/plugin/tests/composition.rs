@@ -91,6 +91,30 @@ fn rejects_commands_outside_the_scope() {
 }
 
 #[test]
+fn denied_editor_execute_through_the_host_gate_leaves_mode_unchanged() {
+    let root = temp_dir("editor-execute-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = App::new(Buffer::from_string("alpha"), Flavor::Vim);
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "editor.execute",
+        json!({ "command": "mode.insert" }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs(PLUGIN)
+        .iter()
+        .any(|line| line == "denied editor.execute"));
+    assert_eq!(app.editor.mode(), Mode::Normal);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn rejects_unknown_and_non_composable_commands() {
     let mut app = app_with_commands(&["missing.command", "echo.ping", "keys.send"]);
     app.commands
