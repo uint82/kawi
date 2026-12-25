@@ -6,6 +6,7 @@ mod extensions;
 mod host_api;
 mod manager;
 mod panel;
+mod queue;
 mod reload;
 mod settings;
 mod settings_ui;

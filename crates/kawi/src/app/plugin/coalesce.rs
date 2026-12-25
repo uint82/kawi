@@ -158,6 +158,7 @@ impl PluginRuntime {
         self.pending
             .values()
             .map(|pending| pending.due.saturating_duration_since(now))
+            .chain(self.queue_deadline(now))
             .min()
     }
 
