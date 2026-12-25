@@ -134,9 +134,22 @@ impl PluginRuntime {
         Some(queued)
     }
 
+    fn queue_wait(&self) -> Duration {
+        self.queue_wait_override.unwrap_or(MAX_QUEUE_WAIT)
+    }
+
+    pub(super) fn queue_deadline(&self, now: Instant) -> Option<Duration> {
+        let wait = self.queue_wait();
+        self.queues
+            .values()
+            .flatten()
+            .map(|queued| (queued.enqueued + wait).saturating_duration_since(now))
+            .min()
+    }
+
     pub(crate) fn expire_queued(&mut self) -> Vec<QueueDrop> {
         let now = Instant::now();
-        let wait = self.queue_wait_override.unwrap_or(MAX_QUEUE_WAIT);
+        let wait = self.queue_wait();
         let mut dropped = Vec::new();
         let mut counts = Vec::new();
         for (plugin, queue) in &mut self.queues {
