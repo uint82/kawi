@@ -224,6 +224,30 @@ fn controls_the_active_buffer_cursor_selection_and_mode() {
 }
 
 #[test]
+fn denied_editor_set_cursor_through_the_host_gate_leaves_the_cursor_unchanged() {
+    let root = temp_dir("editor-set-cursor-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = app();
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "editor.set_cursor",
+        json!({ "buffer": 1, "cursor": { "line": 0, "byte_column": 2 } }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs(PLUGIN)
+        .iter()
+        .any(|line| line == "denied editor.control"));
+    assert_eq!(app.cursor_position(), (0, 0));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn lists_and_reads_options_by_name_or_alias() {
     let mut app = app();
     grant(&mut app, Capability::OptionsRead, Scope::Unscoped);
