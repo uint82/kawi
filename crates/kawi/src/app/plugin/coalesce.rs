@@ -27,6 +27,15 @@ pub(super) struct PendingBufferEvent {
     pub(super) due: Instant,
 }
 
+impl PendingBufferEvent {
+    fn enforce_change_limit(&mut self) {
+        if self.changes.len() > MAX_PENDING_CHANGES {
+            self.changes.clear();
+            self.full_resync = true;
+        }
+    }
+}
+
 impl PluginRuntime {
     pub(super) fn publish_buffer_changes(&mut self, buffers: Vec<BufferChanges>) {
         let now = Instant::now();
@@ -128,28 +137,24 @@ impl PluginRuntime {
                     return;
                 }
                 pending.changes.extend(payload.changes);
-                if pending.changes.len() > MAX_PENDING_CHANGES {
-                    pending.changes.clear();
-                    pending.full_resync = true;
-                }
+                pending.enforce_change_limit();
             }
             None => {
                 let previous = self.last_delivered.get(&key).copied();
-                self.pending.insert(
-                    key,
-                    PendingBufferEvent {
-                        revision: buffer.revision,
-                        previous_revision: previous.unwrap_or(buffer.revision.saturating_sub(1)),
-                        origin: payload.origin,
-                        full_resync: previous.is_none() || needs_resync,
-                        changes: if previous.is_none() || needs_resync {
-                            Vec::new()
-                        } else {
-                            payload.changes
-                        },
-                        due: now + Duration::from_millis(debounce),
+                let mut pending = PendingBufferEvent {
+                    revision: buffer.revision,
+                    previous_revision: previous.unwrap_or(buffer.revision.saturating_sub(1)),
+                    origin: payload.origin,
+                    full_resync: previous.is_none() || needs_resync,
+                    changes: if previous.is_none() || needs_resync {
+                        Vec::new()
+                    } else {
+                        payload.changes
                     },
-                );
+                    due: now + Duration::from_millis(debounce),
+                };
+                pending.enforce_change_limit();
+                self.pending.insert(key, pending);
             }
         }
     }
