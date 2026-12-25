@@ -404,6 +404,48 @@ fn creates_and_closes_owned_scratch_buffers() {
 }
 
 #[test]
+fn denied_buffer_close_through_the_host_gate_leaves_scratch_open() {
+    let root = temp_dir("buffer-close-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = app();
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+    grant(&mut app, Capability::EditorBuffersWrite, Scope::Unscoped);
+    let value = request(
+        &mut app,
+        "buffer.create",
+        json!({ "text": "scratch text\n" }),
+    )
+    .expect("create");
+    let state: BufferState = serde_json::from_value(value).expect("buffer state");
+    grant_all(&mut app, []);
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "buffer.close",
+        json!({ "buffer": state.buffer }),
+    );
+
+    assert!(!redraw);
+    assert!(app
+        .plugins
+        .logs(PLUGIN)
+        .iter()
+        .any(|line| line == "denied editor.buffers.write"));
+    assert!(app.plugins.owns_buffer(PLUGIN, state.buffer));
+    let value = request(
+        &mut app,
+        "buffer.get",
+        json!({ "buffer": state.buffer, "include_text": true }),
+    )
+    .expect("get scratch");
+    let after: BufferState = serde_json::from_value(value).expect("buffer state");
+    assert_eq!(after.text.as_deref(), Some("scratch text\n"));
+    assert_eq!(after.revision, state.revision);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn edits_an_owned_scratch_buffer_without_a_path_scope() {
     let mut app = app();
     grant(&mut app, Capability::EditorBuffersWrite, Scope::Unscoped);
@@ -561,6 +603,19 @@ fn rejects_closing_buffers_the_plugin_does_not_own() {
 
     let error = request(&mut app, "buffer.close", json!({ "buffer": 99 })).expect_err("unknown");
     assert_eq!(error.code, BUFFER_NOT_OWNED);
+
+    let value = request(
+        &mut app,
+        "buffer.create",
+        json!({ "text": "other plugin text\n" }),
+    )
+    .expect("create");
+    let other: BufferState = serde_json::from_value(value).expect("buffer state");
+    app.plugins.claim_buffer("other", other.buffer);
+    let error = request(&mut app, "buffer.close", json!({ "buffer": other.buffer }))
+        .expect_err("other plugin buffer");
+    assert_eq!(error.code, BUFFER_NOT_OWNED);
+    assert!(app.editor.buffer_is_dirty(other.buffer as usize).is_some());
 }
 
 #[test]
@@ -593,6 +648,8 @@ fn closing_a_modified_owned_buffer_requires_force() {
     let error = request(&mut app, "buffer.close", json!({ "buffer": state.buffer }))
         .expect_err("modified buffer");
     assert_eq!(error.code, BUFFER_MODIFIED);
+    assert!(app.editor.buffer_is_dirty(state.buffer as usize).is_some());
+    assert!(app.plugins.owns_buffer(PLUGIN, state.buffer));
 
     request(
         &mut app,
