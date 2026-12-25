@@ -102,6 +102,26 @@ fn denied_command_register_through_the_host_gate_adds_no_command() {
 }
 
 #[test]
+fn denied_command_list_through_the_host_gate_logs_only_the_denial() {
+    let (root, mut app) = loaded();
+    register(&mut app);
+    let commands = app.plugins.registered_commands("echo");
+    let mut expected_logs = app.plugins.logs("echo");
+
+    let redraw =
+        app.handle_plugin_host_request("echo", serde_json::Value::Null, "command.list", json!({}));
+
+    assert!(!redraw);
+    expected_logs.extend([
+        "denied editor.commands".to_string(),
+        "editor.commands is not declared by the plugin manifest".to_string(),
+    ]);
+    assert_eq!(app.plugins.logs("echo"), expected_logs);
+    assert_eq!(app.plugins.registered_commands("echo"), commands);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn lists_and_unregisters_runtime_commands() {
     let (root, mut app) = loaded();
     register(&mut app);
