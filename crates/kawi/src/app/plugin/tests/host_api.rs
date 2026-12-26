@@ -16,6 +16,7 @@ use crate::keymap::Flavor;
 
 mod autocmds;
 mod automation;
+mod buffers;
 mod events;
 mod options;
 mod redraw;
