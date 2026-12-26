@@ -3,6 +3,8 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use super::*;
 use serde_json::json;
 
+mod prompt;
+
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
@@ -250,6 +252,7 @@ fn rejects_duplicate_select_options() {
         .code,
         kawi_plugin::INVALID_PARAMS
     );
+    assert!(!ui.has_prompt());
 }
 
 #[test]
@@ -268,6 +271,7 @@ fn rejects_oversized_select_options() {
         .code,
         kawi_plugin::INVALID_PARAMS
     );
+    assert!(!ui.has_prompt());
 }
 
 #[test]

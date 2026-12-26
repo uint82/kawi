@@ -21,6 +21,7 @@ mod events;
 mod options;
 mod redraw;
 mod timers;
+mod ui_prompt;
 mod variables;
 mod windows;
 
