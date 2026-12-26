@@ -292,6 +292,7 @@ impl PluginRuntime {
         self.drop_queues(Some(plugin));
         self.clear_plugin_timers(plugin);
         self.clear_plugin_variables(plugin);
+        self.clear_autocmds(plugin);
         self.tasks.stop_plugin(plugin);
         if let Some(host) = self.host.as_mut() {
             host.stop(plugin);
