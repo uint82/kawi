@@ -9,6 +9,8 @@ use crate::app::App;
 
 use super::{write_plugin, PLUGIN};
 
+mod process;
+
 fn loaded_process_app(root: &Path, extra_plugins: &[&str]) -> App {
     write_plugin(root);
     for name in extra_plugins {
