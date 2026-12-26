@@ -1,0 +1,29 @@
+use std::fs;
+
+use serde_json::{json, Value};
+
+use super::{app, temp_dir, write_manifest, PLUGIN};
+
+#[test]
+fn denied_options_get_through_the_host_gate_logs_only_the_denial() {
+    let root = temp_dir("options-get-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = app();
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+    let mut expected_logs = app.plugins.logs(PLUGIN);
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "options.get",
+        json!({ "name": "number" }),
+    );
+
+    assert!(!redraw);
+    expected_logs.extend([
+        "denied options.read".to_string(),
+        "options.read is not declared by the plugin manifest".to_string(),
+    ]);
+    assert_eq!(app.plugins.logs(PLUGIN), expected_logs);
+    fs::remove_dir_all(root).unwrap();
+}
