@@ -1,7 +1,7 @@
 use super::*;
 use crate::protocol::{
     JobState, ProcessJobParams, ProcessSignal, ProcessSignalParams, ProcessWriteParams, StdinMode,
-    JOB_CLOSED, JOB_NOT_FOUND,
+    INVALID_PARAMS, JOB_CLOSED, JOB_NOT_FOUND, MAX_JOB_STDIN_BYTES,
 };
 
 #[test]
@@ -80,6 +80,27 @@ fn null_stdin_rejects_writes() {
     assert_eq!(error.code, JOB_CLOSED);
     let exited = wait_exit(&receiver, job);
     assert_eq!(exited.exit_code, Some(0));
+}
+
+#[test]
+fn rejects_an_oversized_stdin_write() {
+    let (manager, receiver) = manager("oversized-write", &["/bin/cat"]);
+    let job = open(&manager, "oversized-write", "/bin/cat", &[]);
+    let error = manager
+        .write(
+            "oversized-write",
+            ProcessWriteParams {
+                job,
+                data: "x".repeat(MAX_JOB_STDIN_BYTES + 1),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(error.code, INVALID_PARAMS);
+    manager
+        .close_stdin("oversized-write", ProcessJobParams { job })
+        .expect("close");
+    let exited = wait_exit(&receiver, job);
+    assert_eq!(exited.state, JobState::Exited);
 }
 
 #[test]
