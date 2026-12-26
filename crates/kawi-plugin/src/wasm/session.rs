@@ -26,9 +26,10 @@ use super::convert::{
 };
 use super::name_lookup;
 use super::net::NetworkPolicy;
+use super::output::output_sinks;
 use super::policy::missing_import_capabilities;
 use super::process::ProcessRunner;
-use super::state::{output_pipes, HostBridge, PendingCalls, WasmState};
+use super::state::{HostBridge, PendingCalls, WasmState};
 use super::wasi_setup::{build_wasi, WasiSetup};
 use super::WasmRuntime;
 
@@ -288,7 +289,7 @@ impl Session {
             .map_err(|error| PluginError::Initialize(format!("wasi connection cap: {error}")))?;
         name_lookup::add_to_linker(&mut linker)
             .map_err(|error| PluginError::Initialize(format!("wasi name lookup: {error}")))?;
-        let (stdout, stderr) = output_pipes();
+        let (stdout, stderr) = output_sinks();
         let network = NetworkPolicy::from_scope(
             capabilities
                 .scope(&plugin.manifest.name, Capability::NetConnect)

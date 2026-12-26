@@ -6,7 +6,6 @@ use std::task::{Poll, Waker};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
 use crate::host::{send_event, PluginHostEvent};
 use crate::protocol::{RpcError, PLUGIN_UNAVAILABLE};
@@ -14,7 +13,6 @@ use crate::protocol::{RpcError, PLUGIN_UNAVAILABLE};
 use super::cancellation::Cancellation;
 
 const HOST_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-const OUTPUT_LIMIT: usize = 64 * 1024;
 
 pub type PendingCalls = Arc<Mutex<BTreeMap<u64, PendingReply>>>;
 
@@ -391,13 +389,6 @@ impl HostBridge {
 
 pub fn pending_calls() -> PendingCalls {
     Arc::new(Mutex::new(BTreeMap::new()))
-}
-
-pub fn output_pipes() -> (MemoryOutputPipe, MemoryOutputPipe) {
-    (
-        MemoryOutputPipe::new(OUTPUT_LIMIT),
-        MemoryOutputPipe::new(OUTPUT_LIMIT),
-    )
 }
 
 pub fn fail_pending(pending: &PendingCalls, error: RpcError) {

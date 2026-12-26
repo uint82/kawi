@@ -1,6 +1,6 @@
-use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
-
 use super::super::bindings::kawi::plugin::types::Error;
+use super::super::output::OutputSink;
+use super::super::output::OUTPUT_LIMIT;
 use super::HostBridge;
 use crate::protocol::{RpcError, PLUGIN_UNAVAILABLE};
 
@@ -18,19 +18,14 @@ pub(crate) fn serialize_params<T: serde::Serialize>(params: T) -> Result<serde_j
     })
 }
 
-pub(super) fn drain(
-    pipe: &MemoryOutputPipe,
-    offset: usize,
-    stream: &str,
-    bridge: &HostBridge,
-) -> usize {
-    let contents = pipe.contents();
-    if contents.len() <= offset {
-        return offset;
-    }
-    let text = String::from_utf8_lossy(&contents[offset..]);
-    for line in text.lines() {
+pub(super) fn drain_output(sink: &OutputSink, stream: &str, bridge: &HostBridge) {
+    let drained = sink.take();
+    for line in drained.text.lines() {
         bridge.log(format!("{stream}: {line}"));
     }
-    contents.len()
+    if drained.truncated {
+        bridge.log(format!(
+            "{stream}: output truncated after {OUTPUT_LIMIT} bytes"
+        ));
+    }
 }

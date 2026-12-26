@@ -1,5 +1,4 @@
 use wasmtime::component::ResourceTable;
-use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::sockets::WasiSocketsView;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
@@ -10,7 +9,7 @@ use crate::protocol::{
     SetStatuslineParams, UiMessageParams, PLUGIN_UNAVAILABLE,
 };
 
-pub use super::bridge::{fail_pending, output_pipes, pending_calls, HostBridge, PendingCalls};
+pub use super::bridge::{fail_pending, pending_calls, HostBridge, PendingCalls};
 
 use super::bindings::kawi::plugin::editor_signs::Sign as WitSign;
 use super::bindings::kawi::plugin::types::{
@@ -29,6 +28,7 @@ use super::convert::{
 };
 use super::limits::WasmLimits;
 use super::net::NetworkPolicy;
+use super::output::OutputSink;
 use super::process::ProcessRunner;
 
 mod apply_edit;
@@ -53,10 +53,8 @@ pub struct WasmState {
     pub network: NetworkPolicy,
     pub network_budget: NetworkBudget,
     pub limits: WasmLimits,
-    stdout: MemoryOutputPipe,
-    stderr: MemoryOutputPipe,
-    stdout_offset: usize,
-    stderr_offset: usize,
+    stdout: OutputSink,
+    stderr: OutputSink,
 }
 
 impl WasmState {
@@ -65,8 +63,8 @@ impl WasmState {
         network: NetworkPolicy,
         bridge: HostBridge,
         process: ProcessRunner,
-        stdout: MemoryOutputPipe,
-        stderr: MemoryOutputPipe,
+        stdout: OutputSink,
+        stderr: OutputSink,
     ) -> Self {
         Self {
             wasi,
@@ -78,8 +76,6 @@ impl WasmState {
             limits: WasmLimits::new(),
             stdout,
             stderr,
-            stdout_offset: 0,
-            stderr_offset: 0,
         }
     }
 
@@ -122,8 +118,8 @@ impl WasmState {
     }
 
     pub fn drain_output(&mut self) {
-        self.stdout_offset = util::drain(&self.stdout, self.stdout_offset, "stdout", &self.bridge);
-        self.stderr_offset = util::drain(&self.stderr, self.stderr_offset, "stderr", &self.bridge);
+        util::drain_output(&self.stdout, "stdout", &self.bridge);
+        util::drain_output(&self.stderr, "stderr", &self.bridge);
     }
 }
 
