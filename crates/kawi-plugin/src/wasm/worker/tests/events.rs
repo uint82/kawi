@@ -111,3 +111,62 @@ fn no_message(events: &std::sync::mpsc::Receiver<PluginHostEvent>, timeout: Dura
         }
     }
 }
+
+const SUBSCRIBABLE_EVENTS: &[&str] = &[
+    "buffer_changed",
+    "buffer_opened",
+    "file_opened",
+    "buffer_closed",
+    "file_saved",
+    "buffer_enter",
+    "buffer_leave",
+    "cursor_moved",
+    "selection_changed",
+    "mode_changed",
+    "diagnostics_changed",
+    "window_enter",
+    "window_leave",
+    "focus_gained",
+    "focus_lost",
+];
+
+#[test]
+fn subscription_filter_accepts_only_subscribed_events() {
+    let unfiltered = plugin_with_subscriptions("events.wasm", Vec::new());
+    let unfiltered_dir = unfiltered.dir.clone();
+    let (unfiltered_handle, unfiltered_events) = start(unfiltered, CapabilityRegistry::default());
+    for event in SUBSCRIBABLE_EVENTS {
+        assert_eq!(
+            unfiltered_handle.notify(event, json!({})),
+            NotifyOutcome::NotSubscribed,
+            "{event} passed an empty subscription filter"
+        );
+    }
+    drop(unfiltered_handle);
+    drop(unfiltered_events);
+    let _ = std::fs::remove_dir_all(unfiltered_dir);
+
+    for event in SUBSCRIBABLE_EVENTS {
+        let subscribed = plugin_with_subscriptions("events.wasm", vec![(*event).to_string()]);
+        let dir = subscribed.dir.clone();
+        let (handle, events) = start(subscribed, CapabilityRegistry::default());
+        assert_eq!(
+            handle.notify(event, json!({})),
+            NotifyOutcome::Queued,
+            "{event} was not queued despite being subscribed"
+        );
+        for other in SUBSCRIBABLE_EVENTS {
+            if other == event {
+                continue;
+            }
+            assert_eq!(
+                handle.notify(other, json!({})),
+                NotifyOutcome::NotSubscribed,
+                "{other} passed a filter subscribed only to {event}"
+            );
+        }
+        drop(handle);
+        drop(events);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

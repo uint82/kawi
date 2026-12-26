@@ -129,6 +129,7 @@ fn wasm_host() -> WasmHost {
     for capability in [
         Capability::EditorAutocmds,
         Capability::EditorSchedule,
+        Capability::EditorVariables,
         Capability::UiMessage,
     ] {
         requests.insert(capability.name().to_string(), toml::Value::Boolean(true));
@@ -141,6 +142,7 @@ fn wasm_host() -> WasmHost {
             granted: BTreeMap::from([
                 (Capability::EditorAutocmds, Scope::Unscoped),
                 (Capability::EditorSchedule, Scope::Unscoped),
+                (Capability::EditorVariables, Scope::Unscoped),
                 (Capability::UiMessage, Scope::Unscoped),
             ]),
         },
