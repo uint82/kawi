@@ -4,20 +4,14 @@ use serde_json::{json, Value};
 
 use super::{app, temp_dir, write_manifest, PLUGIN};
 
-#[test]
-fn denied_options_get_through_the_host_gate_logs_only_the_denial() {
-    let root = temp_dir("options-get-host-gate");
+fn assert_denied_options_request_logs_only_denial(method: &str, params: Value) {
+    let root = temp_dir("options-host-gate");
     write_manifest(&root, PLUGIN, "0.1.0", "");
     let mut app = app();
     app.plugins.catalog = kawi_plugin::load_catalog(&root);
     let mut expected_logs = app.plugins.logs(PLUGIN);
 
-    let redraw = app.handle_plugin_host_request(
-        PLUGIN,
-        Value::Null,
-        "options.get",
-        json!({ "name": "number" }),
-    );
+    let redraw = app.handle_plugin_host_request(PLUGIN, Value::Null, method, params);
 
     assert!(!redraw);
     expected_logs.extend([
@@ -26,4 +20,14 @@ fn denied_options_get_through_the_host_gate_logs_only_the_denial() {
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected_logs);
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn denied_options_get_through_the_host_gate_logs_only_the_denial() {
+    assert_denied_options_request_logs_only_denial("options.get", json!({ "name": "number" }));
+}
+
+#[test]
+fn denied_options_list_through_the_host_gate_logs_only_the_denial() {
+    assert_denied_options_request_logs_only_denial("options.list", json!({ "prefix": "number" }));
 }
