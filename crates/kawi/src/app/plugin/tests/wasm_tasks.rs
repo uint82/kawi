@@ -8,6 +8,8 @@ use crate::app::App;
 
 const PLUGIN: &str = "wasm-tasks";
 
+mod gate;
+
 #[test]
 fn wasm_plugin_lists_only_scoped_configured_tasks() {
     let (mut app, root) = setup();
@@ -199,6 +201,10 @@ args = ["-c", "sleep 10"]
 [task.many]
 command = "sh"
 args = ["-c", "i=0; while [ $i -lt 1500 ]; do printf 'line%s\\n' \"$i\"; i=$((i+1)); done"]
+
+[task.secret]
+command = "sh"
+args = ["-c", "printf secret"]
 "#,
     )
     .unwrap();

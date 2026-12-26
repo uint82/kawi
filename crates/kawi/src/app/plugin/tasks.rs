@@ -349,7 +349,13 @@ fn truncate(mut text: String, max: usize) -> (String, bool) {
 }
 
 #[cfg(test)]
+mod lifecycle_tests;
+
+#[cfg(test)]
 mod pool_tests;
+
+#[cfg(test)]
+mod queue_tests;
 
 #[cfg(test)]
 mod tests {
