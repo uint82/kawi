@@ -9,6 +9,9 @@ use super::common::{app, invoke_plugin, load_plugins, temp_dir};
 
 const MESSAGE_INTERVAL: Duration = Duration::from_millis(1100);
 
+mod gate;
+mod overflow;
+
 #[test]
 fn wasm_plugins_use_timers_variables_and_options() {
     let root = temp_dir("wasm-automation");
