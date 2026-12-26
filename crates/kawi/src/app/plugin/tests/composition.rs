@@ -115,6 +115,28 @@ fn denied_editor_execute_through_the_host_gate_leaves_mode_unchanged() {
 }
 
 #[test]
+fn denied_editor_list_commands_through_the_host_gate_logs_only_the_denial() {
+    let root = temp_dir("editor-list-commands-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = App::new(Buffer::from_string("alpha"), Flavor::Vim);
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+    let before = app.plugins.logs(PLUGIN);
+
+    let redraw =
+        app.handle_plugin_host_request(PLUGIN, Value::Null, "editor.list_commands", json!({}));
+
+    assert!(!redraw);
+    let capability = Capability::EditorExecute.name();
+    let mut expected = before;
+    expected.extend([
+        format!("denied {capability}"),
+        format!("{capability} is not declared by the plugin manifest"),
+    ]);
+    assert_eq!(app.plugins.logs(PLUGIN), expected);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn rejects_unknown_and_non_composable_commands() {
     let mut app = app_with_commands(&["missing.command", "echo.ping", "keys.send"]);
     app.commands
