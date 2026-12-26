@@ -6,6 +6,8 @@ use serde_json::json;
 
 use super::common::*;
 
+mod decorations;
+
 fn set_decorations(
     app: &mut crate::app::App,
     decorations: Vec<Decoration>,
@@ -18,17 +20,25 @@ fn set_decorations_scoped(
     scope: DecorationScope,
     decorations: Vec<Decoration>,
 ) -> Result<serde_json::Value, kawi_plugin::RpcError> {
+    app.handle_plugin_request(
+        "visual",
+        "editor.set_decorations",
+        decorations_params(app, scope, decorations),
+    )
+}
+
+fn decorations_params(
+    app: &crate::app::App,
+    scope: DecorationScope,
+    decorations: Vec<Decoration>,
+) -> serde_json::Value {
     let params = SetDecorationsParams {
         buffer: app.editor.buffer_number() as u64,
         revision: app.editor.buffer_revision(),
         scope,
         decorations,
     };
-    app.handle_plugin_request(
-        "visual",
-        "editor.set_decorations",
-        serde_json::to_value(params).unwrap(),
-    )
+    serde_json::to_value(params).unwrap()
 }
 
 fn highlight() -> Decoration {
