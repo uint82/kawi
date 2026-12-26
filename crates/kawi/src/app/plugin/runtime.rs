@@ -291,6 +291,7 @@ impl PluginRuntime {
     pub(crate) fn stop_plugin(&mut self, plugin: &str) {
         self.drop_queues(Some(plugin));
         self.clear_plugin_timers(plugin);
+        self.clear_plugin_variables(plugin);
         self.tasks.stop_plugin(plugin);
         if let Some(host) = self.host.as_mut() {
             host.stop(plugin);
