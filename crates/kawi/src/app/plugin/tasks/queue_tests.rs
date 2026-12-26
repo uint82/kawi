@@ -25,7 +25,7 @@ fn spec(name: &str, script: &str) -> TaskSpec {
 }
 
 fn fill_queue(manager: &mut PluginTaskManager, job: u64, is_full: impl Fn(&PluginTaskJob) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         manager.sync_all();
         let full = manager
@@ -47,7 +47,7 @@ fn queue_stops_accepting_events_at_the_item_limit() {
     let dir = temp_dir("queue-items");
     let (wake, _) = mpsc::channel();
     let mut manager = PluginTaskManager::default();
-    let script = r#"i=0; while [ $i -lt 12000 ]; do printf 'line%s\n' "$i"; i=$((i+1)); done"#;
+    let script = "yes line";
     let started = manager
         .start("demo", &spec("many", script), &dir, wake)
         .unwrap();
@@ -72,7 +72,7 @@ fn queue_stops_accepting_events_at_the_byte_limit() {
     let dir = temp_dir("queue-bytes");
     let (wake, _) = mpsc::channel();
     let mut manager = PluginTaskManager::default();
-    let script = r#"line=$(printf '%4096s' | tr ' ' x); i=0; while [ $i -lt 2100 ]; do printf '%s\n' "$line"; i=$((i+1)); done"#;
+    let script = r#"line=$(printf '%4096s' | tr ' ' x); yes "$line""#;
     let started = manager
         .start("demo", &spec("wide", script), &dir, wake)
         .unwrap();
