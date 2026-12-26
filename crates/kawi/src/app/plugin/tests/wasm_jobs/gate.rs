@@ -123,3 +123,25 @@ fn another_plugin_cannot_kill_a_running_job() {
     kill_job(&mut app, open.job);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn denied_process_open_through_the_host_gate_spawns_no_job() {
+    let root = temp_dir("wasm-process-open-gate");
+    let mut app = loaded_process_app(&root, &[]);
+    let grants = app.plugins.capabilities.snapshot();
+    revoke_process_spawn(&mut app);
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "process.open",
+        json!({ "command": "/bin/cat", "stdin": "pipe" }),
+    );
+
+    assert_denied_process_spawn(&app, redraw);
+    app.plugins.capabilities.replace(grants);
+    let open = open_cat_job(&mut app);
+    assert_eq!(open.job, 1);
+    kill_job(&mut app, open.job);
+    fs::remove_dir_all(root).unwrap();
+}
