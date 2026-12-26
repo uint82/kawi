@@ -6,6 +6,10 @@ use serde_json::Value;
 use super::runtime::PluginRuntime;
 
 impl PluginRuntime {
+    pub(super) fn clear_plugin_variables(&mut self, plugin: &str) {
+        self.plugin_variables.remove(plugin);
+    }
+
     pub(super) fn get_variable(
         &self,
         plugin: &str,

@@ -250,7 +250,7 @@ impl PluginRuntime {
             .retain(|(name, _)| name.as_str() != plugin);
         self.warnings.remove(plugin);
         self.clear_plugin_timers(plugin);
-        self.plugin_variables.remove(plugin);
+        self.clear_plugin_variables(plugin);
     }
 }
 
