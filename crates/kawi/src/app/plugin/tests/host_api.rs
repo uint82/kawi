@@ -14,6 +14,7 @@ use super::common::{app, temp_dir, write_manifest};
 use crate::app::App;
 use crate::keymap::Flavor;
 
+mod autocmds;
 mod automation;
 mod events;
 mod options;
