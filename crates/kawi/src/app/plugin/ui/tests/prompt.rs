@@ -176,6 +176,53 @@ fn select_answers_are_isolated_between_plugins() {
 }
 
 #[test]
+fn overlay_update_recovers_after_the_focus_limit() {
+    let mut app = App::new(Buffer::from_string("alpha"), Flavor::Vim);
+    let id = app
+        .handle_plugin_request(
+            "demo",
+            "ui.overlay_open",
+            json!({"title": "Before", "focus": false, "lines": []}),
+        )
+        .expect("open overlay")
+        .get("overlay")
+        .and_then(serde_json::Value::as_u64)
+        .expect("overlay id");
+    for request in 0..MAX_UI_FOCUS as u64 {
+        open_prompt(&mut app.plugin_ui, "demo", request, PromptKind::Confirm).unwrap();
+    }
+
+    let error = app
+        .handle_plugin_request(
+            "demo",
+            "ui.overlay_update",
+            json!({"overlay": id, "title": "Blocked", "focus": true}),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, kawi_plugin::UI_LIMIT);
+    let view = app.plugin_overlays.view().expect("overlay view");
+    assert_eq!(view.title, "Before");
+    assert!(!view.focus);
+    assert!(!app.plugin_ui.has_overlay_focus(id));
+
+    let canceled = app
+        .plugin_ui
+        .handle_key(key(KeyCode::Esc))
+        .expect("cancel front prompt");
+    assert_eq!(canceled.request, json!(0));
+    app.handle_plugin_request(
+        "demo",
+        "ui.overlay_update",
+        json!({"overlay": id, "title": "Recovered", "focus": true}),
+    )
+    .expect("update after focus is freed");
+    let view = app.plugin_overlays.view().expect("overlay view");
+    assert_eq!(view.title, "Recovered");
+    assert!(view.focus);
+    assert!(app.plugin_ui.has_overlay_focus(id));
+}
+
+#[test]
 fn stopping_a_plugin_clears_all_prompt_types_and_keeps_another_plugins_prompt() {
     let mut app = App::new(Buffer::from_string("alpha"), Flavor::Vim);
     for (offset, kind) in [PromptKind::Confirm, PromptKind::Input, PromptKind::Select]

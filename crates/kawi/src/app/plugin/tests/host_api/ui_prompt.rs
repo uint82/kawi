@@ -15,7 +15,7 @@ fn gated_app(root: &Path) -> App {
     app
 }
 
-fn assert_denied_prompt(method: &str, params: Value) {
+fn assert_denied_ui_request(capability: &str, method: &str, params: Value) {
     let root = temp_dir("ui-prompt-gate");
     let mut app = gated_app(&root);
     let before = app.plugins.logs(PLUGIN);
@@ -26,8 +26,8 @@ fn assert_denied_prompt(method: &str, params: Value) {
     assert!(!app.plugin_ui.has_prompt());
     let mut expected = before;
     expected.extend([
-        "denied ui.prompt".to_string(),
-        "ui.prompt is not declared by the plugin manifest".to_string(),
+        format!("denied {capability}"),
+        format!("{capability} is not declared by the plugin manifest"),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected);
     fs::remove_dir_all(root).unwrap();
@@ -35,18 +35,31 @@ fn assert_denied_prompt(method: &str, params: Value) {
 
 #[test]
 fn denied_ui_confirm_through_the_host_gate_opens_no_prompt() {
-    assert_denied_prompt("ui.confirm", json!({ "title": "Continue" }));
+    assert_denied_ui_request("ui.prompt", "ui.confirm", json!({ "title": "Continue" }));
 }
 
 #[test]
 fn denied_ui_input_through_the_host_gate_opens_no_prompt() {
-    assert_denied_prompt("ui.input", json!({ "title": "Name" }));
+    assert_denied_ui_request("ui.prompt", "ui.input", json!({ "title": "Name" }));
 }
 
 #[test]
 fn denied_ui_select_through_the_host_gate_opens_no_prompt() {
-    assert_denied_prompt(
+    assert_denied_ui_request(
+        "ui.prompt",
         "ui.select",
         json!({ "title": "Pick", "options": ["alpha", "beta"] }),
+    );
+}
+
+#[test]
+fn denied_ui_picker_through_the_host_gate_opens_no_prompt() {
+    assert_denied_ui_request(
+        "ui.picker",
+        "ui.picker",
+        json!({
+            "title": "Pick",
+            "items": [{"id": "a", "label": "Alpha"}],
+        }),
     );
 }

@@ -363,3 +363,21 @@ fn handles_obey_the_handle_limit() {
     let error = ui.start_progress("demo", progress_params()).unwrap_err();
     assert_eq!(error.code, kawi_plugin::UI_LIMIT);
 }
+
+#[test]
+fn a_handle_can_be_allocated_after_one_is_released() {
+    let mut ui = PluginUi::default();
+    let ids = (0..handles::MAX_UI_HANDLES)
+        .map(|_| ui.start_progress("demo", progress_params()).unwrap())
+        .collect::<Vec<_>>();
+    let error = ui.start_progress("demo", progress_params()).unwrap_err();
+    assert_eq!(error.code, kawi_plugin::UI_LIMIT);
+    ui.finish_progress(UiProgressFinishParams { id: ids[0] })
+        .unwrap();
+    let recovered = ui.start_progress("demo", progress_params()).unwrap();
+    assert!(!ids.contains(&recovered));
+    for id in ids.into_iter().skip(1).chain([recovered]) {
+        ui.finish_progress(UiProgressFinishParams { id }).unwrap();
+    }
+    assert!(ui.progress_text().is_none());
+}
