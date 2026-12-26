@@ -9,6 +9,8 @@ use crate::app::App;
 
 const PLUGIN: &str = "wasm-jobs";
 
+mod gate;
+
 fn write_plugin(root: &Path) {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../kawi-plugin/tests/fixtures/wasm/job-plugin.wasm");
