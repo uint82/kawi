@@ -3,6 +3,21 @@
 Status: Accepted, 2026-12-21. Phase 4 of `docs/design/plugin-v2.md` is
 postponed while this plan runs.
 
+Amended 2026-12-27: the plugin forcing wave in
+`docs/design/plugin-forcing-wave.md` runs first and sets the order below.
+
+1. Fuzzy finder, building the harness along with it.
+2. Surround.
+3. Git gutter.
+4. Go/no-go four weeks after the start.
+5. Add Lua with `mlua`.
+6. Finish R3: template test, error message pass, and authoring docs.
+7. Formatter, project search, and task panel, as needed.
+8. Have someone else write a plugin from the docs alone.
+9. Release API 1.0.
+
+Steps 6 onward assume a go. If it is a no-go, fix what failed first.
+
 ## Context and Problem Statement
 
 The plugin runtime ships by default while the plugin contract is Experimental
