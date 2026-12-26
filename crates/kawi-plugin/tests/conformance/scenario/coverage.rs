@@ -10,11 +10,11 @@ pub(crate) struct Uncovered {
 pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
     Uncovered {
         name: "editor.execute",
-        reason: "requires the editor command registry; covered by app WASM end-to-end tests",
+        reason: "requires the editor command registry; covered by app plugin composition tests",
     },
     Uncovered {
         name: "editor.list_commands",
-        reason: "requires the editor command registry; covered by app WASM end-to-end tests",
+        reason: "requires the editor command registry; covered by app plugin composition tests",
     },
     Uncovered {
         name: "config.get",
@@ -38,31 +38,31 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
     },
     Uncovered {
         name: "ui.progress_start",
-        reason: "requires interactive editor input; covered by app plugin UI tests",
+        reason: "requires editor progress state; covered by app plugin UI tests",
     },
     Uncovered {
         name: "ui.progress_update",
-        reason: "requires interactive editor input; covered by app plugin UI tests",
+        reason: "requires editor progress state; covered by app plugin UI tests",
     },
     Uncovered {
         name: "ui.progress_finish",
-        reason: "requires interactive editor input; covered by app plugin UI tests",
+        reason: "requires editor progress state; covered by app plugin UI tests",
     },
     Uncovered {
         name: "ui.panel_open",
-        reason: "requires editor panel state; covered by app WASM panel tests",
+        reason: "requires editor panel state; covered by app plugin UI tests",
     },
     Uncovered {
         name: "ui.panel_update",
-        reason: "requires editor panel state; covered by app WASM panel tests",
+        reason: "requires editor panel state; covered by app plugin UI tests",
     },
     Uncovered {
         name: "ui.panel_focus",
-        reason: "requires editor panel state; covered by app WASM panel tests",
+        reason: "requires editor panel state; covered by app plugin UI tests",
     },
     Uncovered {
         name: "ui.panel_close",
-        reason: "requires editor panel state; covered by app WASM panel tests",
+        reason: "requires editor panel state; covered by app plugin UI tests",
     },
     Uncovered {
         name: "ui.overlay_open",
@@ -82,7 +82,7 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
     },
     Uncovered {
         name: "ui.picker",
-        reason: "requires interactive editor input; covered by app plugin picker tests",
+        reason: "requires interactive editor input; covered by app plugin overlay tests",
     },
     Uncovered {
         name: "editor.set_decorations",
@@ -231,23 +231,23 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
     },
     Uncovered {
         name: "autocmd.register",
-        reason: "requires the editor autocmd registry; covered by app WASM autocmd tests",
+        reason: "requires the editor autocmd registry; covered by app plugin autocmd tests",
     },
     Uncovered {
         name: "autocmd.remove",
-        reason: "requires the editor autocmd registry; covered by app WASM autocmd tests",
+        reason: "requires the editor autocmd registry; covered by app plugin autocmd tests",
     },
     Uncovered {
         name: "autocmd.list",
-        reason: "requires the editor autocmd registry; covered by app WASM autocmd tests",
+        reason: "requires the editor autocmd registry; covered by app plugin autocmd tests",
     },
     Uncovered {
         name: "autocmd.clear",
-        reason: "requires the editor autocmd registry; covered by app WASM autocmd tests",
+        reason: "requires the editor autocmd registry; covered by app plugin autocmd tests",
     },
     Uncovered {
         name: "editor.emit_user_event",
-        reason: "requires the editor autocmd registry; covered by app WASM autocmd tests",
+        reason: "requires the editor autocmd registry; covered by app plugin autocmd tests",
     },
     Uncovered {
         name: "timer.after",
@@ -293,51 +293,51 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
 pub(crate) const UNCOVERED_EVENTS: &[Uncovered] = &[
     Uncovered {
         name: "buffer_enter",
-        reason: "requires editor buffer focus transitions; covered by app plugin event tests",
+        reason: "requires editor buffer focus transitions; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "buffer_leave",
-        reason: "requires editor buffer focus transitions; covered by app plugin event tests",
+        reason: "requires editor buffer focus transitions; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "window_enter",
-        reason: "requires editor window focus transitions; covered by app plugin event tests",
+        reason: "requires editor window focus transitions; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "window_leave",
-        reason: "requires editor window focus transitions; covered by app plugin event tests",
+        reason: "requires editor window focus transitions; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "cursor_moved",
-        reason: "requires editor cursor state; covered by app plugin event tests",
+        reason: "requires editor cursor state; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "selection_changed",
-        reason: "requires editor selection state; covered by app plugin event tests",
+        reason: "requires editor selection state; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "focus_gained",
-        reason: "requires editor focus transitions; covered by app plugin event tests",
+        reason: "requires editor focus transitions; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "focus_lost",
-        reason: "requires editor focus transitions; covered by app plugin event tests",
+        reason: "requires editor focus transitions; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "window_created",
-        reason: "requires editor window state; covered by app WASM autocmd tests",
+        reason: "requires editor window state; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "window_closed",
-        reason: "requires editor window state; covered by app WASM autocmd tests",
+        reason: "requires editor window state; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "language_changed",
-        reason: "requires editor buffer state; covered by app WASM autocmd tests",
+        reason: "requires editor buffer state; covered by app plugin WASM event tests",
     },
     Uncovered {
         name: "user",
-        reason: "requires the editor autocmd registry; covered by app WASM autocmd tests",
+        reason: "requires the editor autocmd registry; covered by app plugin WASM event tests",
     },
 ];
 

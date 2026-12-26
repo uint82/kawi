@@ -1,6 +1,6 @@
 # Plugin safety audit
 
-Status: Proposed, 2026-12-24. R2 of `docs/design/rust-sdk-roadmap.md`.
+Status: Complete, 2026-12-26. R2 of `docs/design/rust-sdk-roadmap.md`.
 
 ## Problem
 
