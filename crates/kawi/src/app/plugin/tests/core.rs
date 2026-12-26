@@ -14,6 +14,8 @@ use crate::app::App;
 use crate::command::{CommandHandler, CommandSource};
 use crate::keymap::{BindingSource, Flavor};
 
+mod diagnostics;
+
 #[test]
 fn static_contributions_register_commands_and_bindings() {
     let root = temp_dir("static");
