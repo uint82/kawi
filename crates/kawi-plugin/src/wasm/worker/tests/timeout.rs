@@ -33,6 +33,57 @@ fn starts_fresh_after_a_blocked_host_call_times_out() {
 }
 
 #[test]
+fn recovers_after_a_timeout_and_backoff() {
+    let plugin = request(plugin_with("editor-host.wasm"), &[Capability::EditorRead]);
+    let dir = plugin.dir.clone();
+    let name = plugin.manifest.name.clone();
+    let capabilities = grants(&name, &[Capability::EditorRead]);
+    let (handle, events_rx) = start(plugin, capabilities);
+    handle
+        .invoke(
+            7,
+            "read".to_string(),
+            json!([]),
+            InvocationContext::redacted(),
+        )
+        .unwrap();
+    wait_for_host_request(&events_rx, "editor.get_state");
+    let error = wait_for_invocation_error(&events_rx);
+    assert_eq!(error, PluginError::Timeout);
+    assert!(matches!(handle.status(), PluginStatus::Backoff { .. }));
+
+    std::thread::sleep(Duration::from_millis(350));
+    handle
+        .invoke(
+            8,
+            "read".to_string(),
+            json!([]),
+            InvocationContext::redacted(),
+        )
+        .unwrap();
+    let id = wait_for_host_request(&events_rx, "editor.get_state");
+    handle
+        .respond(
+            id,
+            Ok(json!({
+                "buffer": 42,
+                "revision": 1,
+                "path": null,
+                "language": null,
+                "mode": "normal",
+                "cursor": { "line": 0, "byte_column": 0 },
+                "selection": null,
+                "text": null
+            })),
+        )
+        .unwrap();
+    let result = wait_for_invocation_success(&events_rx);
+    assert_eq!(result, json!(42));
+    assert_eq!(handle.status(), PluginStatus::Ready);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn rejects_a_session_that_finishes_after_its_startup_deadline() {
     let mut plugin = plugin_with("echo.wasm");
     let dir = plugin.dir.clone();
@@ -242,6 +293,20 @@ fn wait_for_invocation_error(events: &std::sync::mpsc::Receiver<PluginHostEvent>
             .unwrap();
         if let PluginHostEvent::InvocationFinished { result, .. } = event {
             return result.unwrap_err();
+        }
+    }
+}
+
+fn wait_for_invocation_success(
+    events: &std::sync::mpsc::Receiver<PluginHostEvent>,
+) -> serde_json::Value {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let event = events
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .unwrap();
+        if let PluginHostEvent::InvocationFinished { result, .. } = event {
+            return result.unwrap();
         }
     }
 }

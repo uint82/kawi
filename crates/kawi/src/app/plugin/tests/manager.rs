@@ -12,7 +12,7 @@ fn confirm(app: &mut App) {
     app.handle_plugin_prompt_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 }
 
-fn install(app: &mut App, root: &Path) {
+pub(super) fn install(app: &mut App, root: &Path) {
     configure_plugin_manager(app, root);
     app.plugin_manager.set_client(Box::new(client("")));
     super::common::load_plugins(app, root);

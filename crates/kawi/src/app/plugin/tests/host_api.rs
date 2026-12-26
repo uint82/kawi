@@ -21,6 +21,7 @@ mod events;
 mod options;
 mod redraw;
 mod timers;
+mod ui;
 mod ui_prompt;
 mod variables;
 mod windows;
@@ -227,6 +228,32 @@ fn controls_the_active_buffer_cursor_selection_and_mode() {
     )
     .expect_err("inactive buffer");
     assert_eq!(error.code, BUFFER_NOT_ACTIVE);
+}
+
+#[test]
+fn denied_editor_get_lines_through_the_host_gate_logs_only_the_denial() {
+    let root = temp_dir("editor-get-lines-host-gate");
+    write_manifest(&root, PLUGIN, "0.1.0", "");
+    let mut app = app();
+    app.plugins.catalog = kawi_plugin::load_catalog(&root);
+
+    let redraw = app.handle_plugin_host_request(
+        PLUGIN,
+        Value::Null,
+        "editor.get_lines",
+        json!({ "start_line": 0, "line_count": 1 }),
+    );
+
+    assert!(!redraw);
+    assert_eq!(
+        app.plugins.logs(PLUGIN),
+        vec![
+            "denied editor.read".to_string(),
+            "editor.read is not declared by the plugin manifest".to_string(),
+        ]
+    );
+    assert_eq!(app.editor.text_lines(), vec!["alpha"]);
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

@@ -134,6 +134,9 @@ The accepted `process.spawn` trust boundary and `task.run` placement stay as
 documented. The formal security review and threat model belong to P4.3 and stay
 postponed; findings from this audit should feed it later.
 
+R2 closed on 2026-12-26: the safety matrix has no gaps, and every R2 finding is
+fixed.
+
 ### 3. Developer experience
 
 Several pieces already exist: `kawi plugin new`, `build`, `inspect`, and `api`,

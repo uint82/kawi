@@ -16,24 +16,21 @@ struct Fixture {
 }
 
 fn start_autocmds() -> Fixture {
-    let plugin = request(
-        plugin_with("autocmds.wasm"),
-        &[
-            Capability::EditorAutocmds,
-            Capability::EditorSchedule,
-            Capability::UiMessage,
-        ],
-    );
+    start_autocmds_with(&[])
+}
+
+fn start_autocmds_with(extra: &[Capability]) -> Fixture {
+    let mut requested = vec![
+        Capability::EditorAutocmds,
+        Capability::EditorSchedule,
+        Capability::EditorVariables,
+        Capability::UiMessage,
+    ];
+    requested.extend_from_slice(extra);
+    let plugin = request(plugin_with("autocmds.wasm"), &requested);
     let dir = plugin.dir.clone();
     let name = plugin.manifest.name.clone();
-    let capabilities = grants(
-        &name,
-        &[
-            Capability::EditorAutocmds,
-            Capability::EditorSchedule,
-            Capability::UiMessage,
-        ],
-    );
+    let capabilities = grants(&name, &requested);
     let registry = capabilities.clone();
     let (handle, events) = start(plugin, capabilities);
     Fixture {
@@ -134,104 +131,7 @@ fn revoke(registry: &CapabilityRegistry, plugin: &str, capability: Capability) {
     registry.replace(BTreeMap::from([(plugin.to_string(), effective)]));
 }
 
-#[test]
-fn shutdown_drops_queued_callbacks_and_fails_invocations() {
-    let fixture = start_autocmds();
-    block_on_count(&fixture, 1);
-    fixture
-        .handle
-        .callback(7, "user", json!({"name": "custom", "payload": "stale"}))
-        .unwrap();
-    fixture
-        .handle
-        .timer_callback(9, Some("stale".to_string()))
-        .unwrap();
-    fixture
-        .handle
-        .invoke(
-            2,
-            "last".to_string(),
-            json!([]),
-            InvocationContext::redacted(),
-        )
-        .unwrap();
-    fixture.handle.shutdown();
-    let first = next_result_for(&fixture.events, 1).unwrap_err();
-    assert_eq!(first, PluginError::Shutdown);
-    assert_eq!(
-        next_result_for(&fixture.events, 2).unwrap_err(),
-        PluginError::Shutdown
-    );
-    let _ = std::fs::remove_dir_all(fixture.dir);
-}
-
-#[test]
-fn restart_drops_queued_callbacks_and_fails_invocations() {
-    let fixture = start_autocmds();
-    block_on_count(&fixture, 1);
-    fixture
-        .handle
-        .callback(7, "user", json!({"name": "custom", "payload": "stale"}))
-        .unwrap();
-    fixture
-        .handle
-        .timer_callback(9, Some("stale".to_string()))
-        .unwrap();
-    fixture
-        .handle
-        .invoke(
-            2,
-            "last".to_string(),
-            json!([]),
-            InvocationContext::redacted(),
-        )
-        .unwrap();
-    fixture.handle.restart().unwrap();
-    let first = next_result_for(&fixture.events, 1).unwrap_err();
-    assert_eq!(first, PluginError::Restart);
-    assert_eq!(
-        next_result_for(&fixture.events, 2).unwrap_err(),
-        PluginError::Restart
-    );
-    wait_for_ready(&fixture.handle);
-    let _ = std::fs::remove_dir_all(fixture.dir);
-}
-
-fn next_result_for(
-    events: &mpsc::Receiver<PluginHostEvent>,
-    request: u64,
-) -> Result<Value, PluginError> {
-    let deadline = Instant::now() + TIMEOUT;
-    loop {
-        let event = events
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .unwrap();
-        match event {
-            PluginHostEvent::InvocationFinished {
-                request: finished,
-                result,
-                ..
-            } if finished == request => return result,
-            PluginHostEvent::HostRequest { method, .. } => {
-                panic!("unexpected host request: {method}")
-            }
-            PluginHostEvent::Log { .. } | PluginHostEvent::StatusChanged { .. } => {}
-            _ => {}
-        }
-    }
-}
-
-fn wait_for_ready(handle: &WasmWorkerHandle) {
-    let deadline = Instant::now() + TIMEOUT;
-    while !matches!(handle.status(), PluginStatus::Ready) {
-        assert!(
-            Instant::now() < deadline,
-            "worker did not become ready: {:?}",
-            handle.status()
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
+mod callbacks;
 
 fn next_message(events: &mpsc::Receiver<PluginHostEvent>) -> (Value, Value) {
     let deadline = Instant::now() + TIMEOUT;

@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder};
 
 use crate::error::PluginError;
 
 use super::net::NetworkPolicy;
+use super::output::OutputSink;
 
 pub struct WasiConfig {
     builder: WasiCtxBuilder,
@@ -22,12 +22,12 @@ impl WasiConfig {
         Self { builder }
     }
 
-    pub fn stdout(mut self, stdout: MemoryOutputPipe) -> Self {
+    pub(crate) fn stdout(mut self, stdout: OutputSink) -> Self {
         self.builder.stdout(stdout);
         self
     }
 
-    pub fn stderr(mut self, stderr: MemoryOutputPipe) -> Self {
+    pub(crate) fn stderr(mut self, stderr: OutputSink) -> Self {
         self.builder.stderr(stderr);
         self
     }

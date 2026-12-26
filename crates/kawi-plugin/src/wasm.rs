@@ -35,6 +35,8 @@ mod operation;
 #[cfg(feature = "wasm")]
 mod outbound_cap;
 #[cfg(feature = "wasm")]
+mod output;
+#[cfg(feature = "wasm")]
 mod overlay_host;
 #[cfg(feature = "wasm")]
 mod panel_host;

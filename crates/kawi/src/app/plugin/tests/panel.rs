@@ -108,12 +108,71 @@ fn panels_coexist_and_are_owned_by_their_plugins() {
         )
         .unwrap_err();
     assert_eq!(error.code, kawi_plugin::PANEL_NOT_FOUND);
+    let owner = app
+        .plugin_panel_views()
+        .into_iter()
+        .find(|view| view.title == "Index")
+        .expect("owner panel");
+    assert_eq!(owner.lines[0].text, "one");
+    let error = app
+        .handle_plugin_request("other", "ui.panel_focus", json!({"panel": id}))
+        .unwrap_err();
+    assert_eq!(error.code, kawi_plugin::PANEL_NOT_FOUND);
+    assert!(app.plugin_panel.focused_id().is_none());
+    let error = app
+        .handle_plugin_request("other", "ui.panel_close", json!({"panel": id}))
+        .unwrap_err();
+    assert_eq!(error.code, kawi_plugin::PANEL_NOT_FOUND);
+    assert_eq!(app.plugin_panel.states().count(), 2);
     app.handle_plugin_request(
         PLUGIN,
         "ui.panel_update",
         json!({"panel": id, "title": "Owned"}),
     )
     .expect("owner update");
+}
+
+#[test]
+fn panel_recovers_after_rejected_content_limits() {
+    let mut app = app();
+    let too_many = vec![json!({"text": "line"}); kawi_plugin::MAX_PLUGIN_PANEL_LINES + 1];
+    let error = app
+        .handle_plugin_request(
+            PLUGIN,
+            "ui.panel_open",
+            json!({"title": "Rejected", "lines": too_many}),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, kawi_plugin::INVALID_PARAMS);
+    assert!(app.plugin_panel_view().is_none());
+
+    let id = open_panel(&mut app, false);
+    assert_eq!(id, 1);
+    let too_many = vec![json!({"text": "line"}); kawi_plugin::MAX_PLUGIN_PANEL_LINES + 1];
+    let error = app
+        .handle_plugin_request(
+            PLUGIN,
+            "ui.panel_update",
+            json!({"panel": id, "title": "Rejected", "lines": too_many}),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, kawi_plugin::INVALID_PARAMS);
+    let view = app
+        .plugin_panel_view()
+        .expect("panel after rejected update");
+    assert_eq!(view.title, "Index");
+    assert_eq!(view.lines.len(), 2);
+
+    app.handle_plugin_request(
+        PLUGIN,
+        "ui.panel_update",
+        json!({"panel": id, "title": "Recovered", "lines": [{"text": "fresh"}]}),
+    )
+    .expect("valid update");
+    let view = app.plugin_panel_view().expect("recovered panel");
+    assert_eq!(view.title, "Recovered");
+    assert_eq!(view.lines.len(), 1);
+    assert_eq!(view.lines[0].text, "fresh");
 }
 
 #[test]

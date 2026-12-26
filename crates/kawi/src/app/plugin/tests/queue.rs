@@ -134,3 +134,38 @@ fn expired_queue_entries_release_all_four_slots() {
         QueueOutcome::Queued { depth: 1 }
     );
 }
+
+#[test]
+fn coalesces_a_duplicate_invocation_while_the_queue_is_full() {
+    let mut runtime = PluginRuntime::default();
+    let target = runtime.take_target_slot(PluginCommandTarget {
+        plugin: "queue".to_string(),
+        command: "run".to_string(),
+        required: Vec::new(),
+        coalesce: true,
+        accepts_args: true,
+    });
+    assert_eq!(
+        runtime.enqueue_invocation(target, json!(0)).unwrap(),
+        QueueOutcome::Start
+    );
+    for args in 1..=MAX_QUEUED_INVOCATIONS {
+        assert_eq!(
+            runtime.enqueue_invocation(target, json!(args)).unwrap(),
+            QueueOutcome::Queued { depth: args }
+        );
+    }
+    assert_eq!(
+        runtime.enqueue_invocation(target, json!(1)).unwrap(),
+        QueueOutcome::Coalesced {
+            depth: MAX_QUEUED_INVOCATIONS
+        }
+    );
+    assert_eq!(runtime.queue_depth("queue"), MAX_QUEUED_INVOCATIONS);
+    assert_eq!(runtime.queue_counters("queue").queued, 4);
+    assert_eq!(runtime.queue_counters("queue").rejected, 0);
+    assert!(matches!(
+        runtime.enqueue_invocation(target, json!(99)),
+        Err(kawi_plugin::PluginError::QueueFull)
+    ));
+}

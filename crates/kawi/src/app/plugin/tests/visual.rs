@@ -1,6 +1,7 @@
 use kawi_plugin::{
     Decoration, DecorationScope, DecorationStyle, Position, SetDecorationsParams,
-    SetStatuslineParams, StatuslineSegment, INVALID_PARAMS, STALE_REVISION,
+    SetStatuslineParams, StatuslineSegment, INVALID_PARAMS, MAX_PLUGIN_STATUSLINE_SEGMENTS,
+    STALE_REVISION,
 };
 use serde_json::json;
 
@@ -261,4 +262,43 @@ fn rejects_oversized_statusline_payloads() {
         )
         .unwrap_err();
     assert_eq!(error.code, INVALID_PARAMS);
+}
+
+#[test]
+fn rejected_statusline_payload_preserves_existing_segments_and_recovers() {
+    let mut app = app();
+    let params = |text: &str| {
+        serde_json::to_value(SetStatuslineParams {
+            segments: vec![StatuslineSegment {
+                text: text.to_string(),
+                style: DecorationStyle::Info,
+                priority: 0,
+            }],
+        })
+        .unwrap()
+    };
+    app.handle_plugin_request("visual", "ui.set_statusline", params("kept"))
+        .expect("baseline statusline");
+    let blocked = serde_json::to_value(SetStatuslineParams {
+        segments: (0..=MAX_PLUGIN_STATUSLINE_SEGMENTS)
+            .map(|_| StatuslineSegment {
+                text: "x".to_string(),
+                style: DecorationStyle::Info,
+                priority: 0,
+            })
+            .collect(),
+    })
+    .unwrap();
+    let error = app
+        .handle_plugin_request("visual", "ui.set_statusline", blocked)
+        .unwrap_err();
+    assert_eq!(error.code, INVALID_PARAMS);
+    let segments = app.plugin_statusline.segments();
+    assert_eq!(segments.len(), 1);
+    assert_eq!(segments[0].text, "kept");
+    app.handle_plugin_request("visual", "ui.set_statusline", params("recovered"))
+        .expect("recovered statusline");
+    let segments = app.plugin_statusline.segments();
+    assert_eq!(segments.len(), 1);
+    assert_eq!(segments[0].text, "recovered");
 }

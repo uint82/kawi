@@ -13,5 +13,6 @@ strip = true
 
 [dependencies]
 kawi-plugin-sdk = { path = "../../../../../kawi-plugin-sdk" }
+wasi = "0.13.3"
 
 [workspace]

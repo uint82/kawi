@@ -297,6 +297,59 @@ fn rejects_stale_revisions_and_split_code_points() {
 }
 
 #[test]
+fn rejects_an_invalid_position_without_an_edit_then_applies_the_next_edit() {
+    let mut app = App::new(Buffer::from_string("alpha"), Flavor::Vim);
+    let buffer = app.editor.buffer_number() as u64;
+    let revision = app.editor.buffer_revision();
+    for (line, byte_column) in [(5, 0), (0, 99), (1, 0)] {
+        let params = ApplyEditParams {
+            buffer,
+            revision,
+            edits: vec![ProtocolTextEdit {
+                start: Position { line, byte_column },
+                end: Position { line, byte_column },
+                text: "x".to_string(),
+            }],
+        };
+        let error = app
+            .handle_plugin_request(
+                "test",
+                "editor.apply_edit",
+                serde_json::to_value(params).unwrap(),
+            )
+            .unwrap_err();
+        assert_eq!(error.code, INVALID_POSITION, "{line}:{byte_column}");
+        assert_eq!(app.editor.text_lines(), vec!["alpha"]);
+        assert_eq!(app.editor.buffer_revision(), revision);
+    }
+
+    let valid = ApplyEditParams {
+        buffer,
+        revision,
+        edits: vec![ProtocolTextEdit {
+            start: Position {
+                line: 0,
+                byte_column: 0,
+            },
+            end: Position {
+                line: 0,
+                byte_column: 0,
+            },
+            text: "A".to_string(),
+        }],
+    };
+    let value = app
+        .handle_plugin_request(
+            "test",
+            "editor.apply_edit",
+            serde_json::to_value(valid).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(app.editor.text_lines(), vec!["Aalpha"]);
+    assert_eq!(value["revision"], revision + 1);
+}
+
+#[test]
 fn broken_manifest_warns_and_keeps_good_plugins() {
     let root = temp_dir("bad_manifest");
     manifest(&root);

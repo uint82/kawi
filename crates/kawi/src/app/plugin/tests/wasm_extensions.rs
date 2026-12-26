@@ -231,6 +231,7 @@ sha256 = "sha256:{:x}"
 [capabilities]
 "editor.read" = true
 "editor.autocmds" = true
+"editor.variables" = true
 "ui.message" = true
 
 [[commands]]

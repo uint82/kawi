@@ -7,6 +7,8 @@ mod host_api;
 #[cfg(feature = "wasm")]
 mod host_gate;
 mod manager;
+#[cfg(feature = "wasm")]
+mod manager_cleanup;
 mod panel;
 mod queue;
 mod reload;
@@ -19,10 +21,14 @@ mod wasm_automation;
 #[cfg(feature = "wasm")]
 mod wasm_composition;
 #[cfg(feature = "wasm")]
+mod wasm_events;
+#[cfg(feature = "wasm")]
 mod wasm_extensions;
 #[cfg(all(feature = "wasm", unix))]
 mod wasm_jobs;
 #[cfg(all(feature = "wasm", unix))]
 mod wasm_panels;
+#[cfg(feature = "wasm")]
+mod wasm_responsiveness;
 #[cfg(all(feature = "wasm", unix))]
 mod wasm_tasks;

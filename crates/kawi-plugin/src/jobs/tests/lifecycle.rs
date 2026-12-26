@@ -193,7 +193,12 @@ fn status_reports_running_and_exit_code() {
 #[test]
 fn job_events_are_scoped_to_the_plugin() {
     let (manager, receiver) = manager("owner", &["/bin/sh"]);
-    let job = open(&manager, "owner", "/bin/sh", &["-c", "printf hello"]);
+    let job = open(
+        &manager,
+        "owner",
+        "/bin/sh",
+        &["-c", "printf hello; sleep 5"],
+    );
     let event = receiver
         .recv_timeout(std::time::Duration::from_secs(5))
         .expect("event");
@@ -201,9 +206,14 @@ fn job_events_are_scoped_to_the_plugin() {
         PluginHostEvent::JobEvent { plugin, .. } => assert_eq!(plugin, "owner"),
         _ => panic!("unexpected event"),
     }
-    manager
+    let error = manager
         .kill("other", ProcessJobParams { job })
         .expect_err("cross-plugin access");
+    assert_eq!(error.code, JOB_NOT_FOUND);
+    let status = manager
+        .status("owner", ProcessJobParams { job })
+        .expect("owner status");
+    assert_eq!(status.state, JobState::Running);
 }
 
 #[test]

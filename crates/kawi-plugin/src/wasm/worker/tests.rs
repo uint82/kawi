@@ -278,3 +278,4 @@ mod fs;
 mod imports;
 mod shutdown;
 mod timeout;
+mod wasi;

@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::FsPerms;
 
 use crate::capability::{Capability, CapabilityRegistry, Scope};
@@ -10,6 +9,7 @@ use crate::error::PluginError;
 use crate::manifest::LoadedPlugin;
 
 use super::net::NetworkPolicy;
+use super::output::OutputSink;
 use super::WasiConfig;
 
 pub(super) struct WasiSetup<'a> {
@@ -17,8 +17,8 @@ pub(super) struct WasiSetup<'a> {
     pub(super) capabilities: &'a CapabilityRegistry,
     pub(super) environment: &'a HostEnvironment,
     pub(super) network: NetworkPolicy,
-    pub(super) stdout: MemoryOutputPipe,
-    pub(super) stderr: MemoryOutputPipe,
+    pub(super) stdout: OutputSink,
+    pub(super) stderr: OutputSink,
 }
 
 #[derive(Clone, Copy)]
