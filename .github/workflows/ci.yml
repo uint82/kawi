@@ -76,6 +76,12 @@ jobs:
         run: sh examples/wasm-trim/build.sh
       - name: Check WASM trim example is current
         run: git diff --exit-code -- examples/wasm-trim
+      - name: Format fuzzy finder example
+        run: cargo fmt --manifest-path examples/plugins/fuzzy-finder/Cargo.toml -- --check
+      - name: Build fuzzy finder example
+        run: sh examples/plugins/fuzzy-finder/build.sh
+      - name: Check fuzzy finder example is current
+        run: git diff --exit-code -- examples/plugins/fuzzy-finder
       - name: Conformance
         run: cargo test -p kawi-plugin --test conformance -- --nocapture
       - name: Conformance WASM feature
@@ -109,6 +115,8 @@ jobs:
           fi
       - name: Lint WASM trim example
         run: cargo clippy -p wasm-trim --target wasm32-wasip2 -- -D warnings
+      - name: Lint fuzzy finder example
+        run: cargo clippy --manifest-path examples/plugins/fuzzy-finder/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint jobs fixture
         run: cargo clippy --manifest-path crates/kawi-plugin/tests/fixtures/wasm/jobs/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint panels fixture

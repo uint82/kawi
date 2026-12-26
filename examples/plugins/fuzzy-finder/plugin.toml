@@ -1,0 +1,16 @@
+name = "fuzzy-finder"
+version = "0.1.0"
+protocol = 1
+runtime = "wasm"
+description = "Find workspace files by name"
+component = "fuzzy-finder.wasm"
+sha256 = "sha256:c3e9ece1e9f2c2178b67375c5619a8cb99046929a2d08286b52423ec7af3b9da"
+timeout_ms = 5000
+
+[capabilities]
+"editor.commands" = true
+"editor.keymaps" = true
+"ui.message" = true
+
+[[activation_events]]
+event = "on_startup"

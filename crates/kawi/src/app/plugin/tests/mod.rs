@@ -3,6 +3,8 @@ mod common;
 mod composition;
 mod core;
 mod extensions;
+#[cfg(feature = "wasm")]
+mod fuzzy_finder;
 mod host_api;
 #[cfg(feature = "wasm")]
 mod host_gate;
