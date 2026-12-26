@@ -69,3 +69,30 @@ fn stopping_a_plugin_kills_its_running_tasks() {
     assert!(!process_is_alive(&pid), "child {pid} survived plugin stop");
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+#[cfg(unix)]
+fn stopping_one_plugin_leaves_another_plugins_task_running() {
+    let dir = temp_dir("stop-isolation");
+    let (wake, _) = mpsc::channel();
+    let mut manager = PluginTaskManager::default();
+    let owned = manager
+        .start("owner", &spec("exec sleep 10"), &dir, wake.clone())
+        .unwrap();
+    let other = manager
+        .start("other", &spec("exec sleep 10"), &dir, wake)
+        .unwrap();
+
+    manager.stop_plugin("owner");
+
+    assert_eq!(
+        manager.status("owner", owned.job).unwrap_err().code,
+        TASK_NOT_FOUND
+    );
+    assert_eq!(
+        manager.status("other", other.job).unwrap().state,
+        kawi_plugin::TaskState::Running
+    );
+    manager.shutdown();
+    fs::remove_dir_all(dir).unwrap();
+}

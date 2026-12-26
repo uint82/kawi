@@ -33,6 +33,10 @@ impl PluginRuntime {
             return Ok(Vec::new());
         };
         self.drop_queues(plugin);
+        match plugin {
+            Some(plugin) => self.tasks.stop_plugin(plugin),
+            None => self.tasks.shutdown(),
+        }
         let (loaded, dev_plugins, mut warnings) = load_catalogs(
             &installed,
             &dev,

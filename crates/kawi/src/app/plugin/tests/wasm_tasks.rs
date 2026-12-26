@@ -9,6 +9,7 @@ use crate::app::App;
 const PLUGIN: &str = "wasm-tasks";
 
 mod gate;
+mod lifecycle;
 
 #[test]
 fn wasm_plugin_lists_only_scoped_configured_tasks() {
