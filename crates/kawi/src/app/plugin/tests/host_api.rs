@@ -18,6 +18,7 @@ mod automation;
 mod events;
 mod options;
 mod redraw;
+mod timers;
 mod windows;
 
 const PLUGIN: &str = "test";
