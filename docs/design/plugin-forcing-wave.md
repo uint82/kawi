@@ -1,12 +1,11 @@
 # Plugin API forcing wave
 
-Status: accepted plan for the first plugin-API proof. Contract changes remain
-Experimental and follow `plugin-contract.md`. No plugin-specific host function
-and no redesign of the edit, undo, or event-loop core are in scope. If a slice
-needs either, stop and write an architecture proposal. After a pass, add Lua
-config with `mlua` and build more plugins as needed. Release API 1.0 only after
-someone else writes a plugin from the docs alone. Freeze a component at 1.0 and
-start the old-binaries-must-keep-loading CI gate from then on.
+Status: accepted plan for the first plugin-API proof and the first track in
+`docs/design/rust-sdk-roadmap.md`. Contract changes remain Experimental and
+follow `plugin-contract.md`. No plugin-specific host function and no redesign
+of the edit, undo, or event-loop core are in scope. If a slice needs either,
+stop and write an architecture proposal. Freeze a component at 1.0 and start
+the old-binaries-must-keep-loading CI gate from then on.
 
 Existing baseline: the external `markers` plugin (v0.4.0 at
 `../kawi-markers-plugin/`, separate repo, published SDK 0.15.0) is a
@@ -16,8 +15,19 @@ its release flow only proves a plugin can build and ship against the published
 SDK. Keep the repo out of this workspace and rebuild its source against each
 new Experimental contract instead of expecting v0.4.0 binaries to keep loading.
 
-Order: fuzzy finder with the minimal harness, surround, git gutter, then
-go/no-go after four weeks.
+Order:
+
+1. Fuzzy finder, building the test harness along with it.
+2. Surround.
+3. Git gutter.
+4. Go/no-go four weeks after the start.
+5. Add Lua with `mlua`.
+6. Finish R3: template test, error message pass, and authoring docs.
+7. Formatter, project search, and task panel, as needed.
+8. Have someone else write a plugin from the docs alone.
+9. Release API 1.0.
+
+Steps 6 onward assume a go. If it is a no-go, fix what failed first.
 
 ## Slices
 
