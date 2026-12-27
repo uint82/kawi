@@ -3,6 +3,15 @@ use kawi_plugin_sdk::exports::kawi::plugin::lifecycle::Guest;
 use kawi_plugin_sdk::types::{Argument, Error, Event};
 use kawi_plugin_sdk::{editor_commands, editor_keymaps, ui_message, INVALID_PARAMS};
 
+pub mod adapter;
+pub mod candidates;
+pub mod display;
+pub mod filter;
+pub mod fzy;
+pub mod parser;
+pub mod query;
+pub mod target;
+
 const COMMAND_ID: &str = "find-files";
 const COMMAND_NAME: &str = "fuzzy-finder.find-files";
 const COMMAND_TITLE: &str = "Find Files";

@@ -78,6 +78,8 @@ jobs:
         run: git diff --exit-code -- examples/wasm-trim
       - name: Format fuzzy finder example
         run: cargo fmt --manifest-path examples/plugins/fuzzy-finder/Cargo.toml -- --check
+      - name: Test fuzzy finder example
+        run: cargo test --manifest-path examples/plugins/fuzzy-finder/Cargo.toml
       - name: Build fuzzy finder example
         run: sh examples/plugins/fuzzy-finder/build.sh
       - name: Check fuzzy finder example is current
