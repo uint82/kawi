@@ -408,6 +408,29 @@ The harness asserts the forcing-wave limits on the named machine, runs three
 times, and reports the worst result. The corpus and generated configuration
 are not committed. Timing assertions stay out of ordinary tests.
 
+### Verified gate results
+
+Recorded on 2026-12-28 at commit `e317a3b1` on the
+[forcing-wave test machine](plugin-forcing-wave.md#test-machine-and-files),
+with normal desktop processes running. The harness ran three times over the
+warm 100,000-file tmpfs corpus with 1,000 keypress samples per run:
+
+```sh
+cargo test --release -p kawi --test fuzzy_gate -- --ignored --nocapture --test-threads=1
+```
+
+All limits passed on the worst run.
+
+| Metric | Worst of 3 | Limit |
+| --- | ---: | ---: |
+| First result after command | 36.273 ms | <= 100 ms |
+| First result after keypress | 41.147 ms | <= 100 ms |
+| Plugin keypress p99 | 21.281 ms | reference |
+| Baseline keypress p99 | 21.082 ms | reference |
+| Added keypress p99 | 1.443 ms | <= 5 ms |
+| Stale cancellation | 34.418 ms | <= 50 ms |
+| Peak plugin memory | 24.88 MiB (26,091,500 bytes) | < 64 MiB |
+
 ## Implementation order
 
 1. Add the independent example crate, manifest, runtime registration, and
