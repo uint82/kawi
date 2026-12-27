@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use kawi_plugin::{JobState, RpcError, OVERLAY_NOT_FOUND, UI_BUSY, WINDOW_NOT_FOUND};
 
 const JOB_ID: u64 = 1;
+#[cfg(feature = "wasm")]
 const INITIAL_BUFFER_ID: u64 = 1;
 const OPENED_BUFFER_ID: u64 = 2;
 const OVERLAY_ID: u64 = 7;
