@@ -1,9 +1,11 @@
 mod behavior;
+mod fuzzy;
 mod network;
 
 use kawi_plugin::Capability;
 
 pub(crate) use behavior::{Behavior, DIAGNOSTICS_READ_UI, EDITOR_READ_UI};
+pub(crate) use fuzzy::{FuzzyAction, FuzzyClose, FUZZY_METHODS};
 pub(crate) use network::{
     network_case, network_endpoint, NetworkGrant, NetworkTarget, PUBLIC_GRANT,
 };
@@ -22,6 +24,7 @@ pub(crate) enum Group {
     InputHygiene,
     Network,
     Authoring,
+    Fuzzy,
 }
 
 impl Group {
@@ -37,6 +40,7 @@ impl Group {
             Self::InputHygiene => "input-hygiene",
             Self::Network => "network",
             Self::Authoring => "authoring",
+            Self::Fuzzy => "fuzzy",
         }
     }
 }
@@ -72,6 +76,7 @@ pub(crate) enum Action {
     TrimDenied,
     GatedInvoke,
     GatedRevokeThenInvoke,
+    Fuzzy(FuzzyAction),
 }
 
 impl Action {

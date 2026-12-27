@@ -228,3 +228,51 @@ status = "pass"
 
 [rows."wasm.net.all_private"]
 status = "pass"
+
+[rows."fuzzy.accept_focus"]
+status = "pass"
+
+[rows."fuzzy.close_escape"]
+status = "pass"
+
+[rows."fuzzy.close_command"]
+status = "pass"
+
+[rows."fuzzy.close_focus_lost"]
+status = "pass"
+
+[rows."fuzzy.close_plugin"]
+status = "pass"
+
+[rows."fuzzy.pending_overlay_first"]
+status = "pass"
+
+[rows."fuzzy.pending_job_first"]
+status = "pass"
+
+[rows."fuzzy.stale_query_accept"]
+status = "pass"
+
+[rows."fuzzy.truncated_listing"]
+status = "pass"
+
+[rows."fuzzy.job_failed_keeps_rows"]
+status = "pass"
+
+[rows."fuzzy.job_denied"]
+status = "pass"
+
+[rows."fuzzy.spawn_denied"]
+status = "pass"
+
+[rows."fuzzy.overlay_denied"]
+status = "pass"
+
+[rows."fuzzy.buffer_open_denied"]
+status = "pass"
+
+[rows."fuzzy.window_lookup_denied"]
+status = "pass"
+
+[rows."fuzzy.focus_failed"]
+status = "pass"

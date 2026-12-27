@@ -2,6 +2,7 @@ mod driver;
 mod editor;
 mod events;
 mod fixtures;
+mod fuzzy;
 mod host;
 mod model;
 mod policy;

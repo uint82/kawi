@@ -2,6 +2,8 @@ use serde_json::Value;
 
 use kawi_plugin::{PluginError, PluginStatus, RpcError};
 
+use super::fuzzy::FuzzyScript;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Runtime {
     Wasm,
@@ -64,6 +66,7 @@ pub(crate) struct Policy {
     pub(crate) state_buffer_after_stale: Option<u64>,
     pub(crate) state_text: Option<String>,
     pub(crate) deferred: Vec<DeferredResponse>,
+    pub(crate) fuzzy: Option<FuzzyScript>,
 }
 
 pub(crate) struct HostPolicy {
@@ -96,6 +99,7 @@ impl Policy {
             state_buffer_after_stale: None,
             state_text: None,
             deferred: Vec::new(),
+            fuzzy: None,
         }
     }
 

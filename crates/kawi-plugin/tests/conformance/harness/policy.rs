@@ -1,3 +1,4 @@
+use super::fuzzy::PendingCall;
 use super::host::ConformanceHost;
 
 impl ConformanceHost {
@@ -66,6 +67,15 @@ impl ConformanceHost {
                 .respond(&response.plugin, response.id, response.result);
             self.mark_responded(response.index);
         }
+    }
+
+    pub(crate) fn respond_pending(
+        &self,
+        pending: PendingCall,
+        result: Result<serde_json::Value, kawi_plugin::RpcError>,
+    ) {
+        let _ = self.host.respond(&pending.plugin, pending.id, result);
+        self.mark_responded(pending.index);
     }
 
     fn mark_responded(&self, index: usize) {
