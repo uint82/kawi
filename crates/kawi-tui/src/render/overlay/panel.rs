@@ -35,7 +35,7 @@ pub(super) fn draw(out: &mut Surface, frame: &Frame, panel: &OverlayPanel<'_>) -
 
 fn accent_color(theme: &Theme, focused: bool) -> Color {
     if focused {
-        theme.decoration_colors(DecorationStyle::Accent).foreground
+        theme.decoration_color(DecorationStyle::Accent)
     } else {
         theme.non_text
     }
@@ -247,4 +247,27 @@ fn draw_markdown_line(
     out.reset_attributes();
     paint::apply_base(out, style.theme);
     Ok(used)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focused_overlays_use_the_accent_background() {
+        for name in Theme::names() {
+            let theme = Theme::named(name).expect("theme");
+            assert_eq!(
+                accent_color(&theme, true),
+                theme.decoration_color(DecorationStyle::Accent),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn unfocused_overlays_keep_the_muted_color() {
+        let theme = Theme::named("gruvbox-dark").expect("theme");
+        assert_eq!(accent_color(&theme, false), theme.non_text);
+    }
 }
