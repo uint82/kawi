@@ -10,7 +10,6 @@ use crate::keymap::{Binding, BindingSource, KeyContext, KeySequence};
 
 const PLUGIN: &str = "fuzzy-finder";
 const COMMAND: &str = "fuzzy-finder.find-files";
-const NOT_IMPLEMENTED: &str = "Find Files is not implemented yet";
 const KEYMAP_CONFLICT: &str = "keymap conflicts with a user mapping";
 const SOURCE_DIR: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -43,14 +42,26 @@ fn startup_registers_find_files_command_and_normal_keymap() {
 }
 
 #[test]
-fn leader_p_f_reports_not_implemented_without_changing_the_buffer() {
+fn leader_p_f_starts_finder_without_changing_the_buffer() {
     let root = temp_dir("fuzzy-finder-invoke");
     let mut app = loaded(&root);
 
     press(&mut app, ' ');
     press(&mut app, 'p');
     press(&mut app, 'f');
-    wait_until(&mut app, |app| app.last_message() == Some(NOT_IMPLEMENTED));
+    wait_until(&mut app, |app| {
+        app.plugin_overlays.view().is_some() || app.last_message().is_some()
+    });
+    if app.plugin_overlays.view().is_some() {
+        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+            .expect("escape");
+        wait_until(&mut app, |app| {
+            app.plugin_overlays.view().is_none() && !app.plugins.in_flight.contains(PLUGIN)
+        });
+    }
+    if let Some(message) = app.last_message() {
+        assert!(message.starts_with("Find Files: "), "{message}");
+    }
 
     assert_eq!(app.editor.text_lines(), vec!["alpha"]);
     fs::remove_dir_all(root).unwrap();

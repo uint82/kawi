@@ -18,7 +18,6 @@ const COMMAND_NAME: &str = "fuzzy-finder.find-files";
 const COMMAND_TITLE: &str = "Find Files";
 const COMMAND_DESCRIPTION: &str = "Find workspace files by name";
 const KEYMAP_KEYS: &str = "<leader>pf";
-const NOT_IMPLEMENTED: &str = "Find Files is not implemented yet";
 
 struct FuzzyFinder;
 
@@ -40,7 +39,7 @@ impl Guest for FuzzyFinder {
         if id != COMMAND_ID {
             return Err(error(format!("unknown command: {id}")));
         }
-        ui_message::message(NOT_IMPLEMENTED)?;
+        session::run().await?;
         Ok(Argument::Null)
     }
 
