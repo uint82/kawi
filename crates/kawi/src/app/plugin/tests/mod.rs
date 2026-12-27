@@ -3,6 +3,7 @@ mod common;
 mod composition;
 mod core;
 mod extensions;
+mod frame_wait;
 #[cfg(feature = "wasm")]
 mod fuzzy_finder;
 mod host_api;

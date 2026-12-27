@@ -722,13 +722,14 @@ impl App {
         }
     }
 
-    fn wait_for_frame_budget(&self) -> Result<()> {
+    fn wait_for_frame_budget(&mut self) -> Result<()> {
         loop {
             let elapsed = self.last_frame.elapsed();
             if elapsed >= FRAME_INTERVAL {
                 return Ok(());
             }
             self.events.wait_timeout(FRAME_INTERVAL - elapsed)?;
+            self.poll_plugins();
         }
     }
 
