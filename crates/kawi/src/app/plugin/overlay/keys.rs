@@ -10,15 +10,24 @@ impl App {
         id: u64,
         key: KeyEvent,
     ) -> anyhow::Result<bool> {
-        if key.code == KeyCode::Esc
-            || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
-        {
+        if overlay_closes_on_key(&key) {
             self.close_plugin_overlay_id(id, OverlayCloseReason::Escape);
             return Ok(false);
         }
         let event = OverlayEvent::Key(overlay_key_event(key));
         self.emit_plugin_overlay_to(id, event);
         Ok(false)
+    }
+
+    pub(crate) fn key_waits_for_overlay(&self, key: &KeyEvent) -> bool {
+        if self.synthetic_input_depth != 0
+            || self.has_native_dialog_active()
+            || !self.plugin_ui.has_foreground()
+            || self.plugin_ui.focused_overlay().is_none()
+        {
+            return false;
+        }
+        !overlay_closes_on_key(key) && !overlay_command_key(key)
     }
 
     pub(crate) fn close_plugin_overlay(&mut self, reason: OverlayCloseReason) -> bool {
@@ -73,6 +82,15 @@ impl App {
         self.emit_plugin_overlay_to(id, OverlayEvent::Paste(text.to_string()));
         true
     }
+}
+
+pub(crate) fn overlay_closes_on_key(key: &KeyEvent) -> bool {
+    key.code == KeyCode::Esc
+        || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
+}
+
+pub(crate) fn overlay_command_key(key: &KeyEvent) -> bool {
+    key.code == KeyCode::Char(':')
 }
 
 fn overlay_key_event(key: KeyEvent) -> OverlayKeyEvent {

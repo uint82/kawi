@@ -8,6 +8,8 @@ use std::time::Instant;
 
 use super::super::App;
 
+const OVERLAY_WAIT_METHOD: &str = "ui.overlay_wait";
+
 impl App {
     pub(crate) fn poll_plugins(&mut self) -> bool {
         let dropped = self.plugins.expire_queued();
@@ -209,7 +211,7 @@ impl App {
             }
             return false;
         }
-        let redraw = host_method_mutates(method);
+        let redraw = host_method_mutates(method) && method != OVERLAY_WAIT_METHOD;
         if matches!(
             method,
             "editor.apply_edit" | "editor.execute" | "buffer.apply_edit"
@@ -223,7 +225,7 @@ impl App {
                     let _ = self.plugins.respond(plugin, id, result);
                 }
             }
-            return true;
+            return redraw;
         }
         let result = self.handle_plugin_request(plugin, method, params);
         self.editor
