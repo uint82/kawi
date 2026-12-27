@@ -71,13 +71,21 @@ impl Driver {
     }
 
     fn handle_host_request(&self, plugin: &str, id: Value, method: &str, params: Value) {
-        let allowed = is_host_method_allowed(&self.registry, plugin, method);
+        if id.is_null() {
+            self.record_host_request(method, &params, false);
+            return;
+        }
+        let allowed =
+            method == "process.poll" || is_host_method_allowed(&self.registry, plugin, method);
         let index = self.record_host_request(method, &params, !allowed);
         if !allowed {
             let _ = self
                 .host
                 .respond(plugin, id, Err(capability_denied(method)));
             self.mark_responded(index);
+            return;
+        }
+        if self.fuzzy_reply(plugin, id.clone(), method, &params, index) {
             return;
         }
         let policy = self.take_host_policy(method);
@@ -111,7 +119,7 @@ impl Driver {
         observation.host_requests.len() - 1
     }
 
-    fn mark_deferred(&self, index: usize) {
+    pub(crate) fn mark_deferred(&self, index: usize) {
         if let Some(request) = self
             .observation
             .lock()
@@ -123,7 +131,7 @@ impl Driver {
         }
     }
 
-    fn mark_responded(&self, index: usize) {
+    pub(crate) fn mark_responded(&self, index: usize) {
         if let Some(request) = self
             .observation
             .lock()

@@ -1,4 +1,5 @@
 mod events;
+mod fuzzy;
 mod hygiene;
 mod network;
 #[cfg(not(all(feature = "wasm-test-network", debug_assertions)))]
@@ -11,6 +12,7 @@ mod recovery;
 mod revocation;
 
 pub(crate) use events::event_payload;
+pub(crate) use fuzzy::run_fuzzy;
 pub(crate) use hygiene::{run_control_text, run_mid_codepoint};
 pub(crate) use network::run_network_probe;
 #[cfg(not(all(feature = "wasm-test-network", debug_assertions)))]

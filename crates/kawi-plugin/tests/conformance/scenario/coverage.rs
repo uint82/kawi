@@ -65,22 +65,6 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires editor panel state; covered by app plugin UI tests",
     },
     Uncovered {
-        name: "ui.overlay_open",
-        reason: "requires editor overlay state; covered by app plugin overlay tests",
-    },
-    Uncovered {
-        name: "ui.overlay_update",
-        reason: "requires editor overlay state; covered by app plugin overlay tests",
-    },
-    Uncovered {
-        name: "ui.overlay_wait",
-        reason: "requires interactive editor input; covered by app plugin overlay tests",
-    },
-    Uncovered {
-        name: "ui.overlay_close",
-        reason: "requires editor overlay state; covered by app plugin overlay tests",
-    },
-    Uncovered {
         name: "ui.picker",
         reason: "requires interactive editor input; covered by app plugin overlay tests",
     },
@@ -93,10 +77,6 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires editor statusline state; covered by app plugin visual tests",
     },
     Uncovered {
-        name: "process.open",
-        reason: "requires a live child process; covered by app WASM job tests",
-    },
-    Uncovered {
         name: "process.write",
         reason: "requires a live child process; covered by app WASM job tests",
     },
@@ -106,14 +86,6 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
     },
     Uncovered {
         name: "process.signal",
-        reason: "requires a live child process; covered by app WASM job tests",
-    },
-    Uncovered {
-        name: "process.kill",
-        reason: "requires a live child process; covered by app WASM job tests",
-    },
-    Uncovered {
-        name: "process.status",
         reason: "requires a live child process; covered by app WASM job tests",
     },
     Uncovered {
@@ -145,11 +117,6 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires editor buffer state; covered by app plugin host API tests",
     },
     Uncovered {
-        name: "buffer.open",
-        reason:
-            "requires a workspace and editor buffer state; covered by app plugin host API tests",
-    },
-    Uncovered {
         name: "buffer.apply_edit",
         reason: "requires editor buffer state and path scope; covered by app plugin host API tests",
     },
@@ -162,15 +129,7 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires editor buffer state; covered by app plugin host API tests",
     },
     Uncovered {
-        name: "window.list",
-        reason: "requires editor window state; covered by app plugin host API tests",
-    },
-    Uncovered {
         name: "window.get",
-        reason: "requires editor window state; covered by app plugin host API tests",
-    },
-    Uncovered {
-        name: "window.focus",
         reason: "requires editor window state; covered by app plugin host API tests",
     },
     Uncovered {
@@ -206,20 +165,12 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires the editor option registry; covered by app plugin host API tests",
     },
     Uncovered {
-        name: "command.register",
-        reason: "requires the editor command registry; covered by app plugin extension tests",
-    },
-    Uncovered {
         name: "command.unregister",
         reason: "requires the editor command registry; covered by app plugin extension tests",
     },
     Uncovered {
         name: "command.list",
         reason: "requires the editor command registry; covered by app plugin extension tests",
-    },
-    Uncovered {
-        name: "keymap.set",
-        reason: "requires the editor keymap registry; covered by app plugin extension tests",
     },
     Uncovered {
         name: "keymap.remove",

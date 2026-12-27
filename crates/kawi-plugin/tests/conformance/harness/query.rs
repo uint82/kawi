@@ -22,6 +22,19 @@ impl ConformanceHost {
         }
     }
 
+    pub(crate) fn wait_until(&self, condition: impl Fn(&Observation) -> bool) -> bool {
+        let deadline = Instant::now() + START_TIMEOUT;
+        loop {
+            if condition(&self.observation()) {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            thread::sleep(STATUS_POLL);
+        }
+    }
+
     pub(crate) fn wait_for_host_request(&self, method: &str) -> bool {
         let deadline = Instant::now() + START_TIMEOUT;
         loop {

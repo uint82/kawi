@@ -1,6 +1,7 @@
 mod authoring;
 mod core_parity;
 mod faults;
+mod fuzzy;
 mod network;
 mod payloads;
 mod wasm;
@@ -17,6 +18,7 @@ static SCENARIOS: LazyLock<Vec<Scenario>> = LazyLock::new(|| {
     rows.extend_from_slice(wasm::ROWS);
     rows.extend_from_slice(payloads::ROWS);
     rows.extend_from_slice(network::ROWS);
+    rows.extend_from_slice(fuzzy::ROWS);
     rows
 });
 

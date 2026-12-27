@@ -87,6 +87,10 @@ impl ConformanceHost {
         let observation = Arc::new(Mutex::new(Observation::default()));
         let mut policy = Policy::new();
         policy.state_text = scenario.behavior.trim_text().map(str::to_string);
+        #[cfg(feature = "wasm")]
+        if scenario.behavior == Behavior::FuzzyFinder {
+            policy.fuzzy = Some(super::fuzzy::FuzzyScript::new());
+        }
         let policy = Arc::new(Mutex::new(policy));
         let stop = Arc::new(AtomicBool::new(false));
         let driver = Driver {

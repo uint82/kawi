@@ -71,17 +71,19 @@ pub(crate) fn write_manifest(plugins: &Path, spec: ManifestSpec<'_>) {
     }
     let subscribes = subscribes_line(behavior);
     let mut manifest = wasm_manifest(&dir, behavior, timeout_ms, &subscribes, &capabilities);
-    let gate = gate_capability
-        .map(|capability| format!("\ncapabilities = [\"{}\"]", capability.name()))
-        .unwrap_or_default();
-    let command = if gate_capability.is_some() {
-        behavior.command()
-    } else {
-        "probe"
-    };
-    manifest.push_str(&format!(
-        "\n[[commands]]\nid = \"{command}\"\ntitle = \"Probe\"{gate}\n"
-    ));
+    if behavior != Behavior::FuzzyFinder {
+        let gate = gate_capability
+            .map(|capability| format!("\ncapabilities = [\"{}\"]", capability.name()))
+            .unwrap_or_default();
+        let command = if gate_capability.is_some() {
+            behavior.command()
+        } else {
+            "probe"
+        };
+        manifest.push_str(&format!(
+            "\n[[commands]]\nid = \"{command}\"\ntitle = \"Probe\"{gate}\n"
+        ));
+    }
     fs::write(dir.join("plugin.toml"), manifest).unwrap();
 }
 
@@ -116,6 +118,9 @@ fn wasm_component_source(behavior: Behavior) -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     if behavior == Behavior::Trim {
         return root.join("../../examples/wasm-trim/trim.wasm");
+    }
+    if behavior == Behavior::FuzzyFinder {
+        return root.join("../../examples/plugins/fuzzy-finder/fuzzy-finder.wasm");
     }
     root.join("tests/fixtures/wasm")
         .join(behavior.wasm_component())
@@ -162,6 +167,9 @@ fn capability_table(behavior: Behavior, network: Option<&NetworkSetup>) -> Strin
     if let Some(network) = network {
         return network_capability_table(network);
     }
+    if behavior == Behavior::FuzzyFinder {
+        return fuzzy_capability_table();
+    }
     let requests = behavior.requests();
     if requests.is_empty() {
         return String::new();
@@ -171,6 +179,19 @@ fn capability_table(behavior: Behavior, network: Option<&NetworkSetup>) -> Strin
         table.push_str(&format!("\"{}\" = true\n", capability.name()));
     }
     table
+}
+
+fn fuzzy_capability_table() -> String {
+    "[capabilities]\n\
+     \"editor.commands\" = true\n\
+     \"editor.keymaps\" = true\n\
+     \"ui.message\" = true\n\
+     \"ui.overlay\" = true\n\
+     \"process.spawn\" = { commands = [\"rg\", \"fd\", \"fdfind\", \"find\", \"where\"] }\n\
+     \"fs.read\" = { paths = [\"$WORKSPACE\"] }\n\
+     \"editor.buffers.write\" = { paths = [\"$WORKSPACE\"] }\n\
+     \"editor.windows\" = true\n"
+        .to_string()
 }
 
 fn network_capability_table(network: &NetworkSetup) -> String {
