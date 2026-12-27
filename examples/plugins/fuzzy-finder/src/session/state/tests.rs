@@ -25,10 +25,18 @@ fn feed(state: &mut SessionState, paths: &[&str]) {
     state.handle_output(true, &chunk(paths), false);
 }
 
+fn step_filter(state: &mut SessionState) -> Option<Paint> {
+    let stats = state.advance_filter()?;
+    if stats.results_changed {
+        return Some(state.results_paint());
+    }
+    (!stats.has_more).then(|| state.completed_filter_paint())
+}
+
 fn drain_filter(state: &mut SessionState) -> Option<Paint> {
     let mut last = None;
     while state.has_filter_work() {
-        last = state.step_filter();
+        last = step_filter(state);
     }
     last
 }
@@ -72,10 +80,25 @@ fn unchanged_filter_slices_wait_for_new_results_or_completion() {
     let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
     feed(&mut state, &refs);
     for _ in 0..4 {
-        assert!(state.step_filter().is_some());
+        assert!(step_filter(&mut state).is_some());
     }
-    assert!(state.step_filter().is_none());
-    assert!(state.step_filter().is_some());
+    assert!(step_filter(&mut state).is_none());
+    assert!(step_filter(&mut state).is_some());
+}
+
+#[test]
+fn empty_filter_completion_clears_rows() {
+    let mut state = attached(8);
+    feed(&mut state, &["alpha"]);
+    drain_filter(&mut state);
+    state.mark_complete();
+
+    let edit = state.handle_text("z").expect("query edit paint");
+    assert_eq!(edit.lines, Some(Vec::new()));
+    let completed = drain_filter(&mut state).expect("completion paint");
+    assert_eq!(completed.lines, Some(Vec::new()));
+    assert!(completed.status.contains("0 matches"));
+    assert!(completed.status.contains("complete"));
 }
 
 #[test]

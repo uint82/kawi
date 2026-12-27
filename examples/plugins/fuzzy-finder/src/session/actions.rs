@@ -21,7 +21,7 @@ impl Session {
             OverlayEvent::Key(event) => self.handle_action(keys::action_for(event)),
             OverlayEvent::Paste(text) => {
                 let paint = self.state.handle_text(&text);
-                self.after_paint(paint)
+                self.after_query_paint(paint)
             }
             OverlayEvent::Closed(_) => {
                 self.overlay_open = false;
@@ -34,15 +34,15 @@ impl Session {
         match action {
             InputAction::Text(text) => {
                 let paint = self.state.handle_text(&text);
-                self.after_paint(paint)
+                self.after_query_paint(paint)
             }
             InputAction::Backspace => {
                 let paint = self.state.handle_backspace();
-                self.after_paint(paint)
+                self.after_query_paint(paint)
             }
             InputAction::ClearQuery => {
                 let paint = self.state.handle_clear_query();
-                self.after_paint(paint)
+                self.after_query_paint(paint)
             }
             InputAction::Move(direction) => {
                 let paint = self.state.move_selection(direction);
@@ -114,6 +114,29 @@ impl Session {
 
     fn action_failed(&mut self, prefix: &str, error: &Error) -> Step {
         let paint = self.state.action_failed(prefix, error);
+        self.after_paint(Some(paint))
+    }
+
+    pub(super) fn after_query_paint(&mut self, paint: Option<Paint>) -> Step {
+        let Some(paint) = paint else {
+            return self.after_paint(None);
+        };
+        if paint.lines.is_none() || !self.state.has_filter_work() {
+            return self.after_paint(Some(paint));
+        }
+        self.filter_results_dirty = false;
+        let Some(stats) = self.state.advance_filter() else {
+            return self.after_paint(Some(paint));
+        };
+        if stats.results_changed || !stats.has_more {
+            let result = if stats.results_changed {
+                self.state.results_paint()
+            } else {
+                self.state.completed_filter_paint()
+            };
+            self.published_filter_generation = Some(self.state.filter_generation());
+            return self.after_paint(Some(result));
+        }
         self.after_paint(Some(paint))
     }
 

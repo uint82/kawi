@@ -149,6 +149,23 @@ fn partial_slice_publishes_only_processed_matches() {
 }
 
 #[test]
+fn deferred_slice_keeps_prior_results_until_synced() {
+    let store = candidates(&["aa", "b"]);
+    let mut filter = Filter::new();
+    let generation = filter.generation();
+    assert!(matches!(
+        filter.next_slice_deferred(generation, &store),
+        FilterStep::Current(StepStats {
+            results_changed: true,
+            ..
+        })
+    ));
+    assert!(filter.results().is_empty());
+    filter.sync_results();
+    assert_eq!(ordinals(&filter), vec![1, 0]);
+}
+
+#[test]
 fn query_change_clears_results_and_invalidates_old_generations() {
     let store = candidates(&["ab", "ac", "b"]);
     let mut filter = Filter::new();

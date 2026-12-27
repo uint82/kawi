@@ -56,6 +56,7 @@ pub struct Filter {
     total_matches: usize,
     heap: BinaryHeap<Ranked>,
     results: Vec<MatchKey>,
+    results_dirty: bool,
     scorer: Scorer,
 }
 
@@ -74,6 +75,7 @@ impl Filter {
             total_matches: 0,
             heap: BinaryHeap::new(),
             results: Vec::new(),
+            results_dirty: false,
             scorer: Scorer::new(),
         }
     }
@@ -97,6 +99,7 @@ impl Filter {
         self.total_matches = 0;
         self.heap.clear();
         self.results.clear();
+        self.results_dirty = false;
         self.generation
     }
 
@@ -128,15 +131,46 @@ impl Filter {
         self.step(generation, candidates, FILTER_SLICE)
     }
 
+    pub fn next_slice_deferred(&mut self, generation: u64, candidates: &Candidates) -> FilterStep {
+        self.run_slice(generation, candidates, FILTER_SLICE)
+    }
+
     /// Process at most `limit` candidates for `generation`. A stale caller
     /// gets `FilterStep::Stale` without touching the cursor or results.
     pub fn step(&mut self, generation: u64, candidates: &Candidates, limit: usize) -> FilterStep {
+        let step = self.run_slice(generation, candidates, limit);
+        if matches!(step, FilterStep::Current(_)) {
+            self.sync_results();
+        }
+        step
+    }
+
+    pub fn sync_results(&mut self) {
+        if self.results_dirty {
+            self.rebuild_results();
+        }
+    }
+
+    fn run_slice(&mut self, generation: u64, candidates: &Candidates, limit: usize) -> FilterStep {
         if !self.accepts(generation) {
             return FilterStep::Stale;
         }
         let available = candidates.len().saturating_sub(self.cursor);
         let processed = available.min(limit);
         let end = self.cursor + processed;
+        let heap_changed = self.score_candidates(candidates, end);
+        self.cursor = end;
+        if heap_changed {
+            self.results_dirty = true;
+        }
+        FilterStep::Current(StepStats {
+            processed,
+            results_changed: heap_changed,
+            has_more: self.cursor < candidates.len(),
+        })
+    }
+
+    fn score_candidates(&mut self, candidates: &Candidates, end: usize) -> bool {
         let mut heap_changed = false;
         for ordinal in self.cursor..end {
             let Some(path) = candidates.get(ordinal) else {
@@ -151,15 +185,7 @@ impl Filter {
                 heap_changed |= self.insert(key);
             }
         }
-        self.cursor = end;
-        if heap_changed {
-            self.rebuild_results();
-        }
-        FilterStep::Current(StepStats {
-            processed,
-            results_changed: heap_changed,
-            has_more: self.cursor < candidates.len(),
-        })
+        heap_changed
     }
 
     fn insert(&mut self, key: MatchKey) -> bool {
@@ -186,6 +212,7 @@ impl Filter {
         self.results.extend(self.heap.iter().map(|entry| entry.0));
         self.results
             .sort_by(|left, right| left.cmp_best_first(right));
+        self.results_dirty = false;
     }
 }
 
