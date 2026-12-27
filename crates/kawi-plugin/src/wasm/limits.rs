@@ -1,5 +1,7 @@
 use wasmtime::ResourceLimiter;
 
+use crate::memory::PluginMemory;
+
 const MAX_MEMORY_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TABLE_ELEMENTS: usize = 1024 * 1024;
 const MAX_INSTANCES: usize = 8;
@@ -9,20 +11,22 @@ const MAX_MEMORIES: usize = 1;
 pub struct WasmLimits {
     memory_bytes: usize,
     table_elements: usize,
+    plugin_memory: PluginMemory,
 }
 
 impl WasmLimits {
-    pub fn new() -> Self {
+    pub fn new(plugin_memory: PluginMemory) -> Self {
         Self {
             memory_bytes: 0,
             table_elements: 0,
+            plugin_memory,
         }
     }
 }
 
 impl Default for WasmLimits {
     fn default() -> Self {
-        Self::new()
+        Self::new(PluginMemory::new())
     }
 }
 
@@ -49,6 +53,7 @@ impl ResourceLimiter for WasmLimits {
             desired <= MAX_MEMORY_BYTES && maximum.is_none_or(|maximum| desired <= maximum);
         if allowed {
             self.memory_bytes = desired;
+            self.plugin_memory.record_guest(desired);
         }
         Ok(allowed)
     }
@@ -75,7 +80,7 @@ mod tests {
     use super::*;
 
     fn new_store(engine: &Engine) -> Store<WasmLimits> {
-        let mut store = Store::new(engine, WasmLimits::new());
+        let mut store = Store::new(engine, WasmLimits::default());
         store.limiter(|limits| limits);
         store
     }
@@ -98,7 +103,7 @@ mod tests {
 
     #[test]
     fn rejects_memory_above_the_limit() {
-        let mut limits = WasmLimits::new();
+        let mut limits = WasmLimits::default();
         assert!(!limits
             .memory_growing(0, MAX_MEMORY_BYTES + 1, None)
             .unwrap());
@@ -107,7 +112,7 @@ mod tests {
 
     #[test]
     fn rejects_tables_above_the_limit() {
-        let mut limits = WasmLimits::new();
+        let mut limits = WasmLimits::default();
         assert!(!limits
             .table_growing(0, MAX_TABLE_ELEMENTS + 1, None)
             .unwrap());
@@ -166,5 +171,14 @@ mod tests {
         instantiate(&mut store, &module, MAX_TABLES);
         let result = Instance::new(&mut store, &module, &[]);
         assert_limit_error(result, "table", MAX_TABLES + 1);
+    }
+
+    #[test]
+    fn records_the_guest_memory_peak() {
+        let memory = PluginMemory::new();
+        let mut limits = WasmLimits::new(memory.clone());
+        assert!(limits.memory_growing(0, 65536, None).unwrap());
+        assert!(limits.memory_growing(65536, 131072, None).unwrap());
+        assert_eq!(memory.stats().guest_bytes, 131072);
     }
 }

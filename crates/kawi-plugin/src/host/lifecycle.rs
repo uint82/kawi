@@ -5,6 +5,7 @@ use crate::capability::CapabilityRegistry;
 use crate::environment::HostEnvironment;
 use crate::error::PluginError;
 use crate::manifest::{LoadedPlugin, PluginCatalog};
+use crate::memory::PluginMemory;
 
 use super::host_worker::HostWorker;
 use super::wasm::wasm_worker;
@@ -22,6 +23,11 @@ impl PluginHost {
         wake: Sender<()>,
     ) -> Self {
         let pool = ProcessPool::new(MAX_CHILD_PROCESSES_PER_PLUGIN);
+        let memory: HashMap<String, PluginMemory> = catalog
+            .plugins
+            .iter()
+            .map(|plugin| (plugin.manifest.name.clone(), PluginMemory::new()))
+            .collect();
         let workers = build_workers(
             &catalog.plugins,
             &HostContext {
@@ -30,6 +36,7 @@ impl PluginHost {
                 events: &events,
                 wake: &wake,
                 pool: &pool,
+                memory: &memory,
             },
         );
         let plugins = catalog
@@ -54,6 +61,7 @@ impl PluginHost {
             events,
             wake,
             pool,
+            memory,
         };
         host.activate_startup(catalog, None);
         host
@@ -71,6 +79,9 @@ impl PluginHost {
                 for worker in self.workers.values() {
                     worker.shutdown();
                 }
+                for plugin in &catalog.plugins {
+                    self.memory.entry(plugin.manifest.name.clone()).or_default();
+                }
                 self.workers = build_workers(
                     &catalog.plugins,
                     &HostContext {
@@ -79,6 +90,7 @@ impl PluginHost {
                         events: &self.events,
                         wake: &self.wake,
                         pool: &self.pool,
+                        memory: &self.memory,
                     },
                 );
                 self.plugins = catalog
@@ -100,6 +112,7 @@ impl PluginHost {
             .ok_or_else(|| PluginError::Spawn(format!("unknown plugin: {name}")))?;
         self.stop(name);
         self.plugins.insert(name.to_string(), plugin.clone());
+        self.memory.entry(name.to_string()).or_default();
         let worker = build_worker(
             plugin,
             &HostContext {
@@ -108,6 +121,7 @@ impl PluginHost {
                 events: &self.events,
                 wake: &self.wake,
                 pool: &self.pool,
+                memory: &self.memory,
             },
         );
         self.workers.insert(name.to_string(), worker);
@@ -149,6 +163,7 @@ struct HostContext<'a> {
     events: &'a Sender<PluginHostEvent>,
     wake: &'a Sender<()>,
     pool: &'a ProcessPool,
+    memory: &'a HashMap<String, PluginMemory>,
 }
 
 fn build_workers(
@@ -173,6 +188,11 @@ fn build_worker(plugin: &LoadedPlugin, context: &HostContext<'_>) -> HostWorker 
         context.events,
         context.wake,
         context.pool,
+        context
+            .memory
+            .get(&plugin.manifest.name)
+            .cloned()
+            .unwrap_or_default(),
     )
 }
 

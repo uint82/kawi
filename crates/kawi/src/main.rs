@@ -32,6 +32,8 @@ use keymap::Flavor;
 use state::StatePaths;
 use std::path::Path;
 
+const PLUGIN_MEMORY_REPORT_ENV: &str = "KAWI_PLUGIN_MEMORY_REPORT";
+
 const USAGE: &str = "\
 Usage:
   kawi [--no-plugins] [FILE]
@@ -81,12 +83,14 @@ fn main() -> Result<()> {
     app.load_file_views();
     schedule_startup_recovery(&mut app, paths.as_ref(), &cwd, !restore_workspace);
     let outcome = run_app(&mut app);
+    let report = write_plugin_memory_report(&app);
     if let Err(error) = app.save_file_views() {
         eprintln!("kawi: {error}");
     }
     save_workspace_session(&mut app, restore_workspace, paths.as_ref(), &cwd);
     app.save_state();
-    outcome
+    outcome?;
+    report
 }
 
 fn run_utility(args: &[String]) -> Result<bool> {
@@ -239,6 +243,15 @@ fn load_buffer(path: Option<String>) -> Result<Buffer> {
 fn run_app(app: &mut App) -> Result<()> {
     let _guard = terminal::init()?;
     app.run()
+}
+
+fn write_plugin_memory_report(app: &App) -> Result<()> {
+    let Some(path) = std::env::var_os(PLUGIN_MEMORY_REPORT_ENV) else {
+        return Ok(());
+    };
+    let report = serde_json::json!({ "plugins": app.plugin_memory_stats() });
+    let text = serde_json::to_string(&report)?;
+    crate::persist::write_atomically(Path::new(&path), &text)
 }
 
 #[cfg(test)]

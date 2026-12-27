@@ -14,6 +14,7 @@ use crate::environment::HostEnvironment;
 use crate::error::PluginError;
 use crate::host::{send_event, set_status, PluginHostEvent, PluginStatus};
 use crate::manifest::LoadedPlugin;
+use crate::memory::PluginMemory;
 use crate::protocol::{InvocationContext, RpcError};
 
 use self::handle::WasmCommand;
@@ -39,6 +40,7 @@ pub(crate) fn start_wasm_worker(
         events,
         wake,
         kawi_process::ProcessPool::new(crate::protocol::MAX_CHILD_PROCESSES_PER_PLUGIN),
+        PluginMemory::new(),
     )
 }
 
@@ -49,6 +51,7 @@ pub(crate) fn start_wasm_worker_with_pool(
     events: mpsc::Sender<PluginHostEvent>,
     wake: mpsc::Sender<()>,
     pool: kawi_process::ProcessPool,
+    memory: PluginMemory,
 ) -> WasmWorkerHandle {
     let environment = environment.with_plugin_data(plugin.data_dir.clone());
     let (commands, receiver) = mpsc::sync_channel(COMMAND_QUEUE);
@@ -83,6 +86,7 @@ pub(crate) fn start_wasm_worker_with_pool(
         pending,
         cancellation,
         pool,
+        memory,
         session: None,
         start_error: None,
         backoff: Backoff::new(),
@@ -116,6 +120,7 @@ struct WasmWorker {
     pending: PendingCalls,
     cancellation: Cancellation,
     pool: kawi_process::ProcessPool,
+    memory: PluginMemory,
     session: Option<Session>,
     start_error: Option<PluginError>,
     backoff: Backoff,
@@ -211,6 +216,7 @@ impl WasmWorker {
                 cancellation: self.cancellation.clone(),
                 pool: self.pool.clone(),
                 operation_wakes: self.operation_wakes.clone(),
+                memory: self.memory.clone(),
             },
         )
     }

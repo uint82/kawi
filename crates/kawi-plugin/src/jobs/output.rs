@@ -5,6 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::host::PluginHostEvent;
+use crate::memory::PluginMemory;
 use crate::protocol::{JobOutputEvent, JobStream, ProcessJobEvent, MAX_JOB_OUTPUT_BYTES};
 
 use super::{lock, JobHandle};
@@ -14,13 +15,15 @@ const OUTPUT_BUFFER_BYTES: usize = 8192;
 pub(super) struct OutputBudget {
     bytes: AtomicUsize,
     truncated: AtomicBool,
+    memory: PluginMemory,
 }
 
 impl OutputBudget {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(memory: PluginMemory) -> Self {
         Self {
             bytes: AtomicUsize::new(0),
             truncated: AtomicBool::new(false),
+            memory,
         }
     }
 
@@ -39,7 +42,10 @@ impl OutputBudget {
                 Ordering::Relaxed,
                 Ordering::Relaxed,
             ) {
-                Ok(_) => return true,
+                Ok(_) => {
+                    self.memory.add_job(size);
+                    return true;
+                }
                 Err(actual) => current = actual,
             }
         }
@@ -47,6 +53,12 @@ impl OutputBudget {
 
     fn mark_truncated(&self) -> bool {
         !self.truncated.swap(true, Ordering::Relaxed)
+    }
+}
+
+impl Drop for OutputBudget {
+    fn drop(&mut self) {
+        self.memory.remove_job(self.bytes.load(Ordering::Relaxed));
     }
 }
 
@@ -221,4 +233,22 @@ fn send_output(
             truncated,
         }),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_budget_tracks_job_bytes_and_releases_them() {
+        let memory = PluginMemory::new();
+        let budget = OutputBudget::new(memory.clone());
+        assert!(budget.allow(128));
+        assert!(budget.allow(64));
+        assert_eq!(memory.stats().job_bytes, 192);
+        assert_eq!(memory.current_job_bytes(), 192);
+        drop(budget);
+        assert_eq!(memory.current_job_bytes(), 0);
+        assert_eq!(memory.stats().job_bytes, 192);
+    }
 }

@@ -1,8 +1,9 @@
 use kawi_plugin::{
-    host_method_mutates, is_interactive_host_method, PluginHostEvent, PluginStatus,
-    ProcessJobParams, RpcError, TaskJobParams,
+    host_method_mutates, is_interactive_host_method, PluginHostEvent, PluginMemoryStats,
+    PluginStatus, ProcessJobParams, RpcError, TaskJobParams,
 };
 
+use std::collections::BTreeMap;
 use std::time::Instant;
 
 use super::super::App;
@@ -15,6 +16,7 @@ impl App {
         let mut redraw = false;
         for event in events {
             redraw |= self.handle_plugin_event(event);
+            self.sync_plugin_memory();
         }
         self.plugins.flush_activation_events();
         let focus = self
@@ -26,6 +28,25 @@ impl App {
         redraw |= self.plugin_decorations.rebase(&self.editor);
         self.plugin_decorations.retain_live(&self.editor);
         redraw
+    }
+
+    pub(crate) fn plugin_memory_stats(&self) -> BTreeMap<String, PluginMemoryStats> {
+        self.sync_plugin_memory();
+        self.plugins
+            .host
+            .as_ref()
+            .map(kawi_plugin::PluginHost::memory_stats)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn sync_plugin_memory(&self) {
+        let Some(host) = self.plugins.host.as_ref() else {
+            return;
+        };
+        let bytes = self.plugin_overlays.bytes_by_plugin();
+        for plugin in host.plugins() {
+            host.set_overlay_bytes(plugin, bytes.get(plugin).copied().unwrap_or(0));
+        }
     }
 
     pub(super) fn handle_plugin_event(&mut self, event: PluginHostEvent) -> bool {

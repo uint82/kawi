@@ -12,6 +12,7 @@ mod host;
 mod jobs;
 mod lockfile;
 mod manifest;
+mod memory;
 mod notify;
 mod outcome;
 mod payload_size;
@@ -50,6 +51,7 @@ pub use manifest::{
     PluginCatalog, PluginCommand, PluginDecorationGroup, PluginManifest, PluginRuntime,
     PluginSetting, PluginSettingKind, PluginWarning,
 };
+pub use memory::PluginMemoryStats;
 pub use notify::NotifyOutcome;
 pub use outcome::{normalize_error, normalize_result, normalize_rpc, Outcome};
 pub use protocol::{

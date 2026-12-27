@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 #[cfg(feature = "wasm")]
@@ -14,6 +14,7 @@ use crate::environment::HostEnvironment;
 use crate::error::PluginError;
 use crate::jobs::JobManager;
 use crate::manifest::LoadedPlugin;
+use crate::memory::{PluginMemory, PluginMemoryStats};
 use crate::payload_size::payload_too_large;
 use crate::protocol::{
     InvocationContext, ProcessJobEvent, ProcessJobParams, ProcessOpenParams, ProcessOpenResult,
@@ -81,6 +82,7 @@ pub struct PluginHost {
     events: Sender<PluginHostEvent>,
     wake: Sender<()>,
     pool: ProcessPool,
+    memory: HashMap<String, PluginMemory>,
 }
 
 impl PluginHost {
@@ -188,11 +190,12 @@ impl PluginHost {
         plugin: &str,
         params: ProcessOpenParams,
     ) -> Result<ProcessOpenResult, RpcError> {
+        let memory = self.memory.get(plugin).cloned().unwrap_or_default();
         let plugin = self
             .plugins
             .get(plugin)
             .ok_or_else(|| RpcError::unavailable("unknown plugin"))?;
-        self.jobs.open(plugin, params)
+        self.jobs.open_with_memory(plugin, params, memory)
     }
 
     pub fn write_job(&self, plugin: &str, params: ProcessWriteParams) -> Result<(), RpcError> {
@@ -293,6 +296,23 @@ impl PluginHost {
 
     pub fn plugins(&self) -> impl Iterator<Item = &str> {
         self.workers.keys().map(String::as_str)
+    }
+
+    pub fn set_overlay_bytes(&self, plugin: &str, bytes: usize) {
+        if let Some(memory) = self.memory.get(plugin) {
+            memory.set_overlay_bytes(bytes);
+        }
+    }
+
+    pub fn memory_stats(&self) -> BTreeMap<String, PluginMemoryStats> {
+        self.workers
+            .keys()
+            .filter_map(|plugin| {
+                self.memory
+                    .get(plugin)
+                    .map(|memory| (plugin.clone(), memory.stats()))
+            })
+            .collect()
     }
 
     pub fn shutdown(&self) {

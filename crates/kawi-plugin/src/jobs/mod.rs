@@ -20,6 +20,7 @@ use crate::capability::CapabilityRegistry;
 use crate::environment::HostEnvironment;
 use crate::host::{send_event, PluginHostEvent};
 use crate::manifest::LoadedPlugin;
+use crate::memory::PluginMemory;
 
 use crate::protocol::{
     JobState, ProcessJobEvent, ProcessJobParams, ProcessOpenParams, ProcessOpenResult,
@@ -93,10 +94,20 @@ impl JobManager {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn open(
         &self,
         plugin: &LoadedPlugin,
         params: ProcessOpenParams,
+    ) -> Result<ProcessOpenResult, RpcError> {
+        self.open_with_memory(plugin, params, PluginMemory::new())
+    }
+
+    pub(crate) fn open_with_memory(
+        &self,
+        plugin: &LoadedPlugin,
+        params: ProcessOpenParams,
+        memory: PluginMemory,
     ) -> Result<ProcessOpenResult, RpcError> {
         self.prune();
         let slot = self
@@ -108,7 +119,7 @@ impl JobManager {
             .clone()
             .with_plugin_data(plugin.data_dir.clone());
         let (handle, stdout, stderr) =
-            open::spawn(plugin, &self.capabilities, &environment, params)?;
+            open::spawn(plugin, &self.capabilities, &environment, params, memory)?;
         *lock(&handle.slot) = Some(slot);
         let job = self.next_job.fetch_add(1, Ordering::Relaxed);
         let tracker = OutputTracker::new(OUTPUT_STREAMS);

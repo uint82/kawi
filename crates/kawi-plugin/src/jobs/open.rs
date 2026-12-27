@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use crate::capability::{resolve_command, CapabilityRegistry};
 use crate::environment::HostEnvironment;
 use crate::manifest::LoadedPlugin;
+use crate::memory::PluginMemory;
 use crate::protocol::{ProcessOpenParams, RpcError, StdinMode};
 
 use super::events::JobEventQueue;
@@ -18,6 +19,7 @@ pub(super) fn spawn(
     capabilities: &CapabilityRegistry,
     environment: &HostEnvironment,
     params: ProcessOpenParams,
+    memory: PluginMemory,
 ) -> Result<
     (
         JobHandle,
@@ -71,8 +73,8 @@ pub(super) fn spawn(
         child: Arc::new(Mutex::new(child)),
         stdin,
         status: Arc::new(Mutex::new(JobStatus::new())),
-        output: Arc::new(OutputBudget::new()),
-        events: Arc::new(JobEventQueue::new()),
+        output: Arc::new(OutputBudget::new(memory.clone())),
+        events: Arc::new(JobEventQueue::new(memory)),
         slot: Arc::new(Mutex::new(None)),
     };
     Ok((handle, stdout, stderr))

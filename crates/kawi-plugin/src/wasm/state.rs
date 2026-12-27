@@ -3,6 +3,7 @@ use wasmtime_wasi::sockets::WasiSocketsView;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::error::PluginError;
+use crate::memory::PluginMemory;
 use crate::protocol::{
     ConfigGetParams, ConfigGetResult, ConfigListResult, DecorationScope, EditorExecuteParams,
     EditorGetLinesParams, GetStateParams, RpcError, SetDecorationsParams, SetDiagnosticsParams,
@@ -65,6 +66,7 @@ impl WasmState {
         process: ProcessRunner,
         stdout: OutputSink,
         stderr: OutputSink,
+        memory: PluginMemory,
     ) -> Self {
         Self {
             wasi,
@@ -73,7 +75,7 @@ impl WasmState {
             process,
             network,
             network_budget: NetworkBudget::new(),
-            limits: WasmLimits::new(),
+            limits: WasmLimits::new(memory),
             stdout,
             stderr,
         }

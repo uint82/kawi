@@ -4,6 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::super::events::JobEventQueue;
+use crate::memory::PluginMemory;
 use crate::protocol::{
     JobExitedEvent, JobOutputEvent, JobState, JobStream, ProcessJobEvent,
     MAX_JOB_EVENT_QUEUE_BYTES, MAX_JOB_EVENT_QUEUE_ITEMS,
@@ -29,7 +30,7 @@ fn exited() -> ProcessJobEvent {
 
 #[test]
 fn drains_events_in_order() {
-    let queue = JobEventQueue::new();
+    let queue = JobEventQueue::new(PluginMemory::new());
     assert!(queue.push(output("first")));
     assert!(queue.push(output("second")));
     assert!(queue.push(exited()));
@@ -43,7 +44,7 @@ fn drains_events_in_order() {
 
 #[test]
 fn drain_respects_the_batch_limit() {
-    let queue = JobEventQueue::new();
+    let queue = JobEventQueue::new(PluginMemory::new());
     for index in 0..5 {
         assert!(queue.push(output(index.to_string())));
     }
@@ -54,7 +55,7 @@ fn drain_respects_the_batch_limit() {
 
 #[test]
 fn push_blocks_at_the_item_limit_until_drained() {
-    let queue = Arc::new(JobEventQueue::new());
+    let queue = Arc::new(JobEventQueue::new(PluginMemory::new()));
     for index in 0..MAX_JOB_EVENT_QUEUE_ITEMS {
         assert!(queue.push(output(index.to_string())));
     }
@@ -79,7 +80,7 @@ fn push_blocks_at_the_item_limit_until_drained() {
 
 #[test]
 fn push_blocks_at_the_byte_limit_until_drained() {
-    let queue = Arc::new(JobEventQueue::new());
+    let queue = Arc::new(JobEventQueue::new(PluginMemory::new()));
     let chunk = "x".repeat(MAX_JOB_EVENT_QUEUE_BYTES / 2 + 1);
     assert!(queue.push(output(chunk.clone())));
     let done = Arc::new(AtomicBool::new(false));
@@ -105,7 +106,7 @@ fn push_blocks_at_the_byte_limit_until_drained() {
 
 #[test]
 fn discard_clears_events_and_unblocks_writers() {
-    let queue = Arc::new(JobEventQueue::new());
+    let queue = Arc::new(JobEventQueue::new(PluginMemory::new()));
     for index in 0..MAX_JOB_EVENT_QUEUE_ITEMS {
         assert!(queue.push(output(index.to_string())));
     }
@@ -122,7 +123,7 @@ fn discard_clears_events_and_unblocks_writers() {
 
 #[test]
 fn close_clears_events_and_unblocks_writers() {
-    let queue = Arc::new(JobEventQueue::new());
+    let queue = Arc::new(JobEventQueue::new(PluginMemory::new()));
     for index in 0..MAX_JOB_EVENT_QUEUE_ITEMS {
         assert!(queue.push(output(index.to_string())));
     }
@@ -134,4 +135,17 @@ fn close_clears_events_and_unblocks_writers() {
     queue.close();
     assert!(!writer.join().expect("writer joins"));
     assert!(queue.drain(usize::MAX).is_empty());
+}
+
+#[test]
+fn queue_reports_live_event_bytes_to_plugin_memory() {
+    let memory = PluginMemory::new();
+    let queue = JobEventQueue::new(memory.clone());
+    let event = output("hello");
+    let size = event.size();
+    assert!(queue.push(event));
+    assert_eq!(memory.stats().event_bytes, size);
+    assert_eq!(queue.drain(usize::MAX).len(), 1);
+    assert_eq!(memory.stats().event_bytes, size);
+    assert_eq!(memory.current_event_bytes(), 0);
 }

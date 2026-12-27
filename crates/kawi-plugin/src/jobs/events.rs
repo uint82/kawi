@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex, MutexGuard};
 
+use crate::memory::PluginMemory;
 use crate::protocol::{ProcessJobEvent, MAX_JOB_EVENT_QUEUE_BYTES, MAX_JOB_EVENT_QUEUE_ITEMS};
 
 struct QueueState {
@@ -13,10 +14,11 @@ struct QueueState {
 pub(super) struct JobEventQueue {
     state: Mutex<QueueState>,
     space: Condvar,
+    memory: PluginMemory,
 }
 
 impl JobEventQueue {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(memory: PluginMemory) -> Self {
         Self {
             state: Mutex::new(QueueState {
                 events: VecDeque::new(),
@@ -25,6 +27,7 @@ impl JobEventQueue {
                 closed: false,
             }),
             space: Condvar::new(),
+            memory,
         }
     }
 
@@ -50,6 +53,7 @@ impl JobEventQueue {
         }
         state.events.push_back(event);
         state.bytes += size;
+        self.memory.set_events(state.bytes);
         true
     }
 
@@ -58,6 +62,7 @@ impl JobEventQueue {
         let count = limit.min(state.events.len());
         let events = state.events.drain(..count).collect::<Vec<_>>();
         state.bytes = state.events.iter().map(ProcessJobEvent::size).sum();
+        self.memory.set_events(state.bytes);
         drop(state);
         self.space.notify_all();
         events
@@ -68,6 +73,7 @@ impl JobEventQueue {
         state.events.clear();
         state.bytes = 0;
         state.discard = true;
+        self.memory.set_events(0);
         drop(state);
         self.space.notify_all();
     }
@@ -78,8 +84,15 @@ impl JobEventQueue {
         state.bytes = 0;
         state.closed = true;
         state.discard = true;
+        self.memory.set_events(0);
         drop(state);
         self.space.notify_all();
+    }
+}
+
+impl Drop for JobEventQueue {
+    fn drop(&mut self) {
+        self.memory.set_events(0);
     }
 }
 

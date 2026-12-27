@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use kawi_plugin::{
     sanitize, OverlayAnchor, OverlayCloseReason, OverlayEvent, OverlayLine, OverlayOpenParams,
@@ -58,6 +58,17 @@ impl ActiveOverlay {
         }
     }
 
+    fn bytes(&self) -> usize {
+        self.title.len()
+            + self.status.len()
+            + self
+                .lines
+                .iter()
+                .flat_map(|line| &line.spans)
+                .map(|span| span.text.len())
+                .sum::<usize>()
+    }
+
     fn view(&self) -> OverlayView<'_> {
         OverlayView {
             id: self.id,
@@ -83,6 +94,23 @@ struct QueuedEvent {
     plugin: String,
     overlay: u64,
     event: OverlayEvent,
+}
+
+impl QueuedEvent {
+    fn bytes(&self) -> usize {
+        let payload = match &self.event {
+            OverlayEvent::Key(key) => {
+                key.text.as_ref().map_or(0, String::len)
+                    + match &key.key {
+                        kawi_plugin::Key::Other(value) => value.len(),
+                        _ => 0,
+                    }
+            }
+            OverlayEvent::Paste(text) => text.len(),
+            OverlayEvent::Closed(_) => 0,
+        };
+        self.plugin.len() + payload
+    }
 }
 
 pub(crate) struct OverlayView<'a> {
@@ -234,6 +262,17 @@ impl PluginOverlays {
 
     pub(crate) fn has_overlay(&self) -> bool {
         !self.active.is_empty()
+    }
+
+    pub(crate) fn bytes_by_plugin(&self) -> BTreeMap<String, usize> {
+        let mut bytes = BTreeMap::new();
+        for overlay in &self.active {
+            *bytes.entry(overlay.plugin.clone()).or_default() += overlay.bytes();
+        }
+        for event in &self.events {
+            *bytes.entry(event.plugin.clone()).or_default() += event.bytes();
+        }
+        bytes
     }
 
     pub(crate) fn view(&self) -> Option<OverlayView<'_>> {

@@ -12,6 +12,7 @@ use crate::environment::HostEnvironment;
 use crate::error::PluginError;
 use crate::host::{send_event, PluginHostEvent};
 use crate::manifest::LoadedPlugin;
+use crate::memory::PluginMemory;
 use crate::protocol::PROTOCOL_VERSION;
 
 use super::async_streams::block_on;
@@ -55,6 +56,7 @@ pub(crate) struct SessionInit {
     pub(crate) cancellation: Cancellation,
     pub(crate) pool: ProcessPool,
     pub(crate) operation_wakes: OperationWakes,
+    pub(crate) memory: PluginMemory,
 }
 
 impl Session {
@@ -238,6 +240,7 @@ impl Session {
             cancellation,
             pool,
             operation_wakes,
+            memory,
         } = init;
         ensure_plugin_data(plugin, environment)?;
         let path = plugin
@@ -344,7 +347,7 @@ impl Session {
             timeout,
             operation_wakes,
         );
-        let state = WasmState::new(wasi, network, bridge, process, stdout, stderr);
+        let state = WasmState::new(wasi, network, bridge, process, stdout, stderr, memory);
         let mut store = Store::new(runtime.engine(), state);
         store.limiter(|state| &mut state.limits);
         store.epoch_deadline_callback(|context| {

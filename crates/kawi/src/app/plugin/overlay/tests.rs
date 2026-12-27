@@ -693,3 +693,17 @@ fn command_mode_stays_above_a_queued_prompt() {
     assert!(app.editor.command_prompt().is_some());
     assert!(app.plugin_ui.has_prompt());
 }
+
+#[test]
+fn plugin_memory_bytes_include_active_overlay_and_queued_events() {
+    let mut app = app();
+    open(&mut app, true);
+    let active = app.plugin_overlays.bytes_by_plugin()[PLUGIN];
+    assert_eq!(active, 26);
+    app.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE))
+        .unwrap();
+    assert_eq!(
+        app.plugin_overlays.bytes_by_plugin()[PLUGIN],
+        active + PLUGIN.len() + 1
+    );
+}

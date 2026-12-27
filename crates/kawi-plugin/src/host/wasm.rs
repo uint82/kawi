@@ -6,6 +6,7 @@ use crate::capability::CapabilityRegistry;
 use crate::environment::HostEnvironment;
 use crate::host::{send_event, PluginHostEvent};
 use crate::manifest::LoadedPlugin;
+use crate::memory::PluginMemory;
 use kawi_process::ProcessPool;
 
 #[cfg(feature = "wasm")]
@@ -16,6 +17,7 @@ pub(super) fn wasm_worker(
     events: &Sender<PluginHostEvent>,
     wake: &Sender<()>,
     pool: &ProcessPool,
+    memory: PluginMemory,
 ) -> HostWorker {
     if let Some(reason) = plugin.disabled_reason.clone() {
         send_event(
@@ -40,6 +42,7 @@ pub(super) fn wasm_worker(
         events.clone(),
         wake.clone(),
         pool.clone(),
+        memory,
     ))
 }
 
@@ -51,6 +54,7 @@ pub(super) fn wasm_worker(
     events: &Sender<PluginHostEvent>,
     wake: &Sender<()>,
     _pool: &ProcessPool,
+    _memory: PluginMemory,
 ) -> HostWorker {
     let message = plugin
         .disabled_reason
