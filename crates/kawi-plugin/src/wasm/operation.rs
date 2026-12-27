@@ -13,8 +13,6 @@ use super::convert::error_from_rpc;
 use super::state::WasmState;
 use crate::protocol::RpcError;
 
-const STREAM_BUFFER_ITEMS: usize = 64;
-
 pub(crate) struct OperationConfig {
     pub(crate) job: u64,
     pub(crate) bridge: HostBridge,
@@ -43,6 +41,7 @@ struct State<T, S> {
     stream_closed: bool,
     future_taken: bool,
     epoch: u64,
+    stream_waker: Option<Waker>,
     future_waker: Option<Waker>,
 }
 
@@ -97,6 +96,7 @@ where
                     stream_closed: false,
                     future_taken: false,
                     epoch: 0,
+                    stream_waker: None,
                     future_waker: None,
                 }),
             }),
@@ -271,6 +271,7 @@ where
         finish: bool,
     ) -> Poll<WasmResult<StreamResult>> {
         let mut state = lock(&self.inner.state);
+        state.stream_waker = None;
         if finish {
             cancel(&self.inner, &mut state);
             let future_waker = state.future_waker.take();
@@ -287,9 +288,7 @@ where
         loop {
             if let Some(item) = state.events.pop_front() {
                 destination.set_buffer(Some(item));
-                let terminal_ready = state.events.is_empty() && state.terminal.is_some();
-                let buffer_opened = state.events.len() < STREAM_BUFFER_ITEMS;
-                let wake = if terminal_ready || buffer_opened {
+                let wake = if state.events.is_empty() {
                     state.future_waker.take()
                 } else {
                     None
@@ -301,6 +300,11 @@ where
                 return Poll::Ready(Ok(StreamResult::Completed));
             }
             if state.terminal.is_some() {
+                let wake = state.future_waker.take();
+                drop(state);
+                if let Some(waker) = wake {
+                    waker.wake();
+                }
                 return Poll::Ready(Ok(StreamResult::Dropped));
             }
             match self
@@ -308,7 +312,10 @@ where
                 .drive(&mut state, context.waker(), &mut processed)
             {
                 Drive::Changed => continue,
-                Drive::Pending => return Poll::Pending,
+                Drive::Pending => {
+                    state.stream_waker = Some(context.waker().clone());
+                    return Poll::Pending;
+                }
             }
         }
     }
@@ -335,6 +342,7 @@ where
             return Poll::Ready(Ok(None));
         }
         let mut state = lock(&self.inner.state);
+        state.future_waker = None;
         if state.future_taken {
             return Poll::Pending;
         }
@@ -344,14 +352,29 @@ where
                 if state.events.is_empty() {
                     state.future_taken = true;
                     state.future_waker = None;
+                    let stream_waker = state.stream_waker.take();
+                    drop(state);
+                    if let Some(waker) = stream_waker {
+                        waker.wake();
+                    }
                     return Poll::Ready(Ok(Some(terminal)));
                 }
                 state.terminal = Some(terminal);
                 state.future_waker = Some(context.waker().clone());
+                let stream_waker = state.stream_waker.take();
+                drop(state);
+                if let Some(waker) = stream_waker {
+                    waker.wake();
+                }
                 return Poll::Pending;
             }
-            if state.events.len() >= STREAM_BUFFER_ITEMS {
+            if !state.events.is_empty() {
                 state.future_waker = Some(context.waker().clone());
+                let stream_waker = state.stream_waker.take();
+                drop(state);
+                if let Some(waker) = stream_waker {
+                    waker.wake();
+                }
                 return Poll::Pending;
             }
             match self
@@ -359,7 +382,10 @@ where
                 .drive(&mut state, context.waker(), &mut processed)
             {
                 Drive::Changed => continue,
-                Drive::Pending => return Poll::Pending,
+                Drive::Pending => {
+                    state.future_waker = Some(context.waker().clone());
+                    return Poll::Pending;
+                }
             }
         }
     }
