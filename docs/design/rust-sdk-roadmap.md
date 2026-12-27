@@ -266,6 +266,9 @@ conformance tests in the same change. Rejected requests are recorded with the
 reason and the existing alternative. Do not add aliases or guesses about what
 future plugins might need.
 
+The [candidate UI primitives](#candidate-ui-primitives) below are notes for
+this review, not queued requests.
+
 ## Findings log
 
 Record findings here as stress plugins are built. Keep entries short and link
@@ -289,6 +292,72 @@ Decision: host API, SDK helper, docs, harness, example, or no change.
 | R2.3.5 | R2.3 audit | Worker shutdown | `handle.shutdown` performs a blocking send on the 64-command bounded channel; a full channel while the worker is blocked freezes the editor loop. Use a shutdown path that cannot block the caller. | blocker | host API | Fixed |
 | R2.3.6 | R2.3 audit | Invocation queue expiry | `expire_queued` runs only on a poll or completed invocation and is not part of `pending_deadline`, so an idle editor never drops expired commands; expired entries retain the four slots and cause `QueueFull`. Schedule expiry wakeups and test them. | Major | host API | Fixed |
 | R2.3.7 | R2.3 audit | Coalesced change cap | `queue_buffer_change` stores the first batch directly in an empty pending entry without enforcing `MAX_PENDING_CHANGES`; only later extensions are checked. Apply the 512-change cap to every stage. | Major | host API | Fixed |
+
+## Candidate UI primitives
+
+Status: design notes for the width review, not API requests. The forcing wave
+keeps using the existing contract; nothing here is approved or specified. A
+primitive enters the queue only after a named plugin or workflow is blocked and
+the findings log records what composition failed.
+
+The contract should expose general mechanisms, not finished features. A preview
+pane, file picker, icon row, syntax-highlighted view, log viewer, click target,
+and two-axis scroll region are compositions of a few primitives. Adding
+`ui.preview`, `ui.icon`, `ui.syntax-highlight`, `ui.mouse`, or
+`ui.horizontal-scroll` would freeze each composition into WIT, multiply
+capabilities, and repeat layout and event rules. General API guidance prefers
+generalized entities and granular capabilities composed into workflows over
+use-case-specific APIs ([Zalando API First][zalando], [AEP granular use
+cases][aep]). TUI libraries draw the same boundary between a cell buffer and
+rectangle, layered areas, a clipped scroll area with a two-axis offset, and
+pointer interaction ([Ratatui Buffer][ratatui-buffer], [egui Area][egui-area],
+[egui ScrollArea][egui-scroll]). The native picker plans already apply that
+split to list and preview panes (`picker-float-window.md`,
+`picker-preview-scroll.md`, `picker-horizontal-scroll.md`).
+
+Keep ownership separate:
+
+- Host: terminal cells, theme resolution, display width, clipping, focus and
+  topmost hit testing, real input, geometry, and resource limits.
+- Plugin: content, pane layout, viewport origin, cursor and selection state,
+  and the action each pane takes for an event.
+- Content access: existing path, buffer, and capability scopes still decide
+  what can be read; a surface handle grants no extra access.
+
+| Primitive | Smallest shape to explore | Composes | Current gap |
+| --- | --- | --- | --- |
+| Surface, panes, and focus | A rectangular output target with placement, desired size, resolved cell rect, clip rect, visibility, stacking order, optional focus, and geometry or close events. Panes are plugin-owned rectangles inside a surface, not host widgets. | Preview and list splits, panels, popovers, status areas, dialogs | `ui-overlay` is a titled list with key and paste input. `ui-panel` lets the host own focus, scroll keys, and wheel handling, with no raw input. Neither exposes generic pane geometry, stacking, focus events, or post-open resize. |
+| Viewport and navigation state | A surface-local 2D view over logical content: row and column origin in display cells, resolved visible bounds, clamping, reveal for a cursor or selection, and mapping from a cell to content coordinates. Cursor and selection ranges stay in content coordinates. | Vertical and horizontal scrolling, list selection, preview follow, log views, mouse hit mapping | Overlay exposes one vertical `scroll` row offset and a selected row. There is no horizontal origin, explicit visible range, resize update, or cell-to-content mapping. |
+| Styled text, spans, and glyphs | Lines of styled spans carrying semantic theme roles or highlight-group references plus text attributes. The host resolves theme colors, measures display width with tabs and wide graphemes, clips safely, and provides glyph width plus fallback or alternate text where a terminal cannot render a glyph. | Syntax-highlighted previews, icon rows, match highlights, selections, wide-character-safe layouts | Surface spans accept only the six-value `decoration-style` enum. Editor decorations can name highlight groups, but surfaces cannot. There is no surface-level width measurement or glyph fallback rule. |
+| Content source | A read-only line source for plugin text, files, or an editor buffer snapshot with revision and bounded range reads. A viewport requests or refreshes the visible range instead of resending all lines. | Large previews, diffs, logs, live buffer views, sparse loading | Overlay updates carry the complete line list. `editor-buffers.get-lines` exists, but surfaces have no bound source, revision, or bounded visible-range refresh. |
+| Input events | Per-surface stream with key, paste, focus or blur, pointer enter/move/leave/press/release/drag, two-axis wheel, resize, and close. Coordinates are surface-local cells; a drag keeps capture until release or cancel. Only real host input is delivered under the existing owner and focus checks. | Click selection, double click, drag, vertical or horizontal wheel, pane focus, live relayout | Overlay waits yield key, paste, or close only. There is no pointer, two-axis wheel, resize, or focus event. |
+
+The features follow from composition:
+
+- Preview binds a read-only content source to a viewport in a non-focusable
+  pane; selection changes the source or revision, and wheel events move that
+  pane's origin.
+- Icons are glyph spans with measured width and fallback or alternate text; the
+  plugin chooses the icon set.
+- Syntax highlighting emits styled spans with theme highlight groups; parsing
+  and theme selection stay out of the contract.
+- Mouse selection and scrolling hit test the event coordinate against the
+  plugin's pane rectangles, update that pane's viewport or selection, and keep
+  other panes independent.
+
+Bounds and cleanup follow existing contract rules: cap surface lines, spans,
+source ranges, and event queues; clamp coordinates and geometry before use;
+drop subscriptions and sources with the surface; and add capabilities, denial
+tests, metadata, docs, and conformance coverage only in the deliberate revision
+that implements a proven need. Existing overlay, panel, and picker interfaces
+stay unchanged until such a revision wraps or replaces shared behavior without
+adding speculative aliases.
+
+[zalando]: https://github.com/zalando/restful-api-guidelines/blob/main/chapters/design-principles.adoc
+[aep]: https://aep.dev/5/
+[ratatui-buffer]: https://docs.rs/ratatui/latest/ratatui/buffer/struct.Buffer.html
+[egui-area]: https://docs.rs/egui/latest/egui/containers/struct.Area.html
+[egui-scroll]: https://docs.rs/egui/latest/egui/containers/struct.ScrollArea.html
 
 ## Roadmap
 
