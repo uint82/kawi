@@ -10,6 +10,7 @@ pub mod filter;
 pub mod fzy;
 pub mod parser;
 pub mod query;
+pub mod session;
 pub mod target;
 
 const COMMAND_ID: &str = "find-files";
