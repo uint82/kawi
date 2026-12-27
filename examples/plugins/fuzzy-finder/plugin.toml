@@ -13,6 +13,7 @@ timeout_ms = 5000
 "ui.message" = true
 "ui.overlay" = true
 "process.spawn" = { commands = ["rg", "fd", "fdfind", "find", "where"] }
+"fs.read" = { paths = ["$WORKSPACE"] }
 "editor.buffers.write" = { paths = ["$WORKSPACE"] }
 "editor.windows" = true
 
