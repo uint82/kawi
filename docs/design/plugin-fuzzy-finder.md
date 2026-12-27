@@ -37,12 +37,15 @@ The manifest declares only:
 | `ui.overlay` | `true` | Prompt, rows, status, key and paste events |
 | `ui.message` | `true` | Registration warning and errors with no open overlay |
 | `process.spawn` | commands `rg`, `fd`, `fdfind`, `find`, `where` | List jobs |
+| `fs.read` | paths `$WORKSPACE` | Child-process access to workspace files |
 | `editor.buffers.write` | paths `$WORKSPACE` | Open a selected path |
 | `editor.windows` | `true` | Find and focus the selected buffer's window |
 
-The plugin declares no read, edit, filesystem, decoration, task, or network
-capability. `ui-picker` is static, so it cannot apply query changes while it is
-open. The overlay is the only live surface.
+Child-process access needs an explicit read scope: `$WORKSPACE` makes the
+workspace readable to the listing job sandbox. The plugin declares no direct
+read, write, edit, filesystem, decoration, task, or network capability beyond
+these declarations. `ui-picker` is static, so it cannot apply query changes
+while it is open. The overlay is the only live surface.
 
 ## Interaction and close behavior
 
@@ -442,6 +445,10 @@ plugin-specific host functions:
 - Dropping a stream read can discard an already completed reply. Retention of
   every in-flight future is mandatory, and there is no async select operation
   in the SDK surface used by this plugin.
+- The async process-job host integration needed an internal wake fix when the
+  terminal result arrived before queued stream output drained. The fix in
+  `crates/kawi-plugin/src/wasm/operation.rs` changes no WIT or public host
+  contract.
 - Overlay waits are single-consumer per overlay, and the host, not the guest,
   clamps most layout. Committed height is available only at open; a terminal
   resize is not observable while the overlay remains focused.
