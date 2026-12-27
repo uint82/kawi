@@ -280,6 +280,10 @@ confusing failure. **Minor** means docs, naming, or small ergonomics.
 
 Decision: host API, SDK helper, docs, harness, example, or no change.
 
+A Deferred finding is recorded evidence, not a queued API request. It stays
+here with its workaround until it blocks a named workflow or the same
+workaround appears in a second plugin, then the width review promotes it.
+
 | ID | Source | Area | Finding | Severity | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | R1.4 | SDK-only release | Release proof | `kawi-plugin-sdk` 0.14.1 built a fresh crates.io scaffold and loaded and invoked it in released Kawi 0.1.0-alpha.2 (`kawi:plugin@0.14.0`). | None | No change | Verified 2026-12-22 |
@@ -292,6 +296,21 @@ Decision: host API, SDK helper, docs, harness, example, or no change.
 | R2.3.5 | R2.3 audit | Worker shutdown | `handle.shutdown` performs a blocking send on the 64-command bounded channel; a full channel while the worker is blocked freezes the editor loop. Use a shutdown path that cannot block the caller. | blocker | host API | Fixed |
 | R2.3.6 | R2.3 audit | Invocation queue expiry | `expire_queued` runs only on a poll or completed invocation and is not part of `pending_deadline`, so an idle editor never drops expired commands; expired entries retain the four slots and cause `QueueFull`. Schedule expiry wakeups and test them. | Major | host API | Fixed |
 | R2.3.7 | R2.3 audit | Coalesced change cap | `queue_buffer_change` stores the first batch directly in an empty pending entry without enforcing `MAX_PENDING_CHANGES`; only later extensions are checked. Apply the 512-change cap to every stage. | Major | host API | Fixed |
+| R3.1 | Fuzzy finder | Process spawn errors | `INVALID_PARAMS` conflates missing executable, failed spawn, invalid cwd, and malformed static arguments, so adapter fallback probes blindly and cannot classify the cause without message text. | Major | host API | Deferred |
+| R3.2 | Fuzzy finder | Platform detection | No platform getter exists, so the fixed adapter order probes `find` before `where` and incurs one failed spawn on the other platform. | Minor | host API | Deferred |
+| R3.3 | Fuzzy finder | Workspace path | No workspace getter exists. `$WORKSPACE` works for process cwd and relative-path prefixing, but the plugin cannot display or independently validate the workspace root. | Minor | no change | Deferred |
+| R3.4 | Fuzzy finder | Path encoding | Process output is valid UTF-8 by the time the guest sees it; invalid filename bytes become replacement characters and cannot be opened faithfully. | Major | host API | Deferred |
+| R3.5 | Fuzzy finder | Open and focus | Opening a buffer returns the active buffer but no window. Finding and focusing a displaying window needs a second call and can fail after the open has succeeded, with no rollback. | Minor | host API | Deferred |
+| R3.6 | Fuzzy finder | Async streams | Dropping a job stream read can discard an already completed reply, and the SDK surface has no async select, so every in-flight future must be retained while waiting on another. | Major | SDK helper | Deferred |
+| R3.7 | Fuzzy finder | Overlay geometry | Overlay waits are single-consumer, the host clamps layout, and committed height is available only at open; there is no resize event and the plugin cannot observe an externally shrunk terminal. | Minor | host API | Deferred |
+| R3.8 | Fuzzy finder | Overlay content | Overlay updates carry only plain lines; there are no styled spans or match highlighting and no partial row update, so each change resends the full bounded row list. | Minor | host API | Deferred |
+| R3.9 | Fuzzy finder | Path inspection | No stat, exists, or file-kind API exists. A failed open is the only probe and cannot distinguish a directory, missing path, or denied path. | Minor | host API | Deferred |
+| R3.10 | Fuzzy finder | File enumeration | No file-walk API exists; the finder depends on external `rg`, `fd`, `find`, or `where` and is unavailable when none is installed. | Minor | no change | Deferred |
+| R3.11 | Fuzzy finder | Keymap discovery | Plugin bindings execute but do not appear in the leader menu or pending-key helper. Pressing a plugin-only prefix such as `<leader>p` shows nothing, and there is no API to contribute helper rows, labels, or leader groups. | Minor | host API | Deferred |
+| R3.12 | Fuzzy finder | Keymap helper labels | Helper rows come only from built-in tables, so a plugin binding that shadows a built-in leader sequence still displays the built-in label; built-in shadowing is not reported. | Minor | host API | Deferred |
+| R3.13 | Fuzzy finder | Job wake | A job terminal result that arrived before queued stream output drained did not wake a waiting stream read. Fixed in `ed181db6` without a contract change. | Major | host API | Fixed |
+| R3.14 | Fuzzy finder | Frame wait | The app frame-budget wait did not poll plugin events, delaying queued overlay, job, and log events. Fixed in `070e34b1`. | Major | host API | Fixed |
+| R3.15 | Fuzzy finder | Memory accounting | The host had no per-plugin memory accounting, so the forcing-wave memory gate needed a new accounting path. Added in `644514e3`. | Minor | harness | Fixed |
 
 ## Candidate UI primitives
 
