@@ -7,6 +7,7 @@ pub const TERMINAL_COLS: u16 = 160;
 
 const PAGER_PROMPT: &str = "Press ENTER or type command to continue";
 const NORMAL_MODE: &str = "NORMAL";
+const INSERT_MODE: &str = "INSERT";
 const PLUGIN_NAME: &str = "fuzzy-finder";
 const PLUGIN_NAME_FIELD: std::ops::Range<usize> = 0..16;
 const PLUGIN_STATUS_FIELD: std::ops::Range<usize> = 48..88;
@@ -98,6 +99,10 @@ pub fn has_pager(frame: &Frame) -> bool {
 
 pub fn has_normal_mode(frame: &Frame) -> bool {
     frame.contains(NORMAL_MODE)
+}
+
+pub fn has_insert_mode(frame: &Frame) -> bool {
+    frame.contains(INSERT_MODE)
 }
 
 pub fn plugin_status(frame: &Frame) -> Option<&str> {

@@ -2,10 +2,14 @@
 
 #[path = "fuzzy_gate/corpus.rs"]
 mod corpus;
+#[path = "fuzzy_gate/keypress.rs"]
+mod keypress;
 #[path = "fuzzy_gate/measure.rs"]
 mod measure;
 #[path = "fuzzy_gate/metrics.rs"]
 mod metrics;
+#[path = "fuzzy_gate/pacing.rs"]
+mod pacing;
 #[path = "fuzzy_gate/screen.rs"]
 mod screen;
 #[path = "fuzzy_gate/session.rs"]
@@ -45,16 +49,19 @@ fn run_gate() -> Result<()> {
     );
     let mut runs = Vec::with_capacity(RUNS);
     for index in 0..RUNS {
-        let baseline_p99 = measure_baseline(&corpus, index)
+        let baseline = measure_baseline(&corpus, index)
             .with_context(|| format!("baseline run {}", index + 1))?;
         let plugin =
             measure_plugin(&corpus, index).with_context(|| format!("plugin run {}", index + 1))?;
         let run = RunMetrics {
             command_first: plugin.command_first,
             keypress_first: plugin.keypress_first,
-            plugin_p99: plugin.plugin_p99,
-            baseline_p99,
-            added_p99: plugin.plugin_p99.saturating_sub(baseline_p99),
+            plugin_nav_p99: plugin.nav_p99,
+            baseline_nav_p99: baseline.nav_p99,
+            added_nav_p99: plugin.nav_p99.saturating_sub(baseline.nav_p99),
+            plugin_query_p99: plugin.query_p99,
+            baseline_edit_p99: baseline.edit_p99,
+            added_query_p99: plugin.query_p99.saturating_sub(baseline.edit_p99),
             stale_cancel: plugin.stale_cancel,
             memory: plugin.memory,
         };
@@ -67,15 +74,17 @@ fn run_gate() -> Result<()> {
     Ok(())
 }
 
-fn measure_baseline(corpus: &Corpus, index: usize) -> Result<Duration> {
+fn measure_baseline(corpus: &Corpus, index: usize) -> Result<BaselineRun> {
     let app = IsolatedApp::new(&format!("baseline-{index}"))?;
     let command = app.command(&corpus.sample);
     let mut session = Session::spawn(command)?;
     measure::await_startup(&mut session)?;
-    let mut samples = measure::baseline_keypress_samples(&mut session, metrics::KEY_SAMPLES)?;
-    let p99 = metrics::p99(&mut samples);
+    let mut nav = keypress::baseline_navigation_samples(&mut session, metrics::KEY_SAMPLES)?;
+    let nav_p99 = metrics::p99(&mut nav);
+    let mut edit = keypress::baseline_edit_samples(&mut session, metrics::KEY_SAMPLES)?;
+    let edit_p99 = metrics::p99(&mut edit);
     measure::quit(&mut session)?;
-    Ok(p99)
+    Ok(BaselineRun { nav_p99, edit_p99 })
 }
 
 fn measure_plugin(corpus: &Corpus, index: usize) -> Result<PluginRun> {
@@ -92,8 +101,11 @@ fn measure_plugin(corpus: &Corpus, index: usize) -> Result<PluginRun> {
     measure::close_overlay(&mut session)?;
     let keypress_first = measure::measure_shortcut_first(&mut session)?;
     measure::wait_listing_complete(&mut session)?;
-    let mut samples = measure::plugin_keypress_samples(&mut session, metrics::KEY_SAMPLES)?;
-    let plugin_p99 = metrics::p99(&mut samples);
+    let mut nav = keypress::plugin_navigation_samples(&mut session, metrics::KEY_SAMPLES)?;
+    let nav_p99 = metrics::p99(&mut nav);
+    let mut query = keypress::plugin_query_samples(&mut session, metrics::KEY_SAMPLES)?;
+    let query_p99 = metrics::p99(&mut query);
+    measure::wait_listing_complete(&mut session)?;
     let stale_cancel = stale::measure_stale_cancel(&mut session)?;
     measure::close_overlay(&mut session)?;
     measure::quit(&mut session)?;
@@ -101,16 +113,23 @@ fn measure_plugin(corpus: &Corpus, index: usize) -> Result<PluginRun> {
     Ok(PluginRun {
         command_first,
         keypress_first,
-        plugin_p99,
+        nav_p99,
+        query_p99,
         stale_cancel,
         memory,
     })
 }
 
+struct BaselineRun {
+    nav_p99: Duration,
+    edit_p99: Duration,
+}
+
 struct PluginRun {
     command_first: Duration,
     keypress_first: Duration,
-    plugin_p99: Duration,
+    nav_p99: Duration,
+    query_p99: Duration,
     stale_cancel: Duration,
     memory: MemoryStats,
 }
