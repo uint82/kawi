@@ -8,6 +8,8 @@ mod actions;
 mod job;
 mod keys;
 mod state;
+#[cfg(test)]
+mod tests;
 
 use std::future::{poll_fn, Future};
 use std::pin::Pin;
@@ -170,7 +172,12 @@ impl Session {
         }
         if self.state.has_filter_work() {
             let paint = self.state.step_filter();
-            return Poll::Ready(self.after_paint(paint));
+            let step = self.after_paint(paint);
+            if matches!(step, Step::Continue) {
+                cx.waker().wake_by_ref();
+                return Poll::Pending;
+            }
+            return Poll::Ready(step);
         }
         Poll::Pending
     }

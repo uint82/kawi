@@ -158,7 +158,7 @@ impl SessionState {
             self.viewport.clamp(self.filter.results().len(), page);
             return Some(self.paint(Some(self.result_lines())));
         }
-        (stats.processed > 0).then(|| self.paint(None))
+        (!stats.has_more).then(|| self.paint(None))
     }
 
     pub fn handle_output(&mut self, stdout: bool, data: &str, truncated: bool) -> Option<Paint> {

@@ -119,12 +119,23 @@ impl Session {
 
     pub(super) fn after_paint(&mut self, paint: Option<Paint>) -> Step {
         if let Some(paint) = paint {
-            if self.publish(paint).is_err() {
+            if let Err(error) = self.publish(paint) {
+                if let Some(step) = self.finish_closed_overlay(&error) {
+                    return step;
+                }
                 return self.protocol_failure();
             }
         }
         self.ensure_wait();
         Step::Continue
+    }
+
+    fn finish_closed_overlay(&mut self, error: &Error) -> Option<Step> {
+        if error.code != OVERLAY_NOT_FOUND {
+            return None;
+        }
+        self.overlay_open = false;
+        Some(Step::Finished(self.cleanup()))
     }
 
     fn publish(&mut self, paint: Paint) -> Result<(), Error> {
@@ -209,3 +220,35 @@ fn overlay_line(text: String) -> OverlayLine {
         spans: vec![OverlaySpan { text, style: None }],
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use kawi_plugin_sdk::types::Error;
+    use kawi_plugin_sdk::INTERNAL_ERROR;
+
+    use super::{Session, Step};
+
+    fn error(code: i32) -> Error {
+        Error {
+            code,
+            message: String::new(),
+            capability: None,
+        }
+    }
+
+    #[test]
+    fn closed_overlay_stops_without_protocol_failure() {
+        let mut session = Session::new();
+        session.overlay_open = true;
+        let step = session
+            .finish_closed_overlay(&error(kawi_plugin_sdk::OVERLAY_NOT_FOUND))
+            .expect("closed overlay step");
+        assert!(matches!(step, Step::Finished(Ok(()))));
+        assert!(!session.overlay_open);
+    }
+
+    #[test]
+    fn other_publish_errors_remain_protocol_failures() {
+        let mut session = Session::new();
+        assert!(session.finish_closed_overlay(&error(INTERNAL_ERROR)).is_none());
+    }}

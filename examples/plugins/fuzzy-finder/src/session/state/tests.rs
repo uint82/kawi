@@ -66,6 +66,19 @@ fn accepted_candidates_publish_rows_and_then_complete() {
 }
 
 #[test]
+fn unchanged_filter_slices_wait_for_new_results_or_completion() {
+    let mut state = attached(12);
+    let paths: Vec<String> = (0..1500).map(|index| format!("file{index:04}")).collect();
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    feed(&mut state, &refs);
+    for _ in 0..4 {
+        assert!(state.step_filter().is_some());
+    }
+    assert!(state.step_filter().is_none());
+    assert!(state.step_filter().is_some());
+}
+
+#[test]
 fn query_edit_hides_old_rows_in_the_same_paint() {
     let mut state = attached(8);
     feed(&mut state, &["alpha", "beta"]);
