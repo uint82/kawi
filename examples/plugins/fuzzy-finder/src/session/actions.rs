@@ -250,5 +250,8 @@ mod tests {
     #[test]
     fn other_publish_errors_remain_protocol_failures() {
         let mut session = Session::new();
-        assert!(session.finish_closed_overlay(&error(INTERNAL_ERROR)).is_none());
-    }}
+        assert!(session
+            .finish_closed_overlay(&error(INTERNAL_ERROR))
+            .is_none());
+    }
+}
