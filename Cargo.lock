@@ -968,6 +968,7 @@ dependencies = [
  "toml",
  "toml_edit",
  "ureq",
+ "vt100",
 ]
 
 [[package]]

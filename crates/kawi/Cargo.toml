@@ -45,3 +45,7 @@ signal-hook.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 portable-pty.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+portable-pty.workspace = true
+vt100.workspace = true

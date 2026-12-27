@@ -1,0 +1,116 @@
+#![cfg(target_os = "linux")]
+
+#[path = "fuzzy_gate/corpus.rs"]
+mod corpus;
+#[path = "fuzzy_gate/measure.rs"]
+mod measure;
+#[path = "fuzzy_gate/metrics.rs"]
+mod metrics;
+#[path = "fuzzy_gate/screen.rs"]
+mod screen;
+#[path = "fuzzy_gate/session.rs"]
+mod session;
+#[path = "fuzzy_gate/stale.rs"]
+mod stale;
+
+use std::time::Duration;
+
+use anyhow::{ensure, Context, Result};
+
+use corpus::{Corpus, IsolatedApp};
+use metrics::{MemoryStats, RunMetrics};
+use session::Session;
+
+const RUNS: usize = 3;
+const RELEASE_ONLY: &str = "fuzzy gate must run in release mode";
+
+#[test]
+#[ignore]
+fn fuzzy_gate_meets_forcing_wave_limits_on_warm_cache() {
+    if cfg!(debug_assertions) {
+        panic!("{RELEASE_ONLY}");
+    }
+    if let Err(error) = run_gate() {
+        panic!("fuzzy gate failed: {error:#}");
+    }
+}
+
+fn run_gate() -> Result<()> {
+    let corpus = corpus::prepare().context("prepare corpus")?;
+    let files = corpus::warm_cache(&corpus).context("warm corpus cache")?;
+    ensure!(
+        files == corpus::FILE_COUNT,
+        "corpus has {files} files, expected {}; remove /tmp/kawi-fuzzy-100k.ready and rerun",
+        corpus::FILE_COUNT
+    );
+    let mut runs = Vec::with_capacity(RUNS);
+    for index in 0..RUNS {
+        let baseline_p99 = measure_baseline(&corpus, index)
+            .with_context(|| format!("baseline run {}", index + 1))?;
+        let plugin =
+            measure_plugin(&corpus, index).with_context(|| format!("plugin run {}", index + 1))?;
+        let run = RunMetrics {
+            command_first: plugin.command_first,
+            keypress_first: plugin.keypress_first,
+            plugin_p99: plugin.plugin_p99,
+            baseline_p99,
+            added_p99: plugin.plugin_p99.saturating_sub(baseline_p99),
+            stale_cancel: plugin.stale_cancel,
+            memory: plugin.memory,
+        };
+        run.print(&format!("run {}", index + 1));
+        runs.push(run);
+    }
+    let worst = RunMetrics::worst(&runs);
+    worst.print(&format!("worst of {RUNS}"));
+    worst.assert_limits();
+    Ok(())
+}
+
+fn measure_baseline(corpus: &Corpus, index: usize) -> Result<Duration> {
+    let app = IsolatedApp::new(&format!("baseline-{index}"))?;
+    let command = app.command(&corpus.sample);
+    let mut session = Session::spawn(command)?;
+    measure::await_startup(&mut session)?;
+    let mut samples = measure::baseline_keypress_samples(&mut session, metrics::KEY_SAMPLES)?;
+    let p99 = metrics::p99(&mut samples);
+    measure::quit(&mut session)?;
+    Ok(p99)
+}
+
+fn measure_plugin(corpus: &Corpus, index: usize) -> Result<PluginRun> {
+    let app = IsolatedApp::new(&format!("plugin-{index}"))?;
+    app.install_fuzzy_finder()?;
+    let report_path = app.memory_report_path();
+    let command = app.reported_command(&corpus.sample, &report_path);
+    let mut session = Session::spawn(command)?;
+    measure::await_startup(&mut session)?;
+    measure::poll_plugin_ready(&mut session)?;
+    measure::warm_up(&mut session)?;
+
+    let command_first = measure::measure_command_first(&mut session)?;
+    measure::close_overlay(&mut session)?;
+    let keypress_first = measure::measure_shortcut_first(&mut session)?;
+    measure::wait_listing_complete(&mut session)?;
+    let mut samples = measure::plugin_keypress_samples(&mut session, metrics::KEY_SAMPLES)?;
+    let plugin_p99 = metrics::p99(&mut samples);
+    let stale_cancel = stale::measure_stale_cancel(&mut session)?;
+    measure::close_overlay(&mut session)?;
+    measure::quit(&mut session)?;
+    let memory = metrics::read_memory_report(&report_path)?;
+    Ok(PluginRun {
+        command_first,
+        keypress_first,
+        plugin_p99,
+        stale_cancel,
+        memory,
+    })
+}
+
+struct PluginRun {
+    command_first: Duration,
+    keypress_first: Duration,
+    plugin_p99: Duration,
+    stale_cancel: Duration,
+    memory: MemoryStats,
+}
