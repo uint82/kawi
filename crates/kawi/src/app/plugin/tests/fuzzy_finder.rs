@@ -8,6 +8,10 @@ use super::common::{app, load_plugins, temp_dir, wait_until_ready, PLUGIN_INVOCA
 use crate::app::App;
 use crate::keymap::{Binding, BindingSource, KeyContext, KeySequence};
 
+mod capabilities;
+mod filenames;
+mod interactions;
+
 const PLUGIN: &str = "fuzzy-finder";
 const COMMAND: &str = "fuzzy-finder.find-files";
 const KEYMAP_CONFLICT: &str = "keymap conflicts with a user mapping";
@@ -42,28 +46,38 @@ fn startup_registers_find_files_command_and_normal_keymap() {
 }
 
 #[test]
-fn leader_p_f_starts_finder_without_changing_the_buffer() {
+fn leader_p_f_lists_workspace_files_and_escape_closes_without_editing() {
     let root = temp_dir("fuzzy-finder-invoke");
+    fs::write(root.join("alpha.txt"), "first").unwrap();
+    fs::write(root.join("beta.txt"), "second").unwrap();
     let mut app = loaded(&root);
 
     press(&mut app, ' ');
     press(&mut app, 'p');
     press(&mut app, 'f');
     wait_until(&mut app, |app| {
-        app.plugin_overlays.view().is_some() || app.last_message().is_some()
+        app.plugin_overlays
+            .view()
+            .is_some_and(|view| view.status.ends_with("| complete") && view.lines.len() >= 2)
     });
-    if app.plugin_overlays.view().is_some() {
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
-            .expect("escape");
-        wait_until(&mut app, |app| {
-            app.plugin_overlays.view().is_none() && !app.plugins.in_flight.contains(PLUGIN)
-        });
-    }
-    if let Some(message) = app.last_message() {
-        assert!(message.starts_with("Find Files: "), "{message}");
-    }
+    let view = app.plugin_overlays.view().expect("overlay view");
+    assert_eq!(view.title, "Find Files: ");
+    assert!(view.focus);
+    let lines: Vec<_> = view
+        .lines
+        .iter()
+        .map(|line| line.spans[0].text.as_str())
+        .collect();
+    assert!(lines.contains(&"alpha.txt"), "{lines:?}");
+    assert!(lines.contains(&"beta.txt"), "{lines:?}");
 
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        .expect("escape");
+    wait_until(&mut app, |app| {
+        app.plugin_overlays.view().is_none() && !app.plugins.in_flight.contains(PLUGIN)
+    });
     assert_eq!(app.editor.text_lines(), vec!["alpha"]);
+    assert_eq!(app.last_message(), None);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -151,10 +165,14 @@ fn wait_until(app: &mut App, condition: impl Fn(&App) -> bool) {
     while !condition(app) {
         assert!(
             Instant::now() < deadline,
-            "plugin condition timed out: {:?} {:?} {:?}",
+            "plugin condition timed out: {:?} {:?} {:?} {:?} {:?}",
             app.last_message(),
             app.plugins.status(PLUGIN),
-            app.plugins.logs(PLUGIN)
+            app.plugins.logs(PLUGIN),
+            app.plugins.in_flight.contains(PLUGIN),
+            app.plugin_overlays
+                .view()
+                .map(|view| (view.title, view.status, view.lines.len()))
         );
         app.poll_plugins();
         std::thread::sleep(Duration::from_millis(10));

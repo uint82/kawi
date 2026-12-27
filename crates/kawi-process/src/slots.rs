@@ -30,6 +30,10 @@ impl ProcessPool {
         self.inner.limit
     }
 
+    pub fn active(&self, owner: &str) -> usize {
+        lock(&self.inner.active).get(owner).copied().unwrap_or(0)
+    }
+
     pub fn acquire(&self, owner: &str) -> Option<ProcessSlot> {
         let mut active = lock(&self.inner.active);
         let count = active.get(owner).copied().unwrap_or(0);
@@ -94,5 +98,14 @@ mod tests {
         let pool = ProcessPool::new(1);
         drop(pool.acquire("plugin").expect("slot"));
         assert!(pool.acquire("plugin").is_some());
+    }
+
+    #[test]
+    fn active_counts_slots_per_owner() {
+        let pool = ProcessPool::new(2);
+        let _first = pool.acquire("one").expect("first slot");
+        let _second = pool.acquire("one").expect("second slot");
+        assert_eq!(pool.active("one"), 2);
+        assert_eq!(pool.active("two"), 0);
     }
 }

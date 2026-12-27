@@ -70,6 +70,7 @@ impl App {
         };
         self.open_file_location(Path::new(&path), None, None)
             .map_err(|diagnostic| RpcError::invalid_params(diagnostic.render()))?;
+        self.sync_active_window();
         let buffer = self.editor.buffer_number() as u64;
         let state = self
             .buffer_state(buffer, false)?
