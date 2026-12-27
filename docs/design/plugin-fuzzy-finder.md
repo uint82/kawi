@@ -77,7 +77,7 @@ the query or restarts enumeration.
 
 | Event | Result |
 | --- | --- |
-| Query edit | Immediately hide old rows, clear selection and scroll, reset filtering state |
+| Query edit | Replace old rows with the new query state, clear selection and scroll, reset filtering state |
 | Escape, Ctrl-c, `:` , focus loss | Stop the list job, drop waits, close if still open, return |
 | Enter with no selected row | Keep the overlay open and wait |
 | Enter on an open failure | Keep the overlay, retain the current rows, show the failure in status |
@@ -172,10 +172,11 @@ the path is matched over its full accepted length, while only paths and
 queries up to 1024 bytes run the scoring program. Results over the best 1000
 still increment the total but allocate no display row.
 
-Every query edit increments a generation and clears the visible result and
-selection before any other update. Filtering for generation `g` starts at the
-first candidate and consumes candidate slices. A cached cursor lets newly
-arrived enumeration candidates continue the current generation without
+Every query edit increments a generation, clears the previous filter rows and
+selection, and starts filtering generation `g` from the first candidate.
+Filtering consumes bounded candidate slices and updates the top-1000 heap;
+display rows are sorted only when a paint needs them. A cached cursor lets
+newly arrived enumeration candidates continue the current generation without
 restarting. A stale generation is dropped at the next slice boundary and can
 never publish rows or satisfy Enter. The driver checks its held overlay wait
 and job stream after each bounded slice, so a queued query or close event
@@ -185,10 +186,14 @@ the bounded pass completes before the invocation returns to the host; there is
 no timer or helper job.
 
 Only the current generation publishes. A visible partial result can be
-accepted, because every displayed row already matches the current query. A
-query edit first publishes an empty row list with the new query and filtering
-status, which removes any previously shown stale row before the new pass can
-report.
+accepted, because every displayed row already matches the current query. The
+query edit's own paint runs one bounded slice: if it produces matches, that
+paint replaces the old rows with the new title, status, and results; otherwise
+it publishes the empty row list with filtering or completion status. Later
+slices publish only on the first result change and on completion, with the
+current rows when the heap changed after that first publish. This removes
+stale rows in the same committed update without sorting and publishing rows
+for every intermediate slice.
 
 ## Bounded rows, scrolling, and display
 
@@ -396,9 +401,14 @@ the cache, and uses the actual built example in release Kawi. It records:
 
 - first result after the command and after a keypress on a warm cache, from
   input timestamp to host-visible overlay commit;
-- keypress-to-visible-commit p99 for at least 1,000 scripted keys with and
-  without the plugin, using the real terminal loop rather than only polling
-  app state;
+- keypress-to-visible-commit p99 for at least 1,000 scripted navigation keys
+  and 1,000 scripted query keys with the plugin, each compared with the same
+  paced keys on the baseline, using the real terminal loop rather than only
+  polling app state. Each sampled key is sent after a deterministic
+  pseudo-random 20-40 ms pause, so plugin work cannot hide inside the
+  editor's 16 ms frame wait. Navigation samples alternate Down and Up; query
+  samples alternate typing and deleting a character in the finder, and the
+  baseline edit samples do the same in an insert-mode buffer;
 - elapsed time from a query change to stale work stopping and no stale row
   being committed, including a deliberately expensive query;
 - peak guest linear memory and host-side job, event, and overlay storage for
@@ -410,26 +420,61 @@ are not committed. Timing assertions stay out of ordinary tests.
 
 ### Verified gate results
 
-Recorded on 2026-12-28 at commit `e317a3b1` on the
+Recorded on 2026-12-28 at commit `8c7f8420` on the
 [forcing-wave test machine](plugin-forcing-wave.md#test-machine-and-files),
 with normal desktop processes running. The harness ran three times over the
-warm 100,000-file tmpfs corpus with 1,000 keypress samples per run:
+warm 100,000-file tmpfs corpus with 1,000 samples per key workload and run:
 
 ```sh
 cargo test --release -p kawi --test fuzzy_gate -- --ignored --nocapture --test-threads=1
 ```
 
-All limits passed on the worst run.
+All limits passed on the worst run. Worst values are selected independently
+per metric, so a plugin reference and its baseline reference can come from
+different runs.
 
 | Metric | Worst of 3 | Limit |
 | --- | ---: | ---: |
-| First result after command | 36.273 ms | <= 100 ms |
-| First result after keypress | 41.147 ms | <= 100 ms |
-| Plugin keypress p99 | 21.281 ms | reference |
-| Baseline keypress p99 | 21.082 ms | reference |
-| Added keypress p99 | 1.443 ms | <= 5 ms |
-| Stale cancellation | 34.418 ms | <= 50 ms |
-| Peak plugin memory | 24.88 MiB (26,091,500 bytes) | < 64 MiB |
+| First result after command | 21.046 ms | <= 100 ms |
+| First result after keypress | 21.402 ms | <= 100 ms |
+| Plugin navigation p99 | 5.113 ms | reference |
+| Baseline navigation p99 | 4.082 ms | reference |
+| Added navigation p99 | 1.226 ms | <= 5 ms |
+| Plugin query p99 | 6.778 ms | reference |
+| Baseline edit p99 | 4.597 ms | reference |
+| Added query p99 | 3.210 ms | <= 5 ms |
+| Stale cancellation | 3.732 ms | <= 50 ms |
+| Peak plugin memory | 25.07 MiB (26,282,824 bytes) | < 64 MiB |
+
+The peak memory total was 13,172,736 guest bytes, 9,866,146 job bytes,
+3,197,896 event bytes, and 46,046 overlay bytes.
+
+A sensitivity check inserted a temporary 8 ms busy wait into the finder's
+overlay key handling. One gate run failed at the navigation limit: plugin
+navigation p99 was 11.531 ms against a 1.870 ms baseline, so added navigation
+p99 was 9.661 ms; added query p99 was 12.351 ms (plugin 14.445 ms, baseline
+edit 2.094 ms), and stale cancellation was 10.159 ms. The temporary delay was
+removed and the component rebuilt before the verified run above.
+
+### Latency findings
+
+The paced measurements exposed the host and guest paths that were adding
+latency on top of the measured work:
+
+- The editor waited out the 16 ms frame interval before redrawing input even
+  when a user event had arrived; input-triggered redraws now skip that
+  budget.
+- `ui.overlay_wait` was treated as a mutating call that requested a redraw,
+  and overlay keys were marked as needing an immediate redraw before the
+  plugin answered. Registering a wait and keys forwarded to a focused overlay
+  no longer request a redraw; Escape, Ctrl-c, and `:` still redraw
+  immediately.
+- A deferred editor sync timer could complete on an early unrelated wake,
+  because timeout completion compared the requested timeout instead of
+  elapsed wait time.
+- The finder now defers sorting top results until a paint needs them, runs
+  one bounded slice on a query edit, and publishes only the first result
+  slice and final completion instead of repainting every filtering slice.
 
 ## Implementation order
 
