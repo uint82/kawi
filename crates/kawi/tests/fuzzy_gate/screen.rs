@@ -8,6 +8,7 @@ pub const TERMINAL_COLS: u16 = 160;
 const PAGER_PROMPT: &str = "Press ENTER or type command to continue";
 const NORMAL_MODE: &str = "NORMAL";
 const INSERT_MODE: &str = "INSERT";
+const VISUAL_MODE: &str = "VISUAL";
 const PLUGIN_NAME_FIELD: std::ops::Range<usize> = 0..16;
 const PLUGIN_STATUS_FIELD: std::ops::Range<usize> = 48..88;
 const RESULT_DIRECTORY: &str = "group-";
@@ -102,6 +103,10 @@ pub fn has_normal_mode(frame: &Frame) -> bool {
 
 pub fn has_insert_mode(frame: &Frame) -> bool {
     frame.contains(INSERT_MODE)
+}
+
+pub fn has_visual_mode(frame: &Frame) -> bool {
+    frame.contains(VISUAL_MODE)
 }
 
 pub fn plugin_status<'a>(frame: &'a Frame, plugin: &str) -> Option<&'a str> {

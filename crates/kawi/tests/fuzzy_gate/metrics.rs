@@ -140,7 +140,7 @@ pub fn p99(samples: &mut [Duration]) -> Duration {
     samples[rank - 1]
 }
 
-pub fn read_memory_report(path: &Path) -> Result<MemoryStats> {
+pub fn read_memory_report(path: &Path, plugin: &str) -> Result<MemoryStats> {
     let text = fs::read_to_string(path)
         .with_context(|| format!("failed to read memory report {}", path.display()))?;
     let report: serde_json::Value =
@@ -149,20 +149,21 @@ pub fn read_memory_report(path: &Path) -> Result<MemoryStats> {
         .get("plugins")
         .and_then(serde_json::Value::as_object)
         .context("memory report has no plugins object")?;
-    let fuzzy = plugins
-        .get("fuzzy-finder")
-        .context("memory report has no fuzzy-finder entry")?;
-    serde_json::from_value(fuzzy.clone()).context("failed to decode fuzzy-finder memory stats")
+    let stats = plugins
+        .get(plugin)
+        .with_context(|| format!("memory report has no {plugin} entry"))?;
+    serde_json::from_value(stats.clone())
+        .with_context(|| format!("failed to decode {plugin} memory stats"))
 }
 
 fn max_duration(runs: &[RunMetrics], field: impl Fn(&RunMetrics) -> Duration) -> Duration {
     runs.iter().map(field).max().unwrap_or_default()
 }
 
-fn millis(duration: Duration) -> f64 {
+pub(crate) fn millis(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1_000.0
 }
 
-fn mib(bytes: usize) -> f64 {
+pub(crate) fn mib(bytes: usize) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
 }

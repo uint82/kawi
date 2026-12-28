@@ -18,6 +18,8 @@ mod screen;
 mod session;
 #[path = "fuzzy_gate/stale.rs"]
 mod stale;
+#[path = "fuzzy_gate/surround.rs"]
+mod surround;
 
 use std::time::Duration;
 
@@ -30,6 +32,7 @@ use session::Session;
 const RUNS: usize = 3;
 const RELEASE_ONLY: &str = "fuzzy gate must run in release mode";
 const KEYMAP_SPIKE_RELEASE_ONLY: &str = "keymap edit spike must run in release mode";
+const SURROUND_GATE_RELEASE_ONLY: &str = "surround gate must run in release mode";
 
 #[test]
 #[ignore]
@@ -50,6 +53,17 @@ fn keymap_plugin_edit_latency_spike() {
     }
     if let Err(error) = keymap_edit::run_spike() {
         panic!("keymap edit spike failed: {error:#}");
+    }
+}
+
+#[test]
+#[ignore]
+fn surround_gate_meets_forcing_wave_limits() {
+    if cfg!(debug_assertions) {
+        panic!("{SURROUND_GATE_RELEASE_ONLY}");
+    }
+    if let Err(error) = surround::run_gate() {
+        panic!("surround gate failed: {error:#}");
     }
 }
 
@@ -123,7 +137,7 @@ fn measure_plugin(corpus: &Corpus, index: usize) -> Result<PluginRun> {
     let stale_cancel = stale::measure_stale_cancel(&mut session)?;
     measure::close_overlay(&mut session)?;
     measure::quit(&mut session)?;
-    let memory = metrics::read_memory_report(&report_path)?;
+    let memory = metrics::read_memory_report(&report_path, "fuzzy-finder")?;
     Ok(PluginRun {
         command_first,
         keypress_first,

@@ -124,19 +124,24 @@ impl IsolatedApp {
     }
 
     pub fn install_fuzzy_finder(&self) -> Result<()> {
-        let source =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/fuzzy-finder");
+        self.install_example("fuzzy-finder")
+    }
+
+    pub fn install_example(&self, expected_name: &str) -> Result<()> {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/plugins")
+            .join(expected_name);
         let manifest_text = fs::read_to_string(source.join("plugin.toml"))
-            .context("failed to read fuzzy-finder plugin.toml")?;
-        let manifest: toml::Value =
-            toml::from_str(&manifest_text).context("failed to parse fuzzy-finder plugin.toml")?;
+            .with_context(|| format!("failed to read {expected_name} plugin.toml"))?;
+        let manifest: toml::Value = toml::from_str(&manifest_text)
+            .with_context(|| format!("failed to parse {expected_name} plugin.toml"))?;
         let component = manifest
             .get("component")
             .and_then(toml::Value::as_str)
-            .context("fuzzy-finder manifest has no component")?;
+            .context("plugin manifest has no component")?;
         let bytes = fs::read(source.join(component))
-            .with_context(|| format!("failed to read fuzzy-finder component {component}"))?;
-        self.install_component("fuzzy-finder", &manifest_text, component, &bytes)
+            .with_context(|| format!("failed to read {expected_name} component {component}"))?;
+        self.install_component(expected_name, &manifest_text, component, &bytes)
     }
 
     pub fn install_component(
