@@ -51,7 +51,7 @@ The manifest declares only:
 | `editor.read` | `true` | Read active state, the cursor line, and lines at target boundaries |
 | `editor.write` | `true` | Apply the two non-overlapping edits once |
 | `editor.control` | `true` | Permission probe and cursor or selection restoration |
-| `ui.message` | `true` | Invalid target, missing pair, stale, or denied feedback |
+| `ui.message` | `true` | Startup warning when a default keymap cannot be installed |
 
 It declares no buffer-list, buffer-open, window, filesystem, process, overlay,
 or insert-mode capability. Edits address only the active buffer through
@@ -248,18 +248,26 @@ host behavior and is not promised by the plugin.
 
 ## Failure and reporting rules
 
-Expected failures are one short, static message through `ui.message`, followed
-by a successful command return with `Argument::Null`. These cover an invalid or
-missing generic delimiter, an unsupported mode, no normal-mode word for add,
-an empty visual target, no matching pair, the existing family for change, a
-stale revision, a denied capability, an invalid or oversized read, and restore
-failure. Messages identify the failure class and never echo buffer text or raw
-host diagnostics. An unknown runtime command id is a protocol error rather
-than a user failure.
+A failed command returns an error carrying one short, static, user-facing
+message. Returning an error lets the host report the failure and stops any
+macro or `keys.send` sequence that invoked the command before its next key.
+These failures cover an invalid or missing generic delimiter, an unsupported
+mode, no normal-mode word for add, an empty visual target, no matching pair,
+the existing family for change, a stale revision, a denied capability, an
+invalid or oversized read, and restore failure. Error messages identify the
+failure class and never echo buffer text or raw host diagnostics. An unknown
+runtime command id is an error rather than a user failure.
 
-A failed message call is propagated, never swallowed. Pre-edit failures still
-leave the editor unchanged when `ui.message` is denied. A successful edit sends
-no message. Because commands are stateless and finish within one invocation,
+A successful command returns `Argument::Null` and calls no `ui.message`. A
+failed command does not also call `ui.message`; the returned error is its single
+feedback path, so the host shows one message and input sequencing sees the
+failure. Messages are not counted as edits. If an edit succeeds but restoration
+later fails, the returned error says the surround was applied but restoration
+failed; the text edit remains and no second write is issued.
+
+`ui.message` remains for the startup warning when a default keymap cannot be
+installed. A failed warning call is propagated, never swallowed, and fails
+initialization. Because commands are stateless and finish within one invocation,
 stop or disable has no guest-owned overlay, job, or timer to clean up; the host
 removes the command and keymap registrations.
 
@@ -350,8 +358,11 @@ consumer. Load the built example component and test real Kawi state:
   defined endpoints. Visual-line and visual-block inputs restore as ordinary
   visual ranges with the documented linear semantics.
 - A missing word, empty selection, missing or mismatched pair, same-family
-  change, and unsupported mode produce feedback and change neither text nor
-  selection nor undo history.
+  change, and unsupported mode return errors with static messages and change
+  neither text nor selection nor undo history.
+- A failing command returns an error and stops the remaining keys of a macro or
+  `keys.send` sequence. In particular, no matching pair returns an error rather
+  than success and stops the keys that follow it.
 - One undo removes both delimiter changes together and one redo reapplies both.
   A second undo does not step between the opening and closing edit.
 - A conflicting user mapping leaves the command usable. A command registration
@@ -362,11 +373,12 @@ Revoke each newly used capability in a separate app test and compare snapshots
 of text, revision, cursor, selection, undo state, and registrations. A denied
 `editor.read`, `editor.write`, or `editor.control` must make no edit; control
 denial must occur before apply. Denied command registration must leave no
-keymaps, and denied keymap registration must leave commands usable. Denying
-`ui.message` during a pre-edit failure must leave text unchanged. Expected
-messages are not counted as mutations. Stale and denied replies use the
-scripted protocol layer because no external input can interleave with one
-synchronous invocation.
+keymaps, and denied keymap registration must leave commands usable. Command
+failures use returned errors, so denying `ui.message` does not affect their
+reporting or leave text changed; denial of the startup keymap warning must fail
+initialization. Expected failure errors are not counted as mutations. Stale and
+denied replies use the scripted protocol layer because no external input can
+interleave with one synchronous invocation.
 
 ### Gate workload
 
@@ -434,7 +446,7 @@ plugin-specific host functions:
    local scalar arithmetic, operation planning, and restoration positions as
    pure modules.
 4. Add the session sequence with state and line verification, the control
-   probe, one non-retrying write, restoration, and static feedback.
+   probe, one non-retrying write, restoration, and static failure errors.
 5. Add protocol conformance scenarios, then app integration, undo, conflict,
    stale, and capability-denial tests through the real component.
 6. Build the released component, run the paced gate and memory workload, and
