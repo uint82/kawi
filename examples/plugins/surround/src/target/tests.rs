@@ -120,3 +120,13 @@ fn supports_local_lines_with_a_nonzero_first_line() {
         target((2, 0), (2, 3))
     );
 }
+
+#[test]
+fn resolves_sparse_rows_by_line_number() {
+    let rows = vec![(2, "two".to_string()), (8, "eight".to_string())];
+    let local = LocalLines::from_sorted_rows(&rows);
+    assert_eq!(local.line(1), None);
+    assert_eq!(local.line(2), Some("two"));
+    assert_eq!(local.line(5), None);
+    assert_eq!(local.line(8), Some("eight"));
+}
