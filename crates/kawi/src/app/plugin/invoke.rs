@@ -9,6 +9,8 @@ use super::super::diagnostic::DiagnosticSource;
 use super::super::{App, KeyPluginWait, FRAME_INTERVAL};
 use super::queue::{capability_from_error, QueueDrop, QueueOutcome};
 use super::text::sanitize;
+use super::tickets::DropReason;
+use super::TicketId;
 
 impl App {
     pub(crate) fn run_plugin_command(
@@ -25,6 +27,7 @@ impl App {
                 DiagnosticSource::Plugin,
                 "Unknown plugin command".to_string(),
             );
+            self.fail_current_synthetic_dispatch();
             return Ok(false);
         };
         let args = match args {
@@ -35,24 +38,35 @@ impl App {
                         DiagnosticSource::Plugin,
                         format!("{plugin}.{command}: {error}"),
                     );
+                    self.fail_current_synthetic_dispatch();
                     return Ok(false);
                 }
             },
             None => Value::Null,
         };
-        let scheduled = match self.plugins.enqueue_invocation(target, args.clone()) {
+        let ticket = self.synthetic.reserve_ticket();
+        let scheduled = match self
+            .plugins
+            .enqueue_invocation(target, args.clone(), ticket)
+        {
             Ok(QueueOutcome::Start) => {
-                self.dispatch_plugin_command(&plugin, &command, args);
+                if let Some(ticket) = ticket {
+                    self.synthetic.accept_ticket(ticket);
+                }
+                self.dispatch_plugin_command(&plugin, &command, args, ticket.into_iter().collect());
                 true
             }
             Ok(QueueOutcome::Queued { depth } | QueueOutcome::Coalesced { depth }) => {
+                if let Some(ticket) = ticket {
+                    self.synthetic.accept_ticket(ticket);
+                }
                 if self.plugins.allow_busy_message(&plugin) {
                     self.show_message(format!("{}: busy, {} queued", sanitize(&plugin), depth));
                 }
                 true
             }
             Err(error) => {
-                self.handle_plugin_invocation_error(&plugin, &command, &error);
+                self.report_plugin_command_failure(&plugin, &command, &error, &[]);
                 false
             }
         };
@@ -100,33 +114,83 @@ impl App {
         }
     }
 
-    pub(super) fn dispatch_plugin_command(&mut self, plugin: &str, command: &str, args: Value) {
+    pub(super) fn dispatch_plugin_command(
+        &mut self,
+        plugin: &str,
+        command: &str,
+        args: Value,
+        tickets: Vec<TicketId>,
+    ) -> bool {
         let context = self.plugin_context();
-        if let Err(error) = self.plugins.invoke_named(plugin, command, args, context) {
-            let failed = Err(error.clone());
-            let dropped = self.plugins.finish_invocation(plugin, &failed);
-            self.log_queue_drops(&dropped, "plugin unavailable");
-            self.handle_plugin_invocation_error(plugin, command, &error);
-            self.advance_plugin_queue(plugin);
-        }
+        let error = match self.plugins.invoke_named(plugin, command, args, context) {
+            Ok(request) => {
+                self.plugins
+                    .track_invocation(request, plugin, command, tickets);
+                return false;
+            }
+            Err(error) => error,
+        };
+        let failed = Err(error.clone());
+        let finish = self
+            .plugins
+            .finish_invocation(plugin, None, &failed, DropReason::Unavailable);
+        self.log_queue_drops(&finish.dropped, DropReason::Unavailable);
+        let mut redraw = self.report_plugin_command_failure(plugin, command, &error, &tickets);
+        redraw |= self.drain_plugin_ticket_failures();
+        redraw |= self.advance_plugin_queue(plugin);
+        redraw
     }
 
-    pub(super) fn advance_plugin_queue(&mut self, plugin: &str) {
+    pub(super) fn advance_plugin_queue(&mut self, plugin: &str) -> bool {
         let dropped = self.plugins.expire_queued();
-        self.log_queue_drops(&dropped, "queue wait exceeded");
+        self.log_queue_drops(&dropped, DropReason::QueueWait);
+        let mut redraw = self.drain_plugin_ticket_failures();
         loop {
             let Some(queued) = self.plugins.take_queued(plugin) else {
-                return;
+                return redraw;
             };
             if let Some(capability) = self.plugins.command_denied(&queued.plugin, &queued.command) {
                 let error = self.plugins.command_error(&queued.plugin, capability);
-                self.handle_plugin_invocation_error(&queued.plugin, &queued.command, &error);
+                redraw |= self.report_plugin_command_failure(
+                    &queued.plugin,
+                    &queued.command,
+                    &error,
+                    &queued.tickets,
+                );
                 self.plugins.abandon_invocation(&queued.plugin);
                 continue;
             }
-            self.dispatch_plugin_command(&queued.plugin, &queued.command, queued.args);
-            return;
+            redraw |= self.dispatch_plugin_command(
+                &queued.plugin,
+                &queued.command,
+                queued.args,
+                queued.tickets,
+            );
+            return redraw;
         }
+    }
+
+    pub(super) fn report_plugin_command_failure(
+        &mut self,
+        plugin: &str,
+        command: &str,
+        error: &PluginError,
+        tickets: &[TicketId],
+    ) -> bool {
+        let shown = self.handle_plugin_invocation_error(plugin, command, error);
+        let stops = self.synthetic.fail_tickets(tickets)
+            || (tickets.is_empty() && self.synthetic.is_collecting());
+        if !stops {
+            return shown;
+        }
+        if !shown {
+            self.show_source_failure(
+                DiagnosticSource::Plugin,
+                plugin_command_error(plugin, command, error),
+            );
+        }
+        self.stop_synthetic_input();
+        true
     }
 
     pub(super) fn handle_plugin_invocation_error(
@@ -134,41 +198,47 @@ impl App {
         plugin: &str,
         command: &str,
         error: &PluginError,
-    ) {
+    ) -> bool {
         if let Some(capability) = capability_from_error(error) {
             let first = self.plugins.record_denial(plugin, capability);
-            if first {
-                self.show_source_failure(
-                    DiagnosticSource::Plugin,
-                    format!(
-                        "{}: capability denied: {}",
-                        sanitize(plugin),
-                        capability.name()
-                    ),
-                );
+            if !first {
+                return false;
             }
-            return;
         }
-        let label = if command.is_empty() {
-            plugin.to_string()
-        } else {
-            format!("{plugin}.{command}")
-        };
         self.show_source_failure(
             DiagnosticSource::Plugin,
-            format!("{}: {}", sanitize(&label), sanitize(&error.to_string())),
+            plugin_command_error(plugin, command, error),
         );
+        true
     }
 
-    pub(super) fn log_queue_drops(&mut self, drops: &[QueueDrop], reason: &str) {
+    pub(super) fn log_queue_drops(&mut self, drops: &[QueueDrop], reason: DropReason) {
         for drop in drops {
+            let label = if drop.active {
+                "command dropped"
+            } else {
+                "queued command dropped"
+            };
             self.plugins.push_log(
                 &drop.plugin,
-                &format!(
-                    "queued command dropped: {} ({reason})",
-                    sanitize(&drop.command)
-                ),
+                &format!("{label}: {} ({})", sanitize(&drop.command), reason.label()),
             );
         }
     }
+}
+
+fn plugin_command_error(plugin: &str, command: &str, error: &PluginError) -> String {
+    if let Some(capability) = capability_from_error(error) {
+        return format!(
+            "{}: capability denied: {}",
+            sanitize(plugin),
+            capability.name()
+        );
+    }
+    let label = if command.is_empty() {
+        plugin.to_string()
+    } else {
+        format!("{plugin}.{command}")
+    };
+    format!("{}: {}", sanitize(&label), sanitize(&error.to_string()))
 }

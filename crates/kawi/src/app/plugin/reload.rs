@@ -1,6 +1,7 @@
 use kawi_plugin::{PluginCatalog, PluginError};
 
 use super::load::{capability_grants, load_catalogs};
+use super::tickets::DropReason;
 use super::PluginRuntime;
 use crate::command::CommandRegistry;
 use crate::keymap::KeyChord;
@@ -32,7 +33,7 @@ impl PluginRuntime {
         else {
             return Ok(Vec::new());
         };
-        self.drop_queues(plugin);
+        self.drop_queues(plugin, DropReason::Restarted);
         match plugin {
             Some(plugin) => self.tasks.stop_plugin(plugin),
             None => self.tasks.shutdown(),

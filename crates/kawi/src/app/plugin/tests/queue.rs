@@ -16,6 +16,7 @@ fn queue_invocation(runtime: &mut PluginRuntime, command: &str, enqueued: Instan
             command: command.to_string(),
             args: json!(null),
             enqueued,
+            tickets: Vec::new(),
         });
 }
 
@@ -111,17 +112,17 @@ fn expired_queue_entries_release_all_four_slots() {
         accepts_args: true,
     });
     assert_eq!(
-        runtime.enqueue_invocation(target, json!(0)).unwrap(),
+        runtime.enqueue_invocation(target, json!(0), None).unwrap(),
         QueueOutcome::Start
     );
     for args in 1..=MAX_QUEUED_INVOCATIONS {
         assert!(matches!(
-            runtime.enqueue_invocation(target, json!(args)),
+            runtime.enqueue_invocation(target, json!(args), None),
             Ok(QueueOutcome::Queued { .. })
         ));
     }
     assert!(matches!(
-        runtime.enqueue_invocation(target, json!(0)),
+        runtime.enqueue_invocation(target, json!(0), None),
         Err(kawi_plugin::PluginError::QueueFull)
     ));
     assert_eq!(
@@ -130,7 +131,7 @@ fn expired_queue_entries_release_all_four_slots() {
     );
     assert_eq!(runtime.expire_queued().len(), MAX_QUEUED_INVOCATIONS);
     assert_eq!(
-        runtime.enqueue_invocation(target, json!(0)).unwrap(),
+        runtime.enqueue_invocation(target, json!(0), None).unwrap(),
         QueueOutcome::Queued { depth: 1 }
     );
 }
@@ -146,17 +147,19 @@ fn coalesces_a_duplicate_invocation_while_the_queue_is_full() {
         accepts_args: true,
     });
     assert_eq!(
-        runtime.enqueue_invocation(target, json!(0)).unwrap(),
+        runtime.enqueue_invocation(target, json!(0), None).unwrap(),
         QueueOutcome::Start
     );
     for args in 1..=MAX_QUEUED_INVOCATIONS {
         assert_eq!(
-            runtime.enqueue_invocation(target, json!(args)).unwrap(),
+            runtime
+                .enqueue_invocation(target, json!(args), None)
+                .unwrap(),
             QueueOutcome::Queued { depth: args }
         );
     }
     assert_eq!(
-        runtime.enqueue_invocation(target, json!(1)).unwrap(),
+        runtime.enqueue_invocation(target, json!(1), None).unwrap(),
         QueueOutcome::Coalesced {
             depth: MAX_QUEUED_INVOCATIONS
         }
@@ -165,7 +168,52 @@ fn coalesces_a_duplicate_invocation_while_the_queue_is_full() {
     assert_eq!(runtime.queue_counters("queue").queued, 4);
     assert_eq!(runtime.queue_counters("queue").rejected, 0);
     assert!(matches!(
-        runtime.enqueue_invocation(target, json!(99)),
+        runtime.enqueue_invocation(target, json!(99), None),
         Err(kawi_plugin::PluginError::QueueFull)
     ));
+}
+
+#[test]
+fn finish_acceptance_distinguishes_tracked_and_legacy_invocations() {
+    let mut runtime = PluginRuntime::default();
+    runtime.in_flight.insert("queue".to_string());
+    assert!(runtime.accepts_invocation_finish("queue", 3));
+    runtime.track_invocation(7, "queue", "run", Vec::new());
+    assert!(runtime.accepts_invocation_finish("queue", 7));
+    assert!(!runtime.accepts_invocation_finish("queue", 3));
+    runtime.in_flight.remove("queue");
+    runtime.tracked.remove(&7);
+    assert!(!runtime.accepts_invocation_finish("queue", 3));
+}
+
+#[test]
+fn stopping_an_invocation_accepts_its_terminal_event() {
+    use super::super::tickets::DropReason;
+
+    let mut runtime = PluginRuntime::default();
+    runtime.in_flight.insert("queue".to_string());
+    runtime.track_invocation(7, "queue", "run", Vec::new());
+    runtime.drop_queues(Some("queue"), DropReason::Stopped);
+    assert!(runtime.accepts_invocation_finish("queue", 7));
+}
+
+#[test]
+fn stale_finish_does_not_drop_a_newer_invocation_queue() {
+    use kawi_plugin::{PluginError, PluginHostEvent};
+
+    use super::common::app;
+
+    let mut app = app();
+    app.plugins.in_flight.insert("queue".to_string());
+    app.plugins.track_invocation(9, "queue", "work", Vec::new());
+    queue_invocation(&mut app.plugins, "queued", Instant::now());
+    app.handle_plugin_event(PluginHostEvent::InvocationFinished {
+        plugin: "queue".to_string(),
+        request: 4,
+        result: Err(PluginError::Timeout),
+    });
+    assert!(app.plugins.is_in_flight("queue"));
+    assert!(app.plugins.tracked.contains_key(&9));
+    assert_eq!(app.plugins.queue_depth("queue"), 1);
+    assert!(app.plugins.ticket_failures.is_empty());
 }

@@ -1,10 +1,11 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use kawi_plugin::{Capability, PluginError, RpcError, CAPABILITY_DENIED};
 use serde_json::Value;
 
 use super::runtime::MESSAGE_THROTTLE;
+use super::tickets::{DropReason, TicketFailure, TicketId};
 use super::PluginRuntime;
 
 pub(super) const MAX_QUEUED_INVOCATIONS: usize = 4;
@@ -16,6 +17,7 @@ pub(crate) struct QueuedInvocation {
     pub(super) command: String,
     pub(super) args: Value,
     pub(super) enqueued: Instant,
+    pub(super) tickets: Vec<TicketId>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -29,6 +31,12 @@ pub(crate) struct QueueCounters {
 pub(crate) struct QueueDrop {
     pub(super) plugin: String,
     pub(super) command: String,
+    pub(super) active: bool,
+}
+
+pub(crate) struct InvocationFinish {
+    pub(super) tickets: Vec<TicketId>,
+    pub(super) dropped: Vec<QueueDrop>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +51,7 @@ impl PluginRuntime {
         &mut self,
         target: u32,
         args: Value,
+        ticket: Option<TicketId>,
     ) -> Result<QueueOutcome, PluginError> {
         let (plugin, command, coalesce) = self.resolved_target(target)?;
         self.ensure_command_allowed(&plugin, &command)?;
@@ -53,13 +62,27 @@ impl PluginRuntime {
         }
         let depth = self.queues.get(&plugin).map_or(0, VecDeque::len);
         if coalesce && self.has_duplicate(&plugin, &command, &args) {
+            if let Some(ticket) = ticket {
+                self.attach_ticket(&plugin, &command, &args, ticket);
+            }
             return Ok(QueueOutcome::Coalesced { depth });
         }
         self.ensure_queue_capacity(&plugin, depth)?;
-        self.push_queued(plugin, command, args);
+        self.push_queued(plugin, command, args, ticket.into_iter().collect());
         Ok(QueueOutcome::Queued {
             depth: depth.saturating_add(1),
         })
+    }
+
+    fn attach_ticket(&mut self, plugin: &str, command: &str, args: &Value, ticket: TicketId) {
+        let Some(queued) = self.queues.get_mut(plugin).and_then(|queue| {
+            queue
+                .iter_mut()
+                .find(|queued| queued.command == command && &queued.args == args)
+        }) else {
+            return;
+        };
+        queued.tickets.push(ticket);
     }
 
     fn resolved_target(&self, target: u32) -> Result<(String, String, bool), PluginError> {
@@ -95,7 +118,13 @@ impl PluginRuntime {
         })
     }
 
-    fn push_queued(&mut self, plugin: String, command: String, args: Value) {
+    fn push_queued(
+        &mut self,
+        plugin: String,
+        command: String,
+        args: Value,
+        tickets: Vec<TicketId>,
+    ) {
         self.queues
             .entry(plugin.clone())
             .or_default()
@@ -104,21 +133,42 @@ impl PluginRuntime {
                 command,
                 args,
                 enqueued: Instant::now(),
+                tickets,
             });
         self.queue_stats.entry(plugin).or_default().queued += 1;
+    }
+
+    pub(crate) fn accepts_invocation_finish(&self, plugin: &str, request: u64) -> bool {
+        if self.tracked.contains_key(&request) || self.stopped_finishes.contains(&request) {
+            return true;
+        }
+        if !self.in_flight.contains(plugin) {
+            return false;
+        }
+        !self.has_tracked_invocation(plugin)
     }
 
     pub(crate) fn finish_invocation(
         &mut self,
         plugin: &str,
+        request: Option<u64>,
         result: &Result<Value, PluginError>,
-    ) -> Vec<QueueDrop> {
+        reason: DropReason,
+    ) -> InvocationFinish {
         self.in_flight.remove(plugin);
-        if is_transport_failure(result) {
-            self.drop_queues(Some(plugin))
+        if let Some(request) = request {
+            self.stopped_finishes.remove(&request);
+        }
+        let tickets = request
+            .and_then(|request| self.tracked.remove(&request))
+            .map(|tracked| tracked.tickets)
+            .unwrap_or_default();
+        let dropped = if is_transport_failure(result) {
+            self.drop_queues(Some(plugin), reason)
         } else {
             Vec::new()
-        }
+        };
+        InvocationFinish { tickets, dropped }
     }
 
     pub(crate) fn abandon_invocation(&mut self, plugin: &str) {
@@ -155,15 +205,24 @@ impl PluginRuntime {
         let now = Instant::now();
         let wait = self.queue_wait();
         let mut dropped = Vec::new();
+        let mut failures = Vec::new();
         let mut counts = Vec::new();
         for (plugin, queue) in &mut self.queues {
             let before = queue.len();
             queue.retain(|queued| {
                 let keep = now.duration_since(queued.enqueued) < wait;
                 if !keep {
+                    push_failure(
+                        &mut failures,
+                        DropReason::QueueWait,
+                        plugin,
+                        &queued.command,
+                        &queued.tickets,
+                    );
                     dropped.push(QueueDrop {
                         plugin: plugin.clone(),
                         command: queued.command.clone(),
+                        active: false,
                     });
                 }
                 keep
@@ -177,28 +236,80 @@ impl PluginRuntime {
         for (plugin, count) in counts {
             self.queue_stats.entry(plugin).or_default().dropped += count;
         }
+        self.ticket_failures.extend(failures);
         dropped
     }
 
-    pub(crate) fn drop_queues(&mut self, plugin: Option<&str>) -> Vec<QueueDrop> {
-        let plugins = match plugin {
-            Some(plugin) => vec![plugin.to_string()],
-            None => self.queues.keys().cloned().collect(),
-        };
+    pub(crate) fn drop_queues(
+        &mut self,
+        plugin: Option<&str>,
+        reason: DropReason,
+    ) -> Vec<QueueDrop> {
+        let plugins = self.target_plugins(plugin);
         let mut dropped = Vec::new();
+        let mut failures = Vec::new();
         for plugin in plugins {
+            let tracked: Vec<u64> = self
+                .tracked
+                .iter()
+                .filter(|(_, tracked)| tracked.plugin == plugin)
+                .map(|(request, _)| *request)
+                .collect();
+            for request in tracked {
+                if let Some(tracked) = self.tracked.remove(&request) {
+                    if tracked.tickets.is_empty() {
+                        self.stopped_finishes.insert(request);
+                    }
+                    push_failure(
+                        &mut failures,
+                        reason,
+                        &tracked.plugin,
+                        &tracked.command,
+                        &tracked.tickets,
+                    );
+                    dropped.push(QueueDrop {
+                        plugin: tracked.plugin,
+                        command: tracked.command,
+                        active: true,
+                    });
+                }
+            }
             self.in_flight.remove(&plugin);
             let Some(mut queue) = self.queues.remove(&plugin) else {
                 continue;
             };
             let count = queue.len() as u64;
-            dropped.extend(queue.drain(..).map(|queued| QueueDrop {
-                plugin: plugin.clone(),
-                command: queued.command,
-            }));
+            for queued in queue.drain(..) {
+                push_failure(
+                    &mut failures,
+                    reason,
+                    &queued.plugin,
+                    &queued.command,
+                    &queued.tickets,
+                );
+                dropped.push(QueueDrop {
+                    plugin: queued.plugin,
+                    command: queued.command,
+                    active: false,
+                });
+            }
             self.queue_stats.entry(plugin).or_default().dropped += count;
         }
+        self.ticket_failures.extend(failures);
         dropped
+    }
+
+    fn target_plugins(&self, plugin: Option<&str>) -> BTreeSet<String> {
+        match plugin {
+            Some(plugin) => std::iter::once(plugin.to_string()).collect(),
+            None => self
+                .queues
+                .keys()
+                .chain(self.in_flight.iter())
+                .chain(self.tracked.values().map(|tracked| &tracked.plugin))
+                .cloned()
+                .collect(),
+        }
     }
 
     pub(crate) fn queue_depth(&self, plugin: &str) -> usize {
@@ -293,4 +404,22 @@ pub(super) fn capability_from_error(error: &PluginError) -> Option<Capability> {
         .get("capability")?
         .as_str()
         .and_then(Capability::parse)
+}
+
+fn push_failure(
+    failures: &mut Vec<TicketFailure>,
+    reason: DropReason,
+    plugin: &str,
+    command: &str,
+    tickets: &[TicketId],
+) {
+    if tickets.is_empty() {
+        return;
+    }
+    failures.push(TicketFailure {
+        plugin: plugin.to_string(),
+        command: command.to_string(),
+        tickets: tickets.to_vec(),
+        reason,
+    });
 }

@@ -29,6 +29,8 @@ mod wasm_events;
 mod wasm_extensions;
 #[cfg(all(feature = "wasm", unix))]
 mod wasm_jobs;
+#[cfg(feature = "wasm")]
+mod wasm_ordering;
 #[cfg(all(feature = "wasm", unix))]
 mod wasm_panels;
 #[cfg(feature = "wasm")]

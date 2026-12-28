@@ -98,6 +98,7 @@ mod status;
 mod symbols;
 mod syntax_first_paint;
 mod syntax_prewarm;
+mod synthetic_input;
 mod task;
 mod terminal_ui;
 mod text_input;
@@ -194,6 +195,7 @@ pub struct App {
     message_history: messages::MessageHistory,
     pager: Option<Vec<String>>,
     macros: macro_ops::MacroEngine,
+    synthetic: synthetic_input::SyntheticInput,
     last_command: Option<String>,
     syntax: Option<SyntaxService>,
     syntax_spans: Vec<SyntaxSpan>,
@@ -336,6 +338,7 @@ impl App {
             message_history: messages::MessageHistory::new(),
             pager: None,
             macros: macro_ops::MacroEngine::new(),
+            synthetic: synthetic_input::SyntheticInput::default(),
             last_command: None,
             syntax: None,
             syntax_spans: Vec::new(),
@@ -621,21 +624,39 @@ impl App {
 
     fn wait_for_redraw(&mut self) -> Result<Redraw> {
         let mut input_seen = false;
+        let mut redraw = false;
         loop {
             if self.events.shutdown_requested() {
                 return Ok(Redraw::Quit);
             }
-            let mut redraw = false;
+            let advance = self.advance_synthetic_input()?;
+            redraw |= advance.progressed;
+            if advance.quit {
+                return Ok(Redraw::Quit);
+            }
+            if self.drain_buffered_input(&mut redraw, &mut input_seen)? {
+                return Ok(Redraw::Quit);
+            }
             let events = self.events.take_input();
             if !events.is_empty() {
                 input_seen = true;
             }
             for event in events {
-                let needs_redraw = self.input_needs_redraw(&event);
-                if self.update(event)? {
+                if self.synthetic.is_active() {
+                    let advance = self.advance_synthetic_input()?;
+                    redraw |= advance.progressed;
+                    if advance.quit {
+                        return Ok(Redraw::Quit);
+                    }
+                }
+                if self.apply_event(event, &mut redraw)? {
                     return Ok(Redraw::Quit);
                 }
-                redraw |= needs_redraw;
+                if !self.synthetic.is_active()
+                    && self.drain_buffered_input(&mut redraw, &mut input_seen)?
+                {
+                    return Ok(Redraw::Quit);
+                }
             }
             redraw |= self.sync_keyguide();
             if let Some(quit) = self.flush_mapping_timeout()? {
@@ -668,6 +689,14 @@ impl App {
             redraw |= self.poll_session_restore();
             redraw |= self.poll_plugins();
             redraw |= self.wait_for_key_plugin_command()?;
+            let advance = self.advance_synthetic_input()?;
+            redraw |= advance.progressed;
+            if advance.quit {
+                return Ok(Redraw::Quit);
+            }
+            if self.drain_buffered_input(&mut redraw, &mut input_seen)? {
+                return Ok(Redraw::Quit);
+            }
             redraw |= self.sync_task();
             self.plugins.sync_tasks();
             redraw |= self.sync_terminal();
@@ -686,7 +715,10 @@ impl App {
             redraw |= self.recovery_tick();
             if redraw {
                 if !input_seen {
-                    self.wait_for_frame_budget()?;
+                    redraw |= self.wait_for_frame_budget()?;
+                    if self.synthetic.can_advance() {
+                        continue;
+                    }
                 }
                 return Ok(Redraw::Redraw);
             }
@@ -741,14 +773,18 @@ impl App {
         }
     }
 
-    fn wait_for_frame_budget(&mut self) -> Result<()> {
+    fn wait_for_frame_budget(&mut self) -> Result<bool> {
+        let mut redraw = false;
         loop {
+            if self.synthetic.can_advance() {
+                return Ok(redraw);
+            }
             let elapsed = self.last_frame.elapsed();
             if elapsed >= FRAME_INTERVAL {
-                return Ok(());
+                return Ok(redraw);
             }
             self.events.wait_timeout(FRAME_INTERVAL - elapsed)?;
-            self.poll_plugins();
+            redraw |= self.poll_plugins();
         }
     }
 
@@ -1023,6 +1059,19 @@ impl App {
     }
 
     fn update(&mut self, event: Event) -> Result<bool> {
+        if self.synthetic.is_active() {
+            match &event {
+                Event::Key(key) if synthetic_input::is_interrupt_key(*key) => {
+                    self.stop_synthetic_input();
+                    return Ok(false);
+                }
+                Event::Key(_) | Event::Paste(_) | Event::Mouse(_) => {
+                    self.synthetic.buffer_event(event);
+                    return Ok(false);
+                }
+                _ => {}
+            }
+        }
         let result = match event {
             Event::Key(key) => self.handle_key(key),
             Event::Resize(cols, rows) => self.handle_resize(cols, rows),
@@ -1043,6 +1092,41 @@ impl App {
         self.sync_file_view();
         self.sync_active_window();
         result
+    }
+
+    fn apply_event(&mut self, event: Event, redraw: &mut bool) -> Result<bool> {
+        let needs_redraw = self.input_event_needs_redraw(&event);
+        if self.update(event)? {
+            return Ok(true);
+        }
+        *redraw |= needs_redraw;
+        let advance = self.advance_synthetic_input()?;
+        *redraw |= advance.progressed;
+        Ok(advance.quit)
+    }
+
+    fn drain_buffered_input(&mut self, redraw: &mut bool, input_seen: &mut bool) -> Result<bool> {
+        while !self.synthetic.is_active() {
+            let Some(event) = self.synthetic.take_buffered_event() else {
+                break;
+            };
+            *input_seen = true;
+            if self.apply_event(event, redraw)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn input_event_needs_redraw(&self, event: &Event) -> bool {
+        if !self.synthetic.is_active() {
+            return self.input_needs_redraw(event);
+        }
+        match event {
+            Event::Key(key) if synthetic_input::is_interrupt_key(*key) => true,
+            Event::Key(_) | Event::Paste(_) | Event::Mouse(_) => false,
+            _ => self.input_needs_redraw(event),
+        }
     }
 
     fn handle_mouse(&mut self, mouse: MouseEvent) -> Result<bool> {
@@ -1313,10 +1397,28 @@ impl App {
         self.key_input = true;
         let result = self.handle_key_inner(key);
         self.key_input = previous;
+        let result = self.finish_key_dispatch(result);
         self.sync_current_directory();
         self.sync_active_window();
         self.sync_keyguide();
         result
+    }
+
+    fn finish_key_dispatch(&mut self, result: Result<bool>) -> Result<bool> {
+        match result {
+            Ok(true) => {
+                self.stop_synthetic_input();
+                Ok(true)
+            }
+            Err(error) => {
+                self.stop_synthetic_input();
+                Err(error)
+            }
+            Ok(false) => {
+                let advance = self.advance_synthetic_input()?;
+                Ok(advance.quit)
+            }
+        }
     }
 
     fn input_needs_redraw(&self, event: &Event) -> bool {
@@ -1713,22 +1815,10 @@ impl App {
                 self.dispatch_command_id(command.command, command.args)
             }
             ResolveOutcome::Fallback(keys) => {
-                if self.replay_keys(keys)? {
-                    return Ok(true);
-                }
-                self.handle_keymap_input(key)
+                self.schedule_fallback(keys, Some(key));
+                Ok(false)
             }
         }
-    }
-
-    fn replay_keys(&mut self, keys: Vec<KeyChord>) -> Result<bool> {
-        for chord in keys {
-            let action = self.keymap.map(chord.to_event(), self.editor.mode());
-            if self.dispatch_action(action)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     fn dispatch_command_id(
@@ -1773,43 +1863,48 @@ impl App {
             self.show_message("keys.send accepts at most 100 keys".to_string());
             return Ok(false);
         }
-        self.send_keys_depth += 1;
-        let result = self.send_key_chords(keys.chords());
-        self.send_keys_depth -= 1;
-        result
-    }
-
-    fn send_key_chords(&mut self, keys: &[KeyChord]) -> Result<bool> {
-        self.synthetic_input_depth += 1;
-        let result = self.send_synthetic_chords(keys);
-        self.synthetic_input_depth -= 1;
-        result
-    }
-
-    fn send_synthetic_chords(&mut self, keys: &[KeyChord]) -> Result<bool> {
-        for chord in keys {
-            if self.handle_key_inner(chord.to_event())? {
-                return Ok(true);
-            }
+        let events = keys
+            .chords()
+            .iter()
+            .map(|chord| chord.to_event())
+            .collect::<Vec<_>>();
+        if events.is_empty() {
+            return Ok(false);
         }
+        self.send_keys_depth += 1;
+        self.synthetic.push_send_keys(events);
         Ok(false)
     }
 
     fn mapping_wait_timeout(&self) -> Option<Duration> {
+        if self.synthetic.is_active() {
+            return None;
+        }
         self.keymaps.timeout_in(Instant::now())
     }
 
     fn flush_mapping_timeout(&mut self) -> Result<Option<bool>> {
+        if self.synthetic.is_active() {
+            return Ok(None);
+        }
         let context = KeyContext::from_mode(self.editor.mode());
         if context != self.keymaps.pending_context() {
             self.keymaps.clear_pending();
             return Ok(None);
         }
         match self.keymaps.take_timeout(Instant::now()) {
-            Some(ResolveOutcome::Command(command)) => self
-                .dispatch_command_id(command.command, command.args)
-                .map(Some),
-            Some(ResolveOutcome::Fallback(keys)) => self.replay_keys(keys).map(Some),
+            Some(ResolveOutcome::Command(command)) => {
+                if self.dispatch_command_id(command.command, command.args)? {
+                    return Ok(Some(true));
+                }
+                let advance = self.advance_synthetic_input()?;
+                Ok(Some(advance.quit))
+            }
+            Some(ResolveOutcome::Fallback(keys)) => {
+                self.schedule_fallback(keys, None);
+                let advance = self.advance_synthetic_input()?;
+                Ok(Some(advance.quit))
+            }
             _ => Ok(None),
         }
     }
