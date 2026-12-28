@@ -17,6 +17,8 @@ mod queue;
 mod reload;
 mod settings;
 mod settings_ui;
+#[cfg(feature = "wasm")]
+mod surround;
 mod visual;
 mod wasm;
 #[cfg(feature = "wasm")]
