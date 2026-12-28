@@ -1,8 +1,7 @@
 # Synthetic input ordering with plugin commands
 
-Status: proposed for review before the Surround go/no-go decision. This document
-does not authorize implementation. It records a confirmed defect in macro and
-`keys.send` replay and proposes an input-ordering change.
+Status: Accepted, 2026-12-28. This document records a confirmed defect in macro
+and `keys.send` replay and defines the input-ordering change to implement.
 
 ## Problem
 
