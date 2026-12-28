@@ -276,3 +276,24 @@ status = "pass"
 
 [rows."fuzzy.focus_failed"]
 status = "pass"
+
+[rows."surround.add_normal"]
+status = "pass"
+[rows."surround.reversed_selection_restore"]
+status = "pass"
+[rows."surround.stale_line_revision"]
+status = "pass"
+[rows."surround.mismatched_line_buffer"]
+status = "pass"
+[rows."surround.mismatched_line_start"]
+status = "pass"
+[rows."surround.control_denied"]
+status = "pass"
+[rows."surround.write_denied"]
+status = "pass"
+[rows."surround.apply_stale"]
+status = "pass"
+[rows."surround.apply_invalid_position"]
+status = "pass"
+[rows."surround.restore_selection_failed"]
+status = "pass"

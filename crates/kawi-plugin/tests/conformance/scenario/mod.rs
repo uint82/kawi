@@ -1,6 +1,7 @@
 mod behavior;
 mod fuzzy;
 mod network;
+mod surround;
 
 use kawi_plugin::Capability;
 
@@ -11,6 +12,7 @@ pub(crate) use network::{
 };
 #[cfg(all(feature = "wasm-test-network", debug_assertions))]
 pub(crate) use network::{resolver_script, ResolverScript};
+pub(crate) use surround::{SurroundAction, SURROUND_METHODS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Group {
@@ -25,6 +27,7 @@ pub(crate) enum Group {
     Network,
     Authoring,
     Fuzzy,
+    Surround,
 }
 
 impl Group {
@@ -41,6 +44,7 @@ impl Group {
             Self::Network => "network",
             Self::Authoring => "authoring",
             Self::Fuzzy => "fuzzy",
+            Self::Surround => "surround",
         }
     }
 }
@@ -77,6 +81,7 @@ pub(crate) enum Action {
     GatedInvoke,
     GatedRevokeThenInvoke,
     Fuzzy(FuzzyAction),
+    Surround(SurroundAction),
 }
 
 impl Action {

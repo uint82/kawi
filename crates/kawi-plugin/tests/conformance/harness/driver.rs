@@ -85,6 +85,9 @@ impl Driver {
             self.mark_responded(index);
             return;
         }
+        if self.surround_reply(plugin, id.clone(), method, &params, index) {
+            return;
+        }
         if self.fuzzy_reply(plugin, id.clone(), method, &params, index) {
             return;
         }

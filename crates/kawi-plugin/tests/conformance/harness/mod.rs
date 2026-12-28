@@ -7,6 +7,7 @@ mod host;
 mod model;
 mod policy;
 mod query;
+mod surround;
 
 use std::time::Duration;
 
