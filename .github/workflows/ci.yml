@@ -88,6 +88,14 @@ jobs:
         run: sh examples/plugins/fuzzy-finder/build.sh
       - name: Check fuzzy finder example is current
         run: git diff --exit-code -- examples/plugins/fuzzy-finder
+      - name: Format surround example
+        run: cargo fmt --manifest-path examples/plugins/surround/Cargo.toml -- --check
+      - name: Test surround example
+        run: cargo test --manifest-path examples/plugins/surround/Cargo.toml
+      - name: Build surround example
+        run: sh examples/plugins/surround/build.sh
+      - name: Check surround example is current
+        run: git diff --exit-code -- examples/plugins/surround
       - name: Conformance
         run: cargo test -p kawi-plugin --test conformance -- --nocapture
       - name: Conformance WASM feature
@@ -123,6 +131,8 @@ jobs:
         run: cargo clippy -p wasm-trim --target wasm32-wasip2 -- -D warnings
       - name: Lint fuzzy finder example
         run: cargo clippy --manifest-path examples/plugins/fuzzy-finder/Cargo.toml --target wasm32-wasip2 -- -D warnings
+      - name: Lint surround example
+        run: cargo clippy --manifest-path examples/plugins/surround/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint jobs fixture
         run: cargo clippy --manifest-path crates/kawi-plugin/tests/fixtures/wasm/jobs/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint panels fixture
