@@ -90,6 +90,8 @@ jobs:
         run: git diff --exit-code -- examples/plugins/fuzzy-finder
       - name: Format surround example
         run: cargo fmt --manifest-path examples/plugins/surround/Cargo.toml -- --check
+      - name: Test surround example
+        run: cargo test --manifest-path examples/plugins/surround/Cargo.toml
       - name: Build surround example
         run: sh examples/plugins/surround/build.sh
       - name: Check surround example is current
