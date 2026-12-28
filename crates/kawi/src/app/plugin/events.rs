@@ -7,15 +7,16 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use super::super::App;
+use super::tickets::DropReason;
 
 const OVERLAY_WAIT_METHOD: &str = "ui.overlay_wait";
 
 impl App {
     pub(crate) fn poll_plugins(&mut self) -> bool {
         let dropped = self.plugins.expire_queued();
-        self.log_queue_drops(&dropped, "queue wait exceeded");
+        self.log_queue_drops(&dropped, DropReason::QueueWait);
+        let mut redraw = self.drain_plugin_ticket_failures();
         let events = self.plugins.drain_events();
-        let mut redraw = false;
         for event in events {
             redraw |= self.handle_plugin_event(event);
             self.sync_plugin_memory();
@@ -29,6 +30,7 @@ impl App {
         self.plugins.dispatch_due_timers(Instant::now());
         redraw |= self.plugin_decorations.rebase(&self.editor);
         self.plugin_decorations.retain_live(&self.editor);
+        redraw |= self.drain_plugin_ticket_failures();
         redraw
     }
 
@@ -59,16 +61,29 @@ impl App {
                 method,
                 params,
             } => self.handle_plugin_host_request(&plugin, id, &method, params),
-            PluginHostEvent::InvocationFinished { plugin, result, .. } => {
-                let dropped = self.plugins.finish_invocation(&plugin, &result);
-                self.log_queue_drops(&dropped, "plugin restarted");
-                let redraw = if let Err(error) = &result {
-                    self.handle_plugin_invocation_error(&plugin, "", error);
-                    true
+            PluginHostEvent::InvocationFinished {
+                plugin,
+                request,
+                result,
+            } => {
+                if !self.plugins.accepts_invocation_finish(&plugin, request) {
+                    return false;
+                }
+                let finish = self.plugins.finish_invocation(
+                    &plugin,
+                    Some(request),
+                    &result,
+                    DropReason::Restarted,
+                );
+                self.log_queue_drops(&finish.dropped, DropReason::Restarted);
+                let mut redraw = if let Err(error) = &result {
+                    self.report_plugin_command_failure(&plugin, "", error, &finish.tickets)
                 } else {
+                    self.synthetic.resolve_tickets(&finish.tickets);
                     false
                 };
-                self.advance_plugin_queue(&plugin);
+                redraw |= self.drain_plugin_ticket_failures();
+                redraw |= self.advance_plugin_queue(&plugin);
                 redraw
             }
             PluginHostEvent::StatusChanged { plugin, status } => {
@@ -79,8 +94,9 @@ impl App {
                         | PluginStatus::Disabled
                         | PluginStatus::Error(_)
                 ) {
-                    let dropped = self.plugins.drop_queues(Some(&plugin));
-                    self.log_queue_drops(&dropped, "plugin stopped");
+                    let dropped = self.plugins.drop_queues(Some(&plugin), DropReason::Stopped);
+                    self.log_queue_drops(&dropped, DropReason::Stopped);
+                    self.drain_plugin_ticket_failures();
                     self.plugins.stop_jobs(&plugin);
                     self.plugins.stop_tasks(&plugin);
                     self.plugins
@@ -224,6 +240,9 @@ impl App {
                 if !id.is_null() {
                     let _ = self.plugins.respond(plugin, id, result);
                 }
+            } else if self.synthetic.is_active() && self.plugins.has_tracked_invocation(plugin) {
+                self.handoff_synthetic_input();
+                return true;
             }
             return redraw;
         }

@@ -127,10 +127,11 @@ impl App {
     fn restart_plugins(&mut self, name: &str) {
         let name = name.trim();
         let target = (!name.is_empty()).then_some(name);
-        match self
-            .plugins
-            .reload(&mut self.commands, &mut self.keymaps, &self.leaders, target)
-        {
+        let reloaded =
+            self.plugins
+                .reload(&mut self.commands, &mut self.keymaps, &self.leaders, target);
+        self.drain_plugin_ticket_failures();
+        match reloaded {
             Ok(warnings) => {
                 self.rebuild_plugin_styles();
                 self.refresh_command_completion();

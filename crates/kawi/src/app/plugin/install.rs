@@ -167,6 +167,7 @@ impl App {
             PromptAction::Update(update) => self.apply_plugin_update(update),
             PromptAction::Remove(name) => {
                 self.plugins.stop_plugin(&name);
+                self.drain_plugin_ticket_failures();
                 match self.plugin_manager.remove(&name) {
                     Ok(()) => {
                         self.reload_plugins_after_change();
@@ -208,10 +209,11 @@ impl App {
 
     fn reload_plugins_after_change(&mut self) {
         self.plugins.set_lock(self.plugin_manager.lock().clone());
-        match self
-            .plugins
-            .reload(&mut self.commands, &mut self.keymaps, &self.leaders, None)
-        {
+        let reloaded =
+            self.plugins
+                .reload(&mut self.commands, &mut self.keymaps, &self.leaders, None);
+        self.drain_plugin_ticket_failures();
+        match reloaded {
             Ok(warnings) => {
                 self.rebuild_plugin_styles();
                 self.refresh_command_completion();

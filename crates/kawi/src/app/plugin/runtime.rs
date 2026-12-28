@@ -15,6 +15,7 @@ use serde_json::Value;
 use super::coalesce::PendingBufferEvent;
 use super::queue::{QueueCounters, QueuedInvocation};
 use super::settings::PluginSettings;
+use super::tickets::{DropReason, TicketFailure, TicketId, TrackedInvocation};
 
 mod capability;
 mod settings;
@@ -63,6 +64,9 @@ pub(crate) struct PluginRuntime {
     pub(super) queues: BTreeMap<String, VecDeque<QueuedInvocation>>,
     pub(super) queue_stats: BTreeMap<String, QueueCounters>,
     pub(super) in_flight: BTreeSet<String>,
+    pub(super) tracked: BTreeMap<u64, TrackedInvocation>,
+    pub(super) stopped_finishes: BTreeSet<u64>,
+    pub(super) ticket_failures: Vec<TicketFailure>,
     pub(super) busy_messages: BTreeMap<String, Instant>,
     pub(super) queue_wait_override: Option<Duration>,
     pub(super) logs: BTreeMap<String, VecDeque<String>>,
@@ -144,13 +148,39 @@ impl PluginRuntime {
         command: &str,
         args: Value,
         context: InvocationContext,
-    ) -> Result<(), PluginError> {
+    ) -> Result<u64, PluginError> {
         let host = self
             .host
             .as_ref()
             .ok_or_else(|| PluginError::Spawn("plugin host is not running".to_string()))?;
-        host.invoke(plugin, command, args, context)?;
-        Ok(())
+        host.invoke(plugin, command, args, context)
+    }
+
+    pub(super) fn track_invocation(
+        &mut self,
+        request: u64,
+        plugin: &str,
+        command: &str,
+        tickets: Vec<TicketId>,
+    ) {
+        self.tracked.insert(
+            request,
+            TrackedInvocation {
+                plugin: plugin.to_string(),
+                command: command.to_string(),
+                tickets,
+            },
+        );
+    }
+
+    pub(crate) fn has_tracked_invocation(&self, plugin: &str) -> bool {
+        self.tracked
+            .values()
+            .any(|tracked| tracked.plugin == plugin)
+    }
+
+    pub(crate) fn take_ticket_failures(&mut self) -> Vec<TicketFailure> {
+        std::mem::take(&mut self.ticket_failures)
     }
 
     pub(crate) fn respond(
@@ -263,7 +293,7 @@ impl PluginRuntime {
     }
 
     pub(crate) fn shutdown(&mut self) {
-        self.drop_queues(None);
+        self.drop_queues(None, DropReason::Stopped);
         self.tasks.shutdown();
         if let Some(host) = self.host.as_ref() {
             host.shutdown();
@@ -289,7 +319,7 @@ impl PluginRuntime {
     }
 
     pub(crate) fn stop_plugin(&mut self, plugin: &str) {
-        self.drop_queues(Some(plugin));
+        self.drop_queues(Some(plugin), DropReason::Stopped);
         self.clear_plugin_timers(plugin);
         self.clear_plugin_variables(plugin);
         self.clear_autocmds(plugin);
@@ -338,6 +368,8 @@ impl PluginRuntime {
             .retain(|plugin, _| known.contains(plugin.as_str()));
         self.in_flight
             .retain(|plugin| known.contains(plugin.as_str()));
+        self.tracked
+            .retain(|_, tracked| known.contains(tracked.plugin.as_str()));
         self.busy_messages
             .retain(|plugin, _| known.contains(plugin.as_str()));
     }

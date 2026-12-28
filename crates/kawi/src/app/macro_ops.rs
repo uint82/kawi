@@ -80,7 +80,7 @@ impl MacroEngine {
         true
     }
 
-    fn leave_replay(&mut self) {
+    pub(super) fn leave_replay(&mut self) {
         self.depth = self.depth.saturating_sub(1);
     }
 }
@@ -160,26 +160,15 @@ impl App {
     }
 
     fn replay_macro(&mut self, text: &str, count: usize) -> Result<bool> {
-        // TODO: abort the remaining keys when a replayed key fails, like nvim
         if !self.macros.enter_replay() {
             return Ok(false);
         }
         let keys = decode_keys(text);
-        self.synthetic_input_depth += 1;
-        let result = self.replay_macro_keys(&keys, count);
-        self.synthetic_input_depth -= 1;
-        self.macros.leave_replay();
-        result
-    }
-
-    fn replay_macro_keys(&mut self, keys: &[KeyEvent], count: usize) -> Result<bool> {
-        for _ in 0..count {
-            for key in keys {
-                if self.process_replayed_key(*key)? {
-                    return Ok(true);
-                }
-            }
+        if keys.is_empty() || count == 0 {
+            self.macros.leave_replay();
+            return Ok(false);
         }
+        self.synthetic.push_macro(keys, count);
         Ok(false)
     }
 

@@ -25,6 +25,7 @@ mod statusline;
 mod style;
 mod tasks;
 mod text;
+mod tickets;
 mod timers;
 mod ui;
 mod variables;
@@ -40,6 +41,7 @@ pub(super) use self::runtime::{PluginCommandTarget, PluginRuntime};
 pub(super) use self::settings_ui::PluginSettingsUi;
 pub(super) use self::statusline::PluginStatusline;
 pub(super) use self::style::PluginStyles;
+pub(crate) use self::tickets::TicketId;
 pub(super) use self::ui::PluginUi;
 
 #[cfg(test)]
