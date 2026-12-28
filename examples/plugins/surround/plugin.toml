@@ -10,6 +10,9 @@ timeout_ms = 5000
 [capabilities]
 "editor.commands" = true
 "editor.keymaps" = true
+"editor.read" = true
+"editor.write" = true
+"editor.control" = true
 "ui.message" = true
 
 [[activation_events]]

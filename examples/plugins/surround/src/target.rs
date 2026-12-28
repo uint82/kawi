@@ -26,14 +26,31 @@ pub struct Target {
 pub struct LocalLines<'a> {
     lines: &'a [String],
     first_line: usize,
+    sparse: Option<&'a [(usize, String)]>,
 }
 
 impl<'a> LocalLines<'a> {
     pub const fn new(lines: &'a [String], first_line: usize) -> Self {
-        Self { lines, first_line }
+        Self {
+            lines,
+            first_line,
+            sparse: None,
+        }
+    }
+
+    pub fn from_sorted_rows(rows: &'a [(usize, String)]) -> Self {
+        Self {
+            lines: &[],
+            first_line: 0,
+            sparse: Some(rows),
+        }
     }
 
     pub fn line(&self, line: usize) -> Option<&'a str> {
+        if let Some(rows) = self.sparse {
+            let index = rows.binary_search_by_key(&line, |(row, _)| *row).ok()?;
+            return Some(rows[index].1.as_str());
+        }
         line.checked_sub(self.first_line)
             .and_then(|index| self.lines.get(index))
             .map(String::as_str)

@@ -1,6 +1,7 @@
 pub mod delimiter;
 pub mod pair;
 pub mod plan;
+pub mod session;
 pub mod target;
 
 use delimiter::{
@@ -22,8 +23,18 @@ const UNSUPPORTED_DELIMITER_MESSAGE: &str = "Surround: unsupported delimiter";
 const UNEXPECTED_ARGUMENT_MESSAGE: &str = "Surround: unexpected argument";
 const INVALID_KEYMAP_MESSAGE: &str = "Surround: invalid keymap command";
 const UNEXPECTED_REGISTRATION_MESSAGE: &str = "Surround: unexpected command registration";
-// TODO: execute the resolved operation once the edit session is implemented.
-const NOT_IMPLEMENTED_MESSAGE: &str = "Surround: editing is not implemented yet";
+const UNSUPPORTED_MODE_MESSAGE: &str = "Surround: unsupported mode";
+const NO_WORD_MESSAGE: &str = "Surround: no word under cursor";
+const EMPTY_SELECTION_MESSAGE: &str = "Surround: no content selected";
+const NO_PAIR_MESSAGE: &str = "Surround: no matching delimiter pair";
+const SAME_FAMILY_MESSAGE: &str = "Surround: pair already uses that delimiter";
+const STALE_REVISION_MESSAGE: &str = "Surround: buffer changed before the edit";
+const CAPABILITY_DENIED_MESSAGE: &str = "Surround: required editor permission was denied";
+const INVALID_READ_MESSAGE: &str = "Surround: invalid or oversized editor read";
+const CONTROL_PROBE_MESSAGE: &str = "Surround: cursor control check failed";
+const WRITE_FAILED_MESSAGE: &str = "Surround: could not apply the edit";
+const RESTORE_FAILED_MESSAGE: &str = "Surround: applied, but restoration failed";
+const INVALID_PLAN_MESSAGE: &str = "Surround: could not build the edit";
 
 struct Surround;
 
@@ -43,8 +54,9 @@ impl Guest for Surround {
     }
 
     async fn invoke_command(id: String, args: Vec<Argument>) -> Result<Argument, Error> {
-        let _resolved = dispatch(&id, &args)?;
-        Err(error(INTERNAL_ERROR, NOT_IMPLEMENTED_MESSAGE))
+        let resolved = dispatch(&id, &args)?;
+        session::run(resolved)?;
+        Ok(Argument::Null)
     }
 
     async fn on_event(_event: Event) {}
