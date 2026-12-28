@@ -58,7 +58,7 @@ pub fn char_offset_at(
     Ok(text.line_to_char(line) + character)
 }
 
-fn ordered_edits(edits: &[TextEdit]) -> Result<Vec<&TextEdit>, TextEditError> {
+pub(crate) fn ordered_edits(edits: &[TextEdit]) -> Result<Vec<&TextEdit>, TextEditError> {
     let mut ordered: Vec<&TextEdit> = edits.iter().collect();
     ordered.sort_by_key(|edit| (edit.start, edit.end));
     let mut last_end = 0;
