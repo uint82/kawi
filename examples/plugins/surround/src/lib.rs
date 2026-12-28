@@ -1,4 +1,6 @@
 pub mod delimiter;
+pub mod pair;
+pub mod target;
 
 use delimiter::{
     Command, DispatchError, Keymap, ResolvedCommand, Value, COMMANDS, DEFAULT_KEYMAPS,
