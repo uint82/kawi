@@ -1,0 +1,16 @@
+name = "surround"
+version = "0.1.0"
+protocol = 1
+runtime = "wasm"
+description = "Surround, change, and delete delimiter pairs"
+component = "surround.wasm"
+sha256 = "sha256:2766dc8f034b85b90c7f010fb6d6e53b254f5a1d372e0cdb97fffae00dd485b0"
+timeout_ms = 5000
+
+[capabilities]
+"editor.commands" = true
+"editor.keymaps" = true
+"ui.message" = true
+
+[[activation_events]]
+event = "on_startup"
