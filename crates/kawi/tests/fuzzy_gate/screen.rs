@@ -8,7 +8,6 @@ pub const TERMINAL_COLS: u16 = 160;
 const PAGER_PROMPT: &str = "Press ENTER or type command to continue";
 const NORMAL_MODE: &str = "NORMAL";
 const INSERT_MODE: &str = "INSERT";
-const PLUGIN_NAME: &str = "fuzzy-finder";
 const PLUGIN_NAME_FIELD: std::ops::Range<usize> = 0..16;
 const PLUGIN_STATUS_FIELD: std::ops::Range<usize> = 48..88;
 const RESULT_DIRECTORY: &str = "group-";
@@ -105,12 +104,12 @@ pub fn has_insert_mode(frame: &Frame) -> bool {
     frame.contains(INSERT_MODE)
 }
 
-pub fn plugin_status(frame: &Frame) -> Option<&str> {
+pub fn plugin_status<'a>(frame: &'a Frame, plugin: &str) -> Option<&'a str> {
     for line in &frame.lines {
         let Some(name) = line.get(PLUGIN_NAME_FIELD.clone()) else {
             continue;
         };
-        if name.trim_end() != PLUGIN_NAME {
+        if name.trim_end() != plugin {
             continue;
         }
         return line.get(PLUGIN_STATUS_FIELD.clone()).map(str::trim);

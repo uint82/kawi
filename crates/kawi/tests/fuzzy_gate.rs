@@ -2,6 +2,8 @@
 
 #[path = "fuzzy_gate/corpus.rs"]
 mod corpus;
+#[path = "fuzzy_gate/keymap_edit.rs"]
+mod keymap_edit;
 #[path = "fuzzy_gate/keypress.rs"]
 mod keypress;
 #[path = "fuzzy_gate/measure.rs"]
@@ -27,6 +29,7 @@ use session::Session;
 
 const RUNS: usize = 3;
 const RELEASE_ONLY: &str = "fuzzy gate must run in release mode";
+const KEYMAP_SPIKE_RELEASE_ONLY: &str = "keymap edit spike must run in release mode";
 
 #[test]
 #[ignore]
@@ -36,6 +39,17 @@ fn fuzzy_gate_meets_forcing_wave_limits_on_warm_cache() {
     }
     if let Err(error) = run_gate() {
         panic!("fuzzy gate failed: {error:#}");
+    }
+}
+
+#[test]
+#[ignore]
+fn keymap_plugin_edit_latency_spike() {
+    if cfg!(debug_assertions) {
+        panic!("{KEYMAP_SPIKE_RELEASE_ONLY}");
+    }
+    if let Err(error) = keymap_edit::run_spike() {
+        panic!("keymap edit spike failed: {error:#}");
     }
 }
 
@@ -94,7 +108,7 @@ fn measure_plugin(corpus: &Corpus, index: usize) -> Result<PluginRun> {
     let command = app.reported_command(&corpus.sample, &report_path);
     let mut session = Session::spawn(command)?;
     measure::await_startup(&mut session)?;
-    measure::poll_plugin_ready(&mut session)?;
+    measure::poll_plugin_ready(&mut session, "fuzzy-finder")?;
     measure::warm_up(&mut session)?;
 
     let command_first = measure::measure_command_first(&mut session)?;
