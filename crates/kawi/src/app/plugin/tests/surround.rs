@@ -1,41 +1,22 @@
 use std::fs;
-use std::path::Path;
-use std::time::{Duration, Instant};
 
 use kawi_plugin::KeyMode;
 
-use super::common::{
-    app, invoke_plugin_args, load_plugins, temp_dir, wait_until_ready, PLUGIN_INVOCATION_TIMEOUT,
-};
+use self::support::*;
+use super::common::{app, invoke_plugin_args, temp_dir};
 use crate::app::App;
 use crate::keymap::{Binding, BindingSource, KeyContext, KeySequence};
 
-const PLUGIN: &str = "surround";
-const SOURCE_DIR: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../examples/plugins/surround"
-);
-const COMMAND_IDS: [&str; 17] = [
-    "add",
-    "change",
-    "add-parens",
-    "change-parens",
-    "add-brackets",
-    "change-brackets",
-    "add-braces",
-    "change-braces",
-    "add-angles",
-    "change-angles",
-    "add-double-quotes",
-    "change-double-quotes",
-    "add-single-quotes",
-    "change-single-quotes",
-    "add-backticks",
-    "change-backticks",
-    "delete",
-];
-const PREFIX_WARNING: &str = "Surround: failed to bind 16 keymaps; first: <leader>u(";
-const EXACT_WARNING: &str = "Surround: failed to bind 1 keymap; first: <leader>u(";
+mod capabilities;
+mod chords;
+mod errors;
+mod interruption;
+mod lifecycle;
+mod mappings;
+mod normal;
+mod support;
+mod undo;
+mod visual;
 
 #[test]
 fn startup_registers_every_command_and_default_keymap() {
@@ -183,6 +164,7 @@ fn stopping_the_plugin_removes_every_command_and_keymap() {
 fn command_line_rejections_return_static_errors_without_editing() {
     let root = temp_dir("surround-arguments");
     let mut app = loaded(&root);
+    let before = snapshot(&app);
 
     let missing = invoke_plugin_args(&mut app, "surround.add", None).expect("missing delimiter");
     assert!(
@@ -207,6 +189,7 @@ fn command_line_rejections_return_static_errors_without_editing() {
         "{unsupported}"
     );
     assert_eq!(app.editor.text_lines(), vec!["alpha"]);
+    assert_eq!(&snapshot(&app), &before);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -227,59 +210,5 @@ fn assert_commands(app: &App) {
         assert!(!command.description.is_empty());
         assert!(command.aliases.is_empty());
         assert!(app.commands.find(&command.name).is_some());
-    }
-}
-
-fn loaded(root: &Path) -> App {
-    install_plugin(root);
-    let mut app = app();
-    load(&mut app, root);
-    finish_startup(&mut app);
-    app
-}
-
-fn install_plugin(root: &Path) {
-    let directory = root.join(PLUGIN);
-    fs::create_dir_all(&directory).unwrap();
-    let source = Path::new(SOURCE_DIR);
-    fs::copy(source.join("plugin.toml"), directory.join("plugin.toml")).unwrap();
-    fs::copy(
-        source.join("surround.wasm"),
-        directory.join("surround.wasm"),
-    )
-    .unwrap();
-}
-
-fn load(app: &mut App, root: &Path) {
-    let warnings = load_plugins(app, root);
-    assert!(warnings.is_empty(), "{warnings:?}");
-}
-
-fn finish_startup(app: &mut App) {
-    wait_until_ready(app, PLUGIN);
-    app.poll_plugins();
-}
-
-fn key_context(mode: KeyMode) -> KeyContext {
-    match mode {
-        KeyMode::Normal => KeyContext::Normal,
-        KeyMode::Visual => KeyContext::Visual,
-        other => panic!("unexpected keymap mode: {other:?}"),
-    }
-}
-
-fn wait_until(app: &mut App, condition: impl Fn(&App) -> bool) {
-    let deadline = Instant::now() + PLUGIN_INVOCATION_TIMEOUT;
-    while !condition(app) {
-        assert!(
-            Instant::now() < deadline,
-            "plugin condition timed out: {:?} {:?} {:?} {:?}",
-            app.last_message(),
-            app.plugins.status(PLUGIN),
-            app.plugins.logs(PLUGIN),
-            app.plugins.in_flight.contains(PLUGIN)
-        );
-        app.poll_plugins();
-        std::thread::sleep(Duration::from_millis(10));
     }
 }
