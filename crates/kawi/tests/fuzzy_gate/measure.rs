@@ -16,7 +16,6 @@ const QUIET_SETTLE: Duration = Duration::from_millis(80);
 const COMMAND_PROMPT_TIMEOUT: Duration = Duration::from_secs(5);
 const FIRST_RESULT_TIMEOUT: Duration = Duration::from_secs(30);
 const COMPLETE_TIMEOUT: Duration = Duration::from_secs(30);
-const KEY_RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
 const OVERLAY_CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const COMMAND_TEXT: &str = ":fuzzy-finder.find-files";
@@ -26,9 +25,7 @@ const PLUGIN_LIST: &[u8] = b":plugin list\r";
 const PAGER_CLOSE: &[u8] = b"q";
 const ESCAPE: &[u8] = b"\x1b";
 const QUIT: &[u8] = b":q!\r";
-const DOWN: &[u8] = b"\x1b[B";
-const UP: &[u8] = b"\x1b[A";
-const EMPTY_QUERY_TITLE: &str = "Find Files:";
+pub(crate) const EMPTY_QUERY_TITLE: &str = "Find Files:";
 
 pub fn await_startup(session: &mut Session) -> Result<()> {
     let frame = session.wait_until(STARTUP_TIMEOUT, "startup with sample file", |frame| {
@@ -128,64 +125,6 @@ pub fn wait_listing_complete(session: &mut Session) -> Result<()> {
     ensure_listing_complete(&frame)
 }
 
-pub fn plugin_keypress_samples(session: &mut Session, count: usize) -> Result<Vec<Duration>> {
-    ensure_listing_complete(session.last()?)?;
-    let mut samples = Vec::with_capacity(count);
-    for index in 0..count {
-        let down = index % 2 == 0;
-        let expected = if down { "2/1000" } else { "1/1000" };
-        let sent = session
-            .send(if down { DOWN } else { UP })
-            .context("failed to send navigation key")?;
-        let frame =
-            session.wait_until(KEY_RESPONSE_TIMEOUT, "plugin selection frame", |frame| {
-                screen::overlay(frame).is_some_and(|overlay| {
-                    is_complete_listing(&overlay) && overlay.position() == Some(expected)
-                })
-            })?;
-        samples.push(frame.at.saturating_duration_since(sent));
-    }
-    Ok(samples)
-}
-
-pub fn baseline_keypress_samples(session: &mut Session, count: usize) -> Result<Vec<Duration>> {
-    let initial = session.last()?.cursor;
-    let mut previous = initial;
-    let mut down_cursor = None;
-    let mut samples = Vec::with_capacity(count);
-    for index in 0..count {
-        let down = index % 2 == 0;
-        let sent = session
-            .send(if down { DOWN } else { UP })
-            .context("failed to send baseline navigation key")?;
-        let frame = session.wait_until(KEY_RESPONSE_TIMEOUT, "baseline cursor frame", |frame| {
-            frame.cursor != previous
-        })?;
-        ensure!(
-            screen::overlay(&frame).is_none() && !screen::has_pager(&frame),
-            "unexpected overlay during baseline measurement\n{}",
-            frame.screen_text()
-        );
-        if down {
-            let expected = *down_cursor.get_or_insert(frame.cursor);
-            ensure!(
-                frame.cursor == expected,
-                "baseline down cursor moved to {:?}, expected {expected:?}",
-                frame.cursor
-            );
-        } else {
-            ensure!(
-                frame.cursor == initial,
-                "baseline up cursor moved to {:?}, expected {initial:?}",
-                frame.cursor
-            );
-        }
-        previous = frame.cursor;
-        samples.push(frame.at.saturating_duration_since(sent));
-    }
-    Ok(samples)
-}
-
 pub fn close_overlay(session: &mut Session) -> Result<()> {
     session.send(ESCAPE).context("failed to close overlay")?;
     session.wait_until(OVERLAY_CLOSE_TIMEOUT, "overlay close", |frame| {
@@ -200,17 +139,17 @@ pub fn quit(session: &mut Session) -> Result<()> {
     crate::corpus::require_success(status)
 }
 
-fn has_result(frame: &Frame) -> bool {
+pub(crate) fn has_result(frame: &Frame) -> bool {
     screen::overlay(frame).is_some_and(|overlay| overlay.has_result)
 }
 
-fn is_complete_listing(overlay: &Overlay) -> bool {
+pub(crate) fn is_complete_listing(overlay: &Overlay) -> bool {
     overlay.title == EMPTY_QUERY_TITLE
         && overlay.matches_count() == Some(FILE_COUNT)
         && overlay.is_complete()
 }
 
-fn ensure_listing_complete(frame: &Frame) -> Result<()> {
+pub(crate) fn ensure_listing_complete(frame: &Frame) -> Result<()> {
     let overlay = screen::overlay(frame).context("expected complete finder overlay")?;
     ensure!(
         overlay.title == EMPTY_QUERY_TITLE,

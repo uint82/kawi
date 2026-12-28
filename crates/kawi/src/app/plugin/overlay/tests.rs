@@ -1,4 +1,4 @@
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use kawi_buffer::Buffer;
 use kawi_plugin::{
     OverlayCloseReason, OverlayEvent, PickerItem, PickerParams, UiPromptOutcome,
@@ -71,6 +71,22 @@ fn overlay_opens_updates_and_closes() {
     app.handle_plugin_request(PLUGIN, "ui.overlay_close", json!({"overlay": id}))
         .expect("close overlay");
     assert!(app.plugin_overlays.view().is_none());
+}
+
+#[test]
+fn overlay_key_waits_for_plugin_before_redrawing() {
+    let mut app = app();
+    open(&mut app, true);
+    let key = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+    assert!(!app.input_needs_redraw(&Event::Key(key)));
+}
+
+#[test]
+fn overlay_close_key_redraws_immediately() {
+    let mut app = app();
+    open(&mut app, true);
+    let key = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(app.input_needs_redraw(&Event::Key(key)));
 }
 
 #[test]

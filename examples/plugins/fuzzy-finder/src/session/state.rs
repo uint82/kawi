@@ -1,7 +1,7 @@
 use crate::adapter::Framing;
 use crate::candidates::Candidates;
 use crate::display::{self, ListState, StatusInfo, Viewport, MAX_ROWS, QUERY_LIMIT_NOTICE};
-use crate::filter::{Filter, FilterStep};
+use crate::filter::{Filter, FilterStep, StepStats};
 use crate::parser::Parser;
 use crate::query::Query;
 use crate::target;
@@ -80,6 +80,10 @@ impl SessionState {
         self.filter.has_pending(&self.candidates)
     }
 
+    pub fn filter_generation(&self) -> u64 {
+        self.filter.generation()
+    }
+
     pub fn set_adapter(&mut self, framing: Framing) {
         self.parser = Parser::new(framing);
     }
@@ -144,21 +148,31 @@ impl SessionState {
         Some(target::open_path(path))
     }
 
-    pub fn step_filter(&mut self) -> Option<Paint> {
+    pub fn advance_filter(&mut self) -> Option<StepStats> {
         if !self.has_filter_work() {
             return None;
         }
         let generation = self.filter.generation();
-        let FilterStep::Current(stats) = self.filter.next_slice(generation, &self.candidates)
+        let FilterStep::Current(stats) = self
+            .filter
+            .next_slice_deferred(generation, &self.candidates)
         else {
             return None;
         };
-        if stats.results_changed {
-            let page = display::page_size(self.height);
-            self.viewport.clamp(self.filter.results().len(), page);
-            return Some(self.paint(Some(self.result_lines())));
-        }
-        (!stats.has_more).then(|| self.paint(None))
+        Some(stats)
+    }
+
+    pub fn results_paint(&mut self) -> Paint {
+        self.filter.sync_results();
+        let page = display::page_size(self.height);
+        self.viewport.clamp(self.filter.results().len(), page);
+        self.paint(Some(self.result_lines()))
+    }
+
+    pub fn completed_filter_paint(&mut self) -> Paint {
+        self.filter.sync_results();
+        let lines = self.filter.results().is_empty().then(Vec::new);
+        self.paint(lines)
     }
 
     pub fn handle_output(&mut self, stdout: bool, data: &str, truncated: bool) -> Option<Paint> {

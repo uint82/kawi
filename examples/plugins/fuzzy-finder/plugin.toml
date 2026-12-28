@@ -4,7 +4,7 @@ protocol = 1
 runtime = "wasm"
 description = "Find workspace files by name"
 component = "fuzzy-finder.wasm"
-sha256 = "sha256:443cd395a17854cf712dcfb3d29189ae669e40bd433451cfb206898202753fbf"
+sha256 = "sha256:2390a58740d2ea7728bb4477d1c581e2c15304c255ebb9a9824eebecfb12f4df"
 timeout_ms = 5000
 
 [capabilities]

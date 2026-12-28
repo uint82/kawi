@@ -29,14 +29,19 @@ impl MemoryStats {
 pub struct RunMetrics {
     pub command_first: Duration,
     pub keypress_first: Duration,
-    pub plugin_p99: Duration,
-    pub baseline_p99: Duration,
-    pub added_p99: Duration,
+    pub plugin_nav_p99: Duration,
+    pub baseline_nav_p99: Duration,
+    pub added_nav_p99: Duration,
+    pub plugin_query_p99: Duration,
+    pub baseline_edit_p99: Duration,
+    pub added_query_p99: Duration,
     pub stale_cancel: Duration,
     pub memory: MemoryStats,
 }
 
 impl RunMetrics {
+    /// Takes each metric's maximum independently, so plugin and baseline
+    /// reference values can come from different runs.
     pub fn worst(runs: &[Self]) -> Self {
         let memory = runs
             .iter()
@@ -46,9 +51,12 @@ impl RunMetrics {
         Self {
             command_first: max_duration(runs, |run| run.command_first),
             keypress_first: max_duration(runs, |run| run.keypress_first),
-            plugin_p99: max_duration(runs, |run| run.plugin_p99),
-            baseline_p99: max_duration(runs, |run| run.baseline_p99),
-            added_p99: max_duration(runs, |run| run.added_p99),
+            plugin_nav_p99: max_duration(runs, |run| run.plugin_nav_p99),
+            baseline_nav_p99: max_duration(runs, |run| run.baseline_nav_p99),
+            added_nav_p99: max_duration(runs, |run| run.added_nav_p99),
+            plugin_query_p99: max_duration(runs, |run| run.plugin_query_p99),
+            baseline_edit_p99: max_duration(runs, |run| run.baseline_edit_p99),
+            added_query_p99: max_duration(runs, |run| run.added_query_p99),
             stale_cancel: max_duration(runs, |run| run.stale_cancel),
             memory,
         }
@@ -56,12 +64,15 @@ impl RunMetrics {
 
     pub fn print(&self, label: &str) {
         println!(
-            "{label}: command_first={:.3}ms keypress_first={:.3}ms plugin_p99={:.3}ms baseline_p99={:.3}ms added_p99={:.3}ms stale_cancel={:.3}ms memory={} bytes ({:.2} MiB; guest={} job={} event={} overlay={})",
+            "{label}: command_first={:.3}ms keypress_first={:.3}ms plugin_nav_p99={:.3}ms baseline_nav_p99={:.3}ms added_nav_p99={:.3}ms plugin_query_p99={:.3}ms baseline_edit_p99={:.3}ms added_query_p99={:.3}ms stale_cancel={:.3}ms memory={} bytes ({:.2} MiB; guest={} job={} event={} overlay={})",
             millis(self.command_first),
             millis(self.keypress_first),
-            millis(self.plugin_p99),
-            millis(self.baseline_p99),
-            millis(self.added_p99),
+            millis(self.plugin_nav_p99),
+            millis(self.baseline_nav_p99),
+            millis(self.added_nav_p99),
+            millis(self.plugin_query_p99),
+            millis(self.baseline_edit_p99),
+            millis(self.added_query_p99),
             millis(self.stale_cancel),
             self.memory.total_bytes(),
             mib(self.memory.total_bytes()),
@@ -86,11 +97,19 @@ impl RunMetrics {
             millis(FIRST_RESULT_LIMIT)
         );
         assert!(
-            self.added_p99 <= KEY_ADDED_LIMIT,
-            "keypress p99 added {:.3}ms (plugin {:.3}ms, baseline {:.3}ms), limit {:.3}ms",
-            millis(self.added_p99),
-            millis(self.plugin_p99),
-            millis(self.baseline_p99),
+            self.added_nav_p99 <= KEY_ADDED_LIMIT,
+            "navigation p99 added {:.3}ms (plugin {:.3}ms, baseline {:.3}ms), limit {:.3}ms",
+            millis(self.added_nav_p99),
+            millis(self.plugin_nav_p99),
+            millis(self.baseline_nav_p99),
+            millis(KEY_ADDED_LIMIT)
+        );
+        assert!(
+            self.added_query_p99 <= KEY_ADDED_LIMIT,
+            "query p99 added {:.3}ms (plugin {:.3}ms, baseline edit {:.3}ms), limit {:.3}ms",
+            millis(self.added_query_p99),
+            millis(self.plugin_query_p99),
+            millis(self.baseline_edit_p99),
             millis(KEY_ADDED_LIMIT)
         );
         assert!(

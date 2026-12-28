@@ -104,6 +104,19 @@ fn denied_ui_overlay_close_through_the_host_gate_keeps_the_overlay() {
 }
 
 #[test]
+fn ui_overlay_wait_does_not_request_a_redraw() {
+    let root = temp_dir("ui-overlay-wait-redraw");
+    let mut app = catalog_app(&root, &[Capability::UiOverlay]);
+    let id = open_overlay(&mut app, "Results", true);
+
+    let redraw =
+        app.handle_plugin_host_request(PLUGIN, json!(1), "ui.overlay_wait", json!({"overlay": id}));
+
+    assert!(!redraw);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn denied_ui_overlay_wait_through_the_host_gate_consumes_no_event() {
     let root = temp_dir("ui-overlay-wait-gate");
     let mut app = catalog_app(&root, &[Capability::UiOverlay]);

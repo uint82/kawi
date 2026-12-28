@@ -611,13 +611,18 @@ impl App {
     }
 
     fn wait_for_redraw(&mut self) -> Result<Redraw> {
+        let mut input_seen = false;
         loop {
             if self.events.shutdown_requested() {
                 return Ok(Redraw::Quit);
             }
             let mut redraw = false;
-            for event in self.events.take_input() {
-                let needs_redraw = event_needs_redraw(&event);
+            let events = self.events.take_input();
+            if !events.is_empty() {
+                input_seen = true;
+            }
+            for event in events {
+                let needs_redraw = self.input_needs_redraw(&event);
                 if self.update(event)? {
                     return Ok(Redraw::Quit);
                 }
@@ -670,7 +675,9 @@ impl App {
             redraw |= self.picker_preview_tick();
             redraw |= self.recovery_tick();
             if redraw {
-                self.wait_for_frame_budget()?;
+                if !input_seen {
+                    self.wait_for_frame_budget()?;
+                }
                 return Ok(Redraw::Redraw);
             }
             if self.events.input_closed() {
@@ -697,12 +704,14 @@ impl App {
             let timeout = shortest_timeout(timeout, editor_timeout);
             match timeout {
                 Some(timeout) => {
+                    let started = Instant::now();
                     self.events.wait_timeout(timeout)?;
-                    if spinner_timeout.is_some_and(|spinner| spinner <= timeout) {
+                    let waited = started.elapsed();
+                    if spinner_timeout.is_some_and(|spinner| spinner <= waited) {
                         self.advance_status_spinner();
                         return Ok(Redraw::Redraw);
                     }
-                    if editor_timeout.is_some_and(|editor| editor <= timeout) {
+                    if editor_timeout.is_some_and(|editor| editor <= waited) {
                         return Ok(Redraw::Redraw);
                     }
                 }
@@ -1295,6 +1304,11 @@ impl App {
         self.sync_active_window();
         self.sync_keyguide();
         result
+    }
+
+    fn input_needs_redraw(&self, event: &Event) -> bool {
+        event_needs_redraw(event)
+            && !matches!(event, Event::Key(key) if self.key_waits_for_overlay(key))
     }
 
     fn take_overlay_command_key(&mut self, key: KeyEvent) -> bool {
@@ -2925,6 +2939,33 @@ mod tests {
             row: 0,
             modifiers: KeyModifiers::SHIFT,
         }
+    }
+
+    #[test]
+    fn early_wake_does_not_finish_deferred_editor_sync() {
+        let mut app = App::new(Buffer::from_string("a\nb\n"), Flavor::Vim);
+        app.schedule_deferred_editor_sync(Duration::from_millis(100));
+        let wake = app.events.wake();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(10));
+            let _ = wake.send(());
+        });
+        let started = std::time::Instant::now();
+        assert!(matches!(app.wait_for_redraw().unwrap(), Redraw::Redraw));
+        assert!(started.elapsed() >= Duration::from_millis(90));
+    }
+
+    #[test]
+    fn input_redraw_skips_frame_budget() {
+        let mut app = App::new(Buffer::from_string("a\n"), Flavor::Vim);
+        app.last_frame = std::time::Instant::now() - FRAME_INTERVAL;
+        app.events.push_input(Event::Key(key(KeyCode::Char('j'))));
+        assert!(matches!(app.wait_for_redraw().unwrap(), Redraw::Redraw));
+        app.last_frame = std::time::Instant::now();
+        app.events.push_input(Event::Key(key(KeyCode::Char('i'))));
+        let started = std::time::Instant::now();
+        assert!(matches!(app.wait_for_redraw().unwrap(), Redraw::Redraw));
+        assert!(started.elapsed() < FRAME_INTERVAL);
     }
 
     #[test]

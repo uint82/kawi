@@ -58,6 +58,8 @@ struct Session {
     wait: Option<OverlayWait>,
     job: Option<ActiveJob>,
     adapter_index: usize,
+    published_filter_generation: Option<u64>,
+    filter_results_dirty: bool,
 }
 
 pub async fn run() -> Result<(), Error> {
@@ -76,6 +78,8 @@ impl Session {
             wait: None,
             job: None,
             adapter_index: 0,
+            published_filter_generation: None,
+            filter_results_dirty: false,
         }
     }
 
@@ -163,6 +167,29 @@ impl Session {
         }
     }
 
+    fn step_filter_paint(&mut self) -> Option<state::Paint> {
+        let stats = self.state.advance_filter()?;
+        if stats.results_changed {
+            self.filter_results_dirty = true;
+        }
+        let generation = self.state.filter_generation();
+        let first_publish = self.published_filter_generation != Some(generation);
+        let publish_results = (first_publish && stats.results_changed)
+            || (!stats.has_more && self.filter_results_dirty);
+        let paint = if publish_results {
+            Some(self.state.results_paint())
+        } else if !stats.has_more {
+            Some(self.state.completed_filter_paint())
+        } else {
+            None
+        };
+        if paint.is_some() {
+            self.published_filter_generation = Some(generation);
+            self.filter_results_dirty = false;
+        }
+        paint
+    }
+
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Step> {
         if let Some(step) = self.poll_overlay(cx) {
             return Poll::Ready(step);
@@ -171,7 +198,7 @@ impl Session {
             return Poll::Ready(step);
         }
         if self.state.has_filter_work() {
-            let paint = self.state.step_filter();
+            let paint = self.step_filter_paint();
             let step = self.after_paint(paint);
             if matches!(step, Step::Continue) {
                 cx.waker().wake_by_ref();
