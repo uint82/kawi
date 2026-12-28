@@ -71,7 +71,7 @@ pub(crate) fn write_manifest(plugins: &Path, spec: ManifestSpec<'_>) {
     }
     let subscribes = subscribes_line(behavior);
     let mut manifest = wasm_manifest(&dir, behavior, timeout_ms, &subscribes, &capabilities);
-    if behavior != Behavior::FuzzyFinder {
+    if !matches!(behavior, Behavior::FuzzyFinder | Behavior::Surround) {
         let gate = gate_capability
             .map(|capability| format!("\ncapabilities = [\"{}\"]", capability.name()))
             .unwrap_or_default();
@@ -121,6 +121,9 @@ fn wasm_component_source(behavior: Behavior) -> PathBuf {
     }
     if behavior == Behavior::FuzzyFinder {
         return root.join("../../examples/plugins/fuzzy-finder/fuzzy-finder.wasm");
+    }
+    if behavior == Behavior::Surround {
+        return root.join("../../examples/plugins/surround/surround.wasm");
     }
     root.join("tests/fixtures/wasm")
         .join(behavior.wasm_component())

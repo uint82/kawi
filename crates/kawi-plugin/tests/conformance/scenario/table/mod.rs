@@ -4,6 +4,7 @@ mod faults;
 mod fuzzy;
 mod network;
 mod payloads;
+mod surround;
 mod wasm;
 
 use std::sync::LazyLock;
@@ -19,6 +20,7 @@ static SCENARIOS: LazyLock<Vec<Scenario>> = LazyLock::new(|| {
     rows.extend_from_slice(payloads::ROWS);
     rows.extend_from_slice(network::ROWS);
     rows.extend_from_slice(fuzzy::ROWS);
+    rows.extend_from_slice(surround::ROWS);
     rows
 });
 

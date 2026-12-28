@@ -10,6 +10,7 @@ mod oversize;
 mod parity;
 mod recovery;
 mod revocation;
+mod surround;
 
 pub(crate) use events::event_payload;
 pub(crate) use fuzzy::run_fuzzy;
@@ -30,3 +31,4 @@ pub(crate) use recovery::{
 pub(crate) use revocation::{
     assert_revoked, run_queued_revocation, run_queued_revocation_mid_write,
 };
+pub(crate) use surround::{assert_surround_flow, run_surround};

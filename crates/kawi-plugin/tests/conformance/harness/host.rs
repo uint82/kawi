@@ -91,6 +91,13 @@ impl ConformanceHost {
         if scenario.behavior == Behavior::FuzzyFinder {
             policy.fuzzy = Some(super::fuzzy::FuzzyScript::new());
         }
+        #[cfg(feature = "wasm")]
+        if scenario.behavior == Behavior::Surround {
+            let super::super::scenario::Action::Surround(action) = scenario.action else {
+                unreachable!("surround behavior with non-surround action");
+            };
+            policy.surround = Some(super::surround::SurroundScript::new(action));
+        }
         let policy = Arc::new(Mutex::new(policy));
         let stop = Arc::new(AtomicBool::new(false));
         let driver = Driver {

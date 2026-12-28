@@ -3,6 +3,7 @@ use serde_json::Value;
 use kawi_plugin::{PluginError, PluginStatus, RpcError};
 
 use super::fuzzy::FuzzyScript;
+use super::surround::SurroundScript;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Runtime {
@@ -67,6 +68,7 @@ pub(crate) struct Policy {
     pub(crate) state_text: Option<String>,
     pub(crate) deferred: Vec<DeferredResponse>,
     pub(crate) fuzzy: Option<FuzzyScript>,
+    pub(crate) surround: Option<SurroundScript>,
 }
 
 pub(crate) struct HostPolicy {
@@ -100,6 +102,7 @@ impl Policy {
             state_text: None,
             deferred: Vec::new(),
             fuzzy: None,
+            surround: None,
         }
     }
 

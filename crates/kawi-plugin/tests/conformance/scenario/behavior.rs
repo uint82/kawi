@@ -36,6 +36,7 @@ pub(crate) enum Behavior {
     EventDiagnosticsChanged,
     Trim,
     FuzzyFinder,
+    Surround,
 }
 
 impl Behavior {
@@ -67,6 +68,7 @@ impl Behavior {
             | Self::EventDiagnosticsChanged => "events.wasm",
             Self::Trim => "trim.wasm",
             Self::FuzzyFinder => "fuzzy-finder.wasm",
+            Self::Surround => "surround.wasm",
         }
     }
 
@@ -78,6 +80,7 @@ impl Behavior {
             Self::NetworkProbe => "connect",
             Self::Trim => "trim",
             Self::FuzzyFinder => "find-files",
+            Self::Surround => "add",
             Self::Trap | Self::TrapThenRecover => "ping",
             _ => "ping",
         }
@@ -142,6 +145,14 @@ impl Behavior {
                 Capability::EditorBuffersWrite,
                 Capability::EditorWindows,
             ],
+            Self::Surround => &[
+                Capability::EditorCommands,
+                Capability::EditorKeymaps,
+                Capability::EditorRead,
+                Capability::EditorWrite,
+                Capability::EditorControl,
+                Capability::UiMessage,
+            ],
             Self::EventBufferChanged
             | Self::EventBufferOpened
             | Self::EventFileOpened
@@ -198,7 +209,8 @@ impl Behavior {
             | Self::NetworkProbe
             | Self::NetworkProbeHeavy
             | Self::Trim
-            | Self::FuzzyFinder => None,
+            | Self::FuzzyFinder
+            | Self::Surround => None,
         }
     }
 }
