@@ -119,6 +119,10 @@ impl IsolatedApp {
         Ok(Self { root })
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn install_fuzzy_finder(&self) -> Result<()> {
         let source =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/fuzzy-finder");
@@ -126,40 +130,63 @@ impl IsolatedApp {
             .context("failed to read fuzzy-finder plugin.toml")?;
         let manifest: toml::Value =
             toml::from_str(&manifest_text).context("failed to parse fuzzy-finder plugin.toml")?;
-        let name = manifest
-            .get("name")
-            .and_then(toml::Value::as_str)
-            .context("fuzzy-finder manifest has no name")?;
-        ensure!(name == "fuzzy-finder", "unexpected plugin name {name}");
         let component = manifest
             .get("component")
             .and_then(toml::Value::as_str)
             .context("fuzzy-finder manifest has no component")?;
-        validate_component_path(component).map_err(anyhow::Error::msg)?;
         let bytes = fs::read(source.join(component))
             .with_context(|| format!("failed to read fuzzy-finder component {component}"))?;
-        let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+        self.install_component("fuzzy-finder", &manifest_text, component, &bytes)
+    }
+
+    pub fn install_component(
+        &self,
+        expected_name: &str,
+        manifest_text: &str,
+        component: &str,
+        bytes: &[u8],
+    ) -> Result<()> {
+        let manifest: toml::Value =
+            toml::from_str(manifest_text).context("failed to parse plugin manifest")?;
+        let name = manifest
+            .get("name")
+            .and_then(toml::Value::as_str)
+            .context("plugin manifest has no name")?;
+        ensure!(
+            name == expected_name,
+            "unexpected plugin name {name}, expected {expected_name}"
+        );
+        let declared_component = manifest
+            .get("component")
+            .and_then(toml::Value::as_str)
+            .context("plugin manifest has no component")?;
+        ensure!(
+            declared_component == component,
+            "plugin component {declared_component} does not match {component}"
+        );
+        validate_component_path(component).map_err(anyhow::Error::msg)?;
+        let digest = format!("sha256:{:x}", Sha256::digest(bytes));
         let declared = manifest
             .get("sha256")
             .and_then(toml::Value::as_str)
-            .context("fuzzy-finder manifest has no sha256")?;
+            .context("plugin manifest has no sha256")?;
         ensure!(
             declared == digest,
-            "fuzzy-finder artifact hash {digest} does not match manifest {declared}"
+            "plugin artifact hash {digest} does not match manifest {declared}"
         );
         let protocol = manifest
             .get("protocol")
             .and_then(toml::Value::as_integer)
             .unwrap_or(LOCK_API_FALLBACK);
-        let api = u64::try_from(protocol).context("fuzzy-finder protocol is negative")?;
+        let api = u64::try_from(protocol).context("plugin protocol is negative")?;
 
         let installed = self.root.join("data/kawi/plugins").join(name);
         fs::create_dir_all(&installed)
             .with_context(|| format!("failed to create {}", installed.display()))?;
-        fs::write(installed.join("plugin.toml"), &manifest_text)
-            .context("failed to install fuzzy-finder manifest")?;
-        fs::write(installed.join(component), &bytes)
-            .context("failed to install fuzzy-finder component")?;
+        fs::write(installed.join("plugin.toml"), manifest_text)
+            .context("failed to install plugin manifest")?;
+        fs::write(installed.join(component), bytes)
+            .context("failed to install plugin component")?;
 
         let mut lock = PluginLock::default();
         lock.plugins.insert(
@@ -180,9 +207,13 @@ impl IsolatedApp {
     }
 
     pub fn command(&self, sample: &Path) -> CommandBuilder {
+        self.command_in(sample, Path::new(CORPUS_ROOT))
+    }
+
+    pub fn command_in(&self, sample: &Path, cwd: &Path) -> CommandBuilder {
         let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_kawi"));
         command.arg(sample);
-        command.cwd(CORPUS_ROOT);
+        command.cwd(cwd);
         command.env("TERM", TERM);
         command.env("HOME", self.root.join("home"));
         command.env("XDG_CONFIG_HOME", self.root.join("config"));

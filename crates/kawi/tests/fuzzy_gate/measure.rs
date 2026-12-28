@@ -42,13 +42,13 @@ pub fn await_startup(session: &mut Session) -> Result<()> {
     Ok(())
 }
 
-pub fn poll_plugin_ready(session: &mut Session) -> Result<()> {
+pub fn poll_plugin_ready(session: &mut Session, plugin: &str) -> Result<()> {
     let deadline = Instant::now() + READY_TIMEOUT;
     let mut last_status = "missing".to_string();
     loop {
         if Instant::now() >= deadline {
             bail!(
-                "fuzzy-finder did not become ready within {READY_TIMEOUT:?}; last status {last_status:?}\n{}",
+                "{plugin} did not become ready within {READY_TIMEOUT:?}; last status {last_status:?}\n{}",
                 session.last()?.screen_text()
             );
         }
@@ -56,7 +56,7 @@ pub fn poll_plugin_ready(session: &mut Session) -> Result<()> {
             .send(PLUGIN_LIST)
             .context("failed to open plugin list")?;
         let frame = session.wait_until(PAGER_TIMEOUT, "plugin list pager", screen::has_pager)?;
-        let status = screen::plugin_status(&frame).map(str::to_owned);
+        let status = screen::plugin_status(&frame, plugin).map(str::to_owned);
         session
             .send(PAGER_CLOSE)
             .context("failed to close plugin list pager")?;
@@ -71,15 +71,15 @@ pub fn poll_plugin_ready(session: &mut Session) -> Result<()> {
             Some("starting" | "stopped") => {}
             Some(text) if text.starts_with("retry ") => {}
             Some(text) if text.starts_with("error") => {
-                bail!("fuzzy-finder failed to start: {text}");
+                bail!("{plugin} failed to start: {text}");
             }
             Some("not loaded" | "disabled") => {
-                bail!("fuzzy-finder was not loaded: {status:?}");
+                bail!("{plugin} was not loaded: {status:?}");
             }
             Some(text) => last_status = text.to_string(),
             None => {
                 bail!(
-                    "plugin list pager has no fuzzy-finder status\n{}",
+                    "plugin list pager has no {plugin} status\n{}",
                     frame.screen_text()
                 )
             }

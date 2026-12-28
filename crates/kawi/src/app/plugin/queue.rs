@@ -125,6 +125,10 @@ impl PluginRuntime {
         self.in_flight.remove(plugin);
     }
 
+    pub(crate) fn is_in_flight(&self, plugin: &str) -> bool {
+        self.in_flight.contains(plugin)
+    }
+
     pub(crate) fn take_queued(&mut self, plugin: &str) -> Option<QueuedInvocation> {
         let queued = self.queues.get_mut(plugin)?.pop_front()?;
         if self.queues.get(plugin).is_some_and(VecDeque::is_empty) {
