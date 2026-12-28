@@ -14,7 +14,7 @@ use crate::history_persist::PersistedHistory;
 use crate::line_adjust::{self, LineAdjust};
 use crate::line_ending::{self, LineEnding};
 use crate::load;
-use crate::text_edit::TextEdit;
+use crate::text_edit::{ordered_edits, validate_text_edits, TextEdit, TextEditError};
 use crate::unicode;
 use crate::write;
 
@@ -148,6 +148,33 @@ impl Buffer {
 
     pub fn reset_history(&mut self) {
         self.history = History::new();
+    }
+
+    pub fn apply_text_edits(&mut self, edits: &[TextEdit]) -> Result<(), TextEditError> {
+        validate_text_edits(self.rope.len_chars(), edits)?;
+        if self.readonly {
+            return Ok(());
+        }
+        let ordered = ordered_edits(edits)?;
+        let Some(first) = ordered.first() else {
+            self.touch();
+            return Ok(());
+        };
+        let start = first.start;
+        let old_end = ordered.last().map_or(start, |edit| edit.end);
+        let mut replacement = String::new();
+        let mut cursor = start;
+        for edit in ordered {
+            replacement.push_str(&self.rope.slice(cursor..edit.start).to_string());
+            replacement.push_str(&edit.text);
+            cursor = edit.end;
+        }
+        let replacement = line_ending::normalize(&replacement);
+        self.record_change(start, old_end, &replacement);
+        self.rope.remove(start..old_end);
+        self.rope.insert(start, &replacement);
+        self.touch();
+        Ok(())
     }
 
     pub fn replace_all(&mut self, text: &str) {
@@ -2248,6 +2275,55 @@ mod tests {
         let before = Rope::from_str("three");
         let after = crate::text_edit::apply_text_edits(&before, &edits).expect("edits apply");
         assert_eq!(after.to_string(), b.snapshot().to_string());
+    }
+
+    #[test]
+    fn text_edit_batch_updates_rope_and_journals_one_change() {
+        let mut b = Buffer::from_string("one two three");
+        let edits = vec![
+            TextEdit {
+                start: 8,
+                end: 13,
+                text: String::new(),
+            },
+            TextEdit {
+                start: 4,
+                end: 7,
+                text: "2".to_string(),
+            },
+        ];
+        b.apply_text_edits(&edits).expect("edits");
+        assert_eq!(b.snapshot().to_string(), "one 2 ");
+        let journal = b.text_edits_since(0).expect("edits");
+        assert_eq!(
+            journal,
+            vec![TextEdit {
+                start: 4,
+                end: 13,
+                text: "2 ".to_string(),
+            }]
+        );
+        assert_eq!(b.take_changes().len(), 1);
+    }
+
+    #[test]
+    fn rejected_text_edits_leave_the_buffer_unchanged() {
+        let mut b = Buffer::from_string("alpha");
+        let edits = vec![
+            TextEdit {
+                start: 0,
+                end: 3,
+                text: "x".to_string(),
+            },
+            TextEdit {
+                start: 2,
+                end: 4,
+                text: "y".to_string(),
+            },
+        ];
+        assert_eq!(b.apply_text_edits(&edits), Err(TextEditError::Overlapping));
+        assert_eq!(b.snapshot().to_string(), "alpha");
+        assert_eq!(b.revision(), 0);
     }
 
     #[test]

@@ -1,8 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use kawi_buffer::{
-    apply_text_edits, content_hash, Buffer, BufferChange, BufferChangeOrigin, PersistedHistory,
-    TextEdit,
+    content_hash, Buffer, BufferChange, BufferChangeOrigin, PersistedHistory, TextEdit,
 };
 use ropey::Rope;
 
@@ -1442,16 +1441,19 @@ impl Editor {
     }
 
     fn apply_current_text_edits(&mut self, edits: &[TextEdit]) -> Result<(), EditError> {
-        let snapshot = self.buffer.snapshot();
-        let updated = apply_text_edits(&snapshot, edits).map_err(|_| EditError::InvalidEdit)?;
-        let cursor = super::workspace_edit::remap_cursor(
-            self.buffer
-                .char_index_of(self.cursor.row(), self.cursor.col()),
-            edits,
-            &updated,
-        );
+        let cursor_index = self
+            .buffer
+            .char_index_of(self.cursor.row(), self.cursor.col());
         self.record_boundary_at(self.cursor.row(), self.cursor.col());
-        self.buffer.replace_all(&updated.to_string());
+        self.buffer
+            .apply_text_edits(edits)
+            .map_err(|_| EditError::InvalidEdit)?;
+        let cursor = self
+            .buffer
+            .position_of_char(super::workspace_edit::remap_cursor_index(
+                cursor_index,
+                edits,
+            ));
         self.cursor.set_position(cursor.0, cursor.1);
         self.selection = None;
         self.normalize_cursor();
@@ -1475,23 +1477,26 @@ impl Editor {
             return Err(EditError::InvalidEdit);
         };
         let state = &mut entry.state;
-        let snapshot = state.buffer.snapshot();
-        let updated = apply_text_edits(&snapshot, edits).map_err(|_| EditError::InvalidEdit)?;
-        let cursor = super::workspace_edit::remap_cursor(
-            state
-                .buffer
-                .char_index_of(state.cursor.row(), state.cursor.col()),
-            edits,
-            &updated,
-        );
+        let cursor_index = state
+            .buffer
+            .char_index_of(state.cursor.row(), state.cursor.col());
         state
             .buffer
             .checkpoint(state.cursor.row(), state.cursor.col());
         state
             .buffer
             .set_change_origin(BufferChangeOrigin::ExternalReload);
-        state.buffer.replace_all(&updated.to_string());
+        state
+            .buffer
+            .apply_text_edits(edits)
+            .map_err(|_| EditError::InvalidEdit)?;
         state.buffer.set_change_origin(BufferChangeOrigin::User);
+        let cursor = state
+            .buffer
+            .position_of_char(super::workspace_edit::remap_cursor_index(
+                cursor_index,
+                edits,
+            ));
         state.cursor.set_position(cursor.0, cursor.1);
         state.cursor.set_desired(cursor.1);
         Ok(())

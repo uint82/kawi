@@ -1,7 +1,15 @@
 use kawi_buffer::TextEdit;
-use ropey::Rope;
 
-pub(super) fn remap_cursor(cursor: usize, edits: &[TextEdit], text: &Rope) -> (usize, usize) {
+#[cfg(test)]
+pub(super) fn remap_cursor(
+    cursor: usize,
+    edits: &[TextEdit],
+    text: &ropey::Rope,
+) -> (usize, usize) {
+    position(text, remap_cursor_index(cursor, edits))
+}
+
+pub(super) fn remap_cursor_index(cursor: usize, edits: &[TextEdit]) -> usize {
     let mut ordered: Vec<&TextEdit> = edits.iter().collect();
     ordered.sort_by_key(|edit| (edit.start, edit.end));
     let mut delta = 0isize;
@@ -13,19 +21,20 @@ pub(super) fn remap_cursor(cursor: usize, edits: &[TextEdit], text: &Rope) -> (u
         let new_len = edit.text.chars().count();
         if cursor == edit.end {
             offset = edit.start.saturating_add(new_len);
-            return position(text, offset.saturating_add_signed(delta));
+            return offset.saturating_add_signed(delta);
         }
         if cursor < edit.end {
             let inside = cursor.saturating_sub(edit.start);
             offset = edit.start.saturating_add(inside);
-            return position(text, offset.saturating_add_signed(delta));
+            return offset.saturating_add_signed(delta);
         }
         delta = delta.saturating_add(new_len as isize - (edit.end - edit.start) as isize);
     }
-    position(text, offset.saturating_add_signed(delta))
+    offset.saturating_add_signed(delta)
 }
 
-fn position(text: &Rope, offset: usize) -> (usize, usize) {
+#[cfg(test)]
+fn position(text: &ropey::Rope, offset: usize) -> (usize, usize) {
     if text.len_chars() == 0 {
         return (0, 0);
     }
@@ -36,6 +45,8 @@ fn position(text: &Rope, offset: usize) -> (usize, usize) {
 
 #[cfg(test)]
 mod tests {
+    use ropey::Rope;
+
     use super::*;
 
     fn edit(start: usize, end: usize, value: &str) -> TextEdit {

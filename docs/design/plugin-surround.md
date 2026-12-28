@@ -401,6 +401,45 @@ forcing-wave limits. The added p99 must stay under 5 ms and total memory under
 than hiding a slow path in an average. Timing assertions stay out of ordinary
 tests. Record only worst-of-three release results after implementation.
 
+### Verified gate results
+
+Recorded on 2026-12-29 at commit `c2db8b7b` on the
+[forcing-wave test machine](plugin-forcing-wave.md#test-machine-and-files),
+with normal desktop processes running. The harness ran three times with 1,002
+samples per workload and run:
+
+```sh
+cargo test --release -p kawi --test fuzzy_gate surround_gate_meets_forcing_wave_limits -- --ignored --nocapture --test-threads=1
+```
+
+All limits passed on the worst run. Worst values are selected independently
+per metric, so a plugin reference and its baseline reference can come from
+different runs.
+
+| Metric | Worst of 3 | Limit |
+| --- | ---: | ---: |
+| Normal plugin p99 | 4.009 ms | reference |
+| Normal baseline p99 | 3.675 ms | reference |
+| Added normal p99 | 0.818 ms | <= 5 ms |
+| Visual plugin p99 | 4.002 ms | reference |
+| Visual baseline p99 | 3.400 ms | reference |
+| Added visual p99 | 0.801 ms | <= 5 ms |
+| Large-line plugin p99 | 16.510 ms | reference |
+| Large-line baseline p99 | 14.211 ms | reference |
+| Added large-line p99 | 3.277 ms | <= 5 ms |
+| Peak normal/visual memory | 1.06 MiB (1,114,112 bytes) | < 64 MiB |
+| Peak large-line memory | 1.19 MiB (1,245,184 bytes) | < 64 MiB |
+
+The peak memory totals were 1,114,112 guest bytes for normal and visual
+workloads and 1,245,184 guest bytes for the large-line workload, with zero job,
+event, and overlay bytes.
+
+The paced measurements exposed the host edit path: applying a plugin edit
+rebuilt the whole rope and diffed it char by char, adding several milliseconds
+on the 5,000-line and 64 KiB workloads. The buffer now applies validated text
+edits in place and journals one change, without changing the plugin or host
+contract.
+
 ## Contract findings to carry forward
 
 These are existing limitations to document from this slice, not reasons to add
