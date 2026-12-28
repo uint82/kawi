@@ -112,6 +112,11 @@ mod workspace_edit;
 
 const FRAME_INTERVAL: Duration = Duration::from_millis(16);
 
+struct KeyPluginWait {
+    plugins: BTreeSet<String>,
+    deadline: Instant,
+}
+
 #[derive(Clone, Copy)]
 enum MarkOperator {
     Delete,
@@ -277,6 +282,8 @@ pub struct App {
     screen_height: usize,
     window_prefix: bool,
     events: EventQueue,
+    key_input: bool,
+    key_plugin_wait: Option<KeyPluginWait>,
     recovery: Option<crate::recovery::RecoveryManager>,
     recovery_prompt: Option<recovery::RecoveryPrompt>,
     apply_recovery: Option<directory::PendingRecovery>,
@@ -417,6 +424,8 @@ impl App {
             screen_height: FALLBACK_HEIGHT.saturating_add(2),
             window_prefix: false,
             events: EventQueue::new(),
+            key_input: false,
+            key_plugin_wait: None,
             recovery: None,
             recovery_prompt: None,
             apply_recovery: None,
@@ -658,6 +667,7 @@ impl App {
             redraw |= self.poll_directory_loads();
             redraw |= self.poll_session_restore();
             redraw |= self.poll_plugins();
+            redraw |= self.wait_for_key_plugin_command()?;
             redraw |= self.sync_task();
             self.plugins.sync_tasks();
             redraw |= self.sync_terminal();
@@ -1299,7 +1309,10 @@ impl App {
     }
 
     fn handle_key(&mut self, key: KeyEvent) -> Result<bool> {
+        let previous = self.key_input;
+        self.key_input = true;
         let result = self.handle_key_inner(key);
+        self.key_input = previous;
         self.sync_current_directory();
         self.sync_active_window();
         self.sync_keyguide();
