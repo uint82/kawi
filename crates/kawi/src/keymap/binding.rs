@@ -1,7 +1,7 @@
 use kawi_editor::Mode;
 
 use super::chord::KeySequence;
-use crate::command::CommandId;
+use crate::command::{CommandId, CommandRegistry};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum KeyContext {
@@ -123,4 +123,23 @@ impl From<Binding> for ResolvedCommand {
             keys: binding.keys,
         }
     }
+}
+
+pub(crate) fn binding_description(binding: &Binding, commands: &CommandRegistry) -> String {
+    if let Some(description) = non_empty(binding.description.as_deref()) {
+        return description.to_string();
+    }
+    if let Some(spec) = commands.spec(binding.command) {
+        if let Some(description) = non_empty(Some(spec.description.as_str())) {
+            return description.to_string();
+        }
+        if let Some(name) = non_empty(Some(spec.name.as_str())) {
+            return name.to_string();
+        }
+    }
+    binding.keys.to_string()
+}
+
+fn non_empty(text: Option<&str>) -> Option<&str> {
+    text.map(str::trim).filter(|text| !text.is_empty())
 }

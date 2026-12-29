@@ -1,4 +1,9 @@
 mod config;
+mod registry_defaults;
+mod registry_index;
+mod registry_layers;
+mod registry_mutations;
+mod registry_queries;
 mod resolver;
 
 use super::*;
@@ -30,6 +35,25 @@ fn binding(
         sequence(keys),
         source,
     )
+}
+
+fn parse_with_leaders(tail: &str, leaders: &[KeyChord]) -> KeySequence {
+    KeySequence::parse(&format!("<leader>{tail}"), leaders).expect("sequence")
+}
+
+fn default_leader() -> KeyChord {
+    default_leaders()[0]
+}
+
+fn user_binding(commands: &CommandRegistry, name: &str, keys: &str, description: &str) -> Binding {
+    binding(
+        commands,
+        name,
+        KeyContext::Normal,
+        keys,
+        BindingSource::User,
+    )
+    .with_description(Some(description.to_string()))
 }
 
 #[test]

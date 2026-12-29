@@ -76,6 +76,14 @@ impl CommandSpec {
     }
 }
 
+pub(crate) fn builtin_action(name: &str) -> Option<Action> {
+    let builtin = builtin::all().find(|builtin| builtin.name == name)?;
+    match builtin.handler {
+        CommandHandler::Action(action) => Some(action),
+        _ => None,
+    }
+}
+
 pub(crate) struct CommandRegistry {
     specs: Vec<Option<CommandSpec>>,
     index: HashMap<String, CommandId>,

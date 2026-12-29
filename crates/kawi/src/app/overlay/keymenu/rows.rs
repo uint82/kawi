@@ -2,7 +2,7 @@ use kawi_editor::Mode;
 
 use super::merge::plain_chord;
 use crate::app::App;
-use crate::keymap::{Binding, BindingSource, KeyChord, KeyContext};
+use crate::keymap::{binding_description, Binding, BindingSource, KeyChord, KeyContext};
 use crate::leader::{self, LeaderPath};
 use crate::vim::guide::{Guide, GuideRow};
 
@@ -82,7 +82,7 @@ pub(crate) fn plugin_hint_rows(app: &App, mode: Mode, prefix: &[KeyChord]) -> Ve
         .into_iter()
         .map(|candidate| PluginHintRow {
             chord: candidate.chord,
-            description: binding_description(app, candidate.binding),
+            description: binding_description(candidate.binding, &app.commands),
         })
         .collect()
 }
@@ -118,25 +118,6 @@ fn push_candidate<'a>(
             remaining,
         };
     }
-}
-
-fn binding_description(app: &App, binding: &Binding) -> String {
-    if let Some(description) = non_empty(binding.description.as_deref()) {
-        return description.to_string();
-    }
-    if let Some(spec) = app.commands.spec(binding.command) {
-        if let Some(description) = non_empty(Some(spec.description.as_str())) {
-            return description.to_string();
-        }
-        if let Some(name) = non_empty(Some(spec.name.as_str())) {
-            return name.to_string();
-        }
-    }
-    binding.keys.to_string()
-}
-
-fn non_empty(text: Option<&str>) -> Option<&str> {
-    text.map(str::trim).filter(|text| !text.is_empty())
 }
 
 impl From<GuideRow> for StaticHintRow {
