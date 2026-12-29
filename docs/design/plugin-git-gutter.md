@@ -27,8 +27,11 @@ remain unchanged until the next edit, save, buffer entry, or restart.
 
 Diagnostics outrank plugin signs, and plugin signs outrank built-in Git signs
 on rows where this plugin emits a sign. Rows without a plugin sign can still
-show a built-in Git sign. The plugin has no setting or command to disable
-built-in signs.
+show a built-in Git sign. Built-in Git signs default to off, but many starter
+configurations enable `git_signs`, and built-in signs include staged changes.
+To avoid duplicate marks and staged signs alongside this plugin, keep
+`git_signs = false`. The plugin has no setting or command to disable built-in
+signs.
 
 ## Capabilities
 
