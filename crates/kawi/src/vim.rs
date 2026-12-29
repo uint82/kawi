@@ -1,14 +1,12 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 pub(crate) mod guide;
-mod leader;
 
 use self::guide::{
     bracket_action, fold_action, g_action, is_sequence_prefix, object_target, place_action,
     sequence_action, visual_g_action,
 };
 use crate::keymap::{has_ctrl_or_alt, normalize_interrupt, Keymap};
-use crate::leader::{group, LeaderPath};
 use kawi_editor::Action;
 use kawi_editor::CaseMotion;
 use kawi_editor::Mode;
@@ -191,32 +189,17 @@ pub struct VimKeymap {
     insert_register: bool,
     register_display: Option<String>,
     showcmd: Option<String>,
-    leaders: Vec<crate::keymap::KeyChord>,
-    leader_pending: bool,
-    leader_group: Option<char>,
 }
 
 impl VimKeymap {
     pub fn new() -> Self {
-        Self::with_leaders(crate::keymap::default_leaders())
-    }
-
-    pub fn with_leaders(leaders: Vec<crate::keymap::KeyChord>) -> Self {
         Self {
             pending: String::new(),
             last_find: None,
             insert_register: false,
             register_display: None,
             showcmd: None,
-            leaders,
-            leader_pending: false,
-            leader_group: None,
         }
-    }
-
-    fn is_leader_key(&self, key: KeyEvent) -> bool {
-        self.leaders
-            .contains(&crate::keymap::KeyChord::from_event(key))
     }
 
     fn map_insert(&mut self, key: KeyEvent) -> Action {
@@ -272,21 +255,6 @@ impl VimKeymap {
     }
 
     fn map_normal(&mut self, key: KeyEvent) -> Action {
-        if self.leader_pending {
-            self.leader_pending = false;
-            if self.is_leader_key(key) {
-                return self.cancel_sequence();
-            }
-            if let Some(prefix) = plain_char(key) {
-                if group(prefix).is_some() {
-                    self.leader_group = Some(prefix);
-                    return Action::Noop;
-                }
-            }
-        }
-        if self.leader_group.is_some() {
-            return self.resolve_leader_pending(key);
-        }
         if let Some(action) = jump_action(key) {
             self.clear_pending();
             return action;
@@ -303,10 +271,6 @@ impl VimKeymap {
     }
 
     fn map_normal_fresh(&mut self, key: KeyEvent) -> Action {
-        if self.is_leader_key(key) {
-            self.leader_pending = true;
-            return Action::Noop;
-        }
         if key.code == KeyCode::Char('p') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return Action::OpenFilePicker;
         }
@@ -439,8 +403,6 @@ impl VimKeymap {
 
     fn clear_pending(&mut self) {
         self.pending.clear();
-        self.leader_pending = false;
-        self.leader_group = None;
     }
 
     fn pending_key(&self) -> Option<&str> {
@@ -1031,9 +993,6 @@ impl VimKeymap {
     }
 
     fn resolve_pending(&mut self, key: KeyEvent) -> Action {
-        if self.leader_prefix_armed() {
-            return self.resolve_leader_pending(key);
-        }
         if self.replace_prefix_armed() {
             return self.complete_replace(key);
         }
@@ -1255,21 +1214,6 @@ impl VimKeymap {
     }
 
     fn map_visual_mode(&mut self, key: KeyEvent, mode: Mode) -> Action {
-        if self.leader_pending {
-            self.leader_pending = false;
-            if self.is_leader_key(key) {
-                return self.cancel_sequence();
-            }
-            if let Some(prefix) = plain_char(key) {
-                if group(prefix).is_some_and(|group| group.visual) {
-                    self.leader_group = Some(prefix);
-                    return Action::Noop;
-                }
-            }
-        }
-        if self.leader_group.is_some() {
-            return self.resolve_leader_pending(key);
-        }
         if let Some(action) = scroll_action(key) {
             self.clear_pending();
             return action;
@@ -1281,10 +1225,6 @@ impl VimKeymap {
     }
 
     fn map_visual_fresh(&mut self, key: KeyEvent, mode: Mode) -> Action {
-        if self.is_leader_key(key) {
-            self.leader_pending = true;
-            return Action::Noop;
-        }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             match key.code {
                 KeyCode::Char('a') => return Action::Increment,
@@ -1447,22 +1387,6 @@ impl VimKeymap {
     }
 
     fn resolve_visual_pending(&mut self, key: KeyEvent, mode: Mode) -> Action {
-        if self.pending == "\\" {
-            if key.code == KeyCode::Esc {
-                self.clear_pending();
-                return Action::CancelVisual;
-            }
-            if let Some(prefix) = plain_char(key) {
-                if group(prefix).is_some_and(|group| group.visual) {
-                    self.pending.push(prefix);
-                    return Action::Noop;
-                }
-            }
-            return self.cancel_sequence();
-        }
-        if self.leader_prefix_armed() {
-            return self.resolve_leader_pending(key);
-        }
         match key.code {
             KeyCode::Esc => {
                 self.clear_pending();
@@ -1693,24 +1617,8 @@ impl Keymap for VimKeymap {
         self.pending_key()
     }
 
-    fn leader_path(&self) -> Option<LeaderPath> {
-        self.pending_leader_path()
-    }
-
-    fn is_leader_prefix(&self, key: KeyEvent, mode: Mode) -> bool {
-        mode.is_normal_state() && self.is_leader_key(key)
-    }
-
-    fn has_pending(&self) -> bool {
-        !self.pending.is_empty()
-            || self.insert_register
-            || self.leader_pending
-            || self.leader_group.is_some()
-    }
-
-    fn set_leaders(&mut self, leaders: Vec<crate::keymap::KeyChord>) {
-        self.leaders = leaders;
-        self.clear_pending();
+    fn owns_native_continuation(&self) -> bool {
+        !self.pending.is_empty() || self.insert_register
     }
 
     fn reset_pending(&mut self) {
@@ -1742,13 +1650,6 @@ mod tests {
 
     fn shift(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::SHIFT)
-    }
-
-    fn leader_group(path: Option<LeaderPath>) -> Option<char> {
-        match path {
-            Some(LeaderPath::Group(group)) => Some(group.key),
-            Some(LeaderPath::Root) | None => None,
-        }
     }
 
     #[test]
@@ -3806,131 +3707,6 @@ mod tests {
     }
 
     #[test]
-    fn leader_opens_pickers() {
-        let mut map = VimKeymap::new();
-        assert_eq!(
-            map.map(plain(KeyCode::Char('\\')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(
-            map.map(plain(KeyCode::Char('f')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(
-            map.map(plain(KeyCode::Char('f')), Mode::Normal),
-            Action::OpenFilePicker
-        );
-        assert_eq!(map.pending_text(), None);
-        map.map(plain(KeyCode::Char('\\')), Mode::Normal);
-        map.map(plain(KeyCode::Char('f')), Mode::Normal);
-        assert_eq!(
-            map.map(plain(KeyCode::Char('s')), Mode::Normal),
-            Action::OpenGrepPicker
-        );
-        map.map(plain(KeyCode::Char('\\')), Mode::Normal);
-        map.map(plain(KeyCode::Char('f')), Mode::Normal);
-        assert_eq!(
-            map.map(plain(KeyCode::Char('w')), Mode::Normal),
-            Action::OpenGrepWordPicker
-        );
-        map.map(plain(KeyCode::Char('\\')), Mode::Normal);
-        map.map(plain(KeyCode::Char('f')), Mode::Normal);
-        assert_eq!(
-            map.map(plain(KeyCode::Char('k')), Mode::Normal),
-            Action::OpenBufferPicker
-        );
-    }
-
-    #[test]
-    fn leader_opens_replace_picker() {
-        for leader in [KeyCode::Char('\\'), KeyCode::Char(' ')] {
-            let mut map = VimKeymap::new();
-            assert_eq!(map.map(plain(leader), Mode::Normal), Action::Noop);
-            assert_eq!(
-                map.map(plain(KeyCode::Char('f')), Mode::Normal),
-                Action::Noop
-            );
-            assert_eq!(
-                map.map(plain(KeyCode::Char('r')), Mode::Normal),
-                Action::OpenReplacePicker
-            );
-        }
-    }
-
-    #[test]
-    fn leader_cancels_on_unknown_key() {
-        let mut map = VimKeymap::new();
-        map.map(plain(KeyCode::Char('\\')), Mode::Normal);
-        map.map(plain(KeyCode::Char('f')), Mode::Normal);
-        assert_eq!(
-            map.map(plain(KeyCode::Char('x')), Mode::Normal),
-            Action::CancelPending
-        );
-        assert_eq!(map.pending_text(), None);
-    }
-
-    #[test]
-    fn custom_leader_runs_leader_actions() {
-        let comma = crate::keymap::KeyChord::from_event(plain(KeyCode::Char(',')));
-        let mut map = VimKeymap::with_leaders(vec![comma]);
-        assert!(!map.is_leader_prefix(plain(KeyCode::Char(' ')), Mode::Normal));
-        assert_eq!(
-            map.map(plain(KeyCode::Char(',')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(map.leader_path(), Some(LeaderPath::Root));
-        assert_eq!(
-            map.map(plain(KeyCode::Char('f')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(
-            map.map(plain(KeyCode::Char('f')), Mode::Normal),
-            Action::OpenFilePicker
-        );
-    }
-
-    #[test]
-    fn leader_prefixes_require_normal_or_visual_mode() {
-        let map = VimKeymap::new();
-        assert!(map.is_leader_prefix(plain(KeyCode::Char(' ')), Mode::Normal));
-        assert!(map.is_leader_prefix(plain(KeyCode::Char('\\')), Mode::Visual));
-        assert!(!map.is_leader_prefix(plain(KeyCode::Char(' ')), Mode::Insert));
-        assert!(!map.is_leader_prefix(ctrl(KeyCode::Char(' ')), Mode::Normal));
-    }
-
-    #[test]
-    fn leader_path_tracks_space_and_backslash_sequences() {
-        let mut map = VimKeymap::new();
-        assert_eq!(map.leader_path(), None);
-        map.map(plain(KeyCode::Char(' ')), Mode::Normal);
-        assert_eq!(map.leader_path(), Some(LeaderPath::Root));
-        map.map(plain(KeyCode::Char('f')), Mode::Normal);
-        assert_eq!(leader_group(map.leader_path()), Some('f'));
-        map.map(plain(KeyCode::Char('k')), Mode::Normal);
-        assert_eq!(map.leader_path(), None);
-
-        map.map(plain(KeyCode::Char('\\')), Mode::Normal);
-        assert_eq!(map.leader_path(), Some(LeaderPath::Root));
-        map.map(plain(KeyCode::Char('v')), Mode::Normal);
-        assert_eq!(leader_group(map.leader_path()), Some('v'));
-    }
-
-    #[test]
-    fn second_space_closes_the_leader_menu() {
-        let mut map = VimKeymap::new();
-        assert_eq!(
-            map.map(plain(KeyCode::Char(' ')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(map.leader_path(), Some(LeaderPath::Root));
-        assert_eq!(
-            map.map(plain(KeyCode::Char(' ')), Mode::Normal),
-            Action::CancelPending
-        );
-        assert_eq!(map.leader_path(), None);
-    }
-
-    #[test]
     fn hunk_navigation_sequences_resolve() {
         let mut map = VimKeymap::new();
         assert_eq!(
@@ -4016,31 +3792,6 @@ mod tests {
     }
 
     #[test]
-    fn task_shortcuts_resolve() {
-        for leader in [' ', '\\'] {
-            for (key, action) in [
-                ('r', Action::TaskRerun),
-                ('c', Action::TaskCancel),
-                ('o', Action::TaskOutput),
-                ('l', Action::TaskList),
-                ('q', Action::QuickfixOpen),
-                ('t', Action::ToggleTerminal),
-            ] {
-                let mut map = VimKeymap::new();
-                assert_eq!(
-                    map.map(plain(KeyCode::Char(leader)), Mode::Normal),
-                    Action::Noop
-                );
-                assert_eq!(
-                    map.map(plain(KeyCode::Char('t')), Mode::Normal),
-                    Action::Noop
-                );
-                assert_eq!(map.map(plain(KeyCode::Char(key)), Mode::Normal), action);
-            }
-        }
-    }
-
-    #[test]
     fn terminal_toggle_keys_map() {
         let mut map = VimKeymap::new();
         assert_eq!(
@@ -4076,157 +3827,12 @@ mod tests {
     }
 
     #[test]
-    fn rename_keys_resolve() {
-        let mut map = VimKeymap::new();
-        assert_eq!(map.map(plain(KeyCode::F(2)), Mode::Normal), Action::Rename);
-        for leader in [' ', '\\'] {
-            let mut map = VimKeymap::new();
-            assert_eq!(
-                map.map(plain(KeyCode::Char(leader)), Mode::Normal),
-                Action::Noop
-            );
-            assert_eq!(
-                map.map(plain(KeyCode::Char('r')), Mode::Normal),
-                Action::Noop
-            );
-            assert_eq!(
-                map.map(plain(KeyCode::Char('n')), Mode::Normal),
-                Action::Rename
-            );
-        }
-    }
-
-    #[test]
-    fn code_action_and_format_keys_resolve() {
-        for leader in [' ', '\\'] {
-            for (key, action) in [('a', Action::CodeAction), ('f', Action::Format)] {
-                let mut map = VimKeymap::new();
-                assert_eq!(
-                    map.map(plain(KeyCode::Char(leader)), Mode::Normal),
-                    Action::Noop
-                );
-                assert_eq!(
-                    map.map(plain(KeyCode::Char('c')), Mode::Normal),
-                    Action::Noop
-                );
-                assert_eq!(map.map(plain(KeyCode::Char(key)), Mode::Normal), action);
-            }
-        }
-    }
-
-    #[test]
-    fn visual_code_action_and_format_keys_resolve() {
-        for leader in [' ', '\\'] {
-            for (key, action) in [('a', Action::CodeAction), ('f', Action::Format)] {
-                let mut map = VimKeymap::new();
-                assert_eq!(
-                    map.map(plain(KeyCode::Char(leader)), Mode::Visual),
-                    Action::Noop
-                );
-                assert_eq!(
-                    map.map(plain(KeyCode::Char('c')), Mode::Visual),
-                    Action::Noop
-                );
-                assert_eq!(map.map(plain(KeyCode::Char(key)), Mode::Visual), action);
-            }
-        }
-    }
-
-    #[test]
-    fn space_leader_runs_git_actions() {
-        for (key, action) in [
-            ('s', Action::GitStageHunk),
-            ('u', Action::GitUndoStage),
-            ('S', Action::GitStageBuffer),
-            ('p', Action::GitPreviewHunk),
-            ('d', Action::GitDiff),
-            ('n', Action::GitConflictNext),
-            ('N', Action::GitConflictPrev),
-            ('o', Action::GitConflictOurs),
-            ('t', Action::GitConflictTheirs),
-            ('b', Action::GitConflictBoth),
-        ] {
-            let mut map = VimKeymap::new();
-            assert_eq!(
-                map.map(plain(KeyCode::Char(' ')), Mode::Normal),
-                Action::Noop
-            );
-            assert_eq!(
-                map.map(plain(KeyCode::Char('v')), Mode::Normal),
-                Action::Noop
-            );
-            assert_eq!(map.map(plain(KeyCode::Char(key)), Mode::Normal), action);
-        }
-    }
-
-    #[test]
-    fn backslash_leader_runs_git_actions() {
-        let mut map = VimKeymap::new();
-        assert_eq!(
-            map.map(plain(KeyCode::Char('\\')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(
-            map.map(plain(KeyCode::Char('v')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(
-            map.map(plain(KeyCode::Char('s')), Mode::Normal),
-            Action::GitStageHunk
-        );
-    }
-
-    #[test]
-    fn space_leader_opens_pickers() {
-        let mut map = VimKeymap::new();
-        assert_eq!(
-            map.map(plain(KeyCode::Char(' ')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(
-            map.map(plain(KeyCode::Char('f')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(
-            map.map(plain(KeyCode::Char('f')), Mode::Normal),
-            Action::OpenFilePicker
-        );
-        map.map(plain(KeyCode::Char(' ')), Mode::Normal);
-        map.map(plain(KeyCode::Char('f')), Mode::Normal);
-        assert_eq!(
-            map.map(plain(KeyCode::Char('s')), Mode::Normal),
-            Action::OpenGrepPicker
-        );
-    }
-
-    #[test]
-    fn space_does_not_consume_an_unrelated_key() {
-        let mut map = VimKeymap::new();
-        map.map(plain(KeyCode::Char(' ')), Mode::Normal);
-        assert_eq!(
-            map.map(plain(KeyCode::Char('g')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(map.pending_text(), Some("g"));
-    }
-
-    #[test]
     fn ctrl_p_opens_the_file_picker() {
         let mut map = VimKeymap::new();
         assert_eq!(
             map.map(ctrl(KeyCode::Char('p')), Mode::Normal),
             Action::OpenFilePicker
         );
-    }
-
-    #[test]
-    fn space_alone_does_not_arm_a_sequence() {
-        let mut map = VimKeymap::new();
-        assert_eq!(
-            map.map(plain(KeyCode::Char(' ')), Mode::Normal),
-            Action::Noop
-        );
-        assert_eq!(map.pending_text(), None);
     }
 
     #[test]

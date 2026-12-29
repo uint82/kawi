@@ -180,6 +180,12 @@ impl App {
         if key.code != KeyCode::Char('q') || key.modifiers != KeyModifiers::NONE {
             return false;
         }
+        if self.keymaps.awaits_register() {
+            return false;
+        }
+        if self.keymaps.has_modifiers() {
+            return self.keymaps.pending_chords().is_empty();
+        }
         match self.keymap.pending_keys() {
             None => true,
             Some(pending) => pending.chars().all(|c| c.is_ascii_digit()),
@@ -188,6 +194,7 @@ impl App {
 
     pub(super) fn consume_macro_stop(&mut self) {
         self.keymap.reset_pending();
+        self.keymaps.clear_pending();
         self.editor.take_count();
         self.stop_macro_recording();
     }

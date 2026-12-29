@@ -311,11 +311,13 @@ impl App {
         let mut editor = Editor::new(buffer);
         editor.set_clipboard(Box::new(kawi_tui::clipboard::SystemClipboard::new()));
         let windows = Windows::new(editor.buffer_number(), editor.view_state());
+        let commands = CommandRegistry::new();
+        let keymaps = KeymapResolver::new(&commands);
         let mut app = Self {
             editor,
             keymap: ActiveKeymap::for_flavor(flavor),
-            commands: CommandRegistry::new(),
-            keymaps: KeymapResolver::new(),
+            commands,
+            keymaps,
             plugins: plugin::PluginRuntime::default(),
             plugin_manager: crate::plugin_manager::PluginManager::default(),
             plugin_prompt: None,
@@ -1335,6 +1337,7 @@ impl App {
     pub(crate) fn cancel_pending_input(&mut self) {
         self.window_prefix = false;
         self.keymap.reset_pending();
+        self.keymaps.clear_pending();
         self.editor.apply(Action::CancelPending);
     }
 
@@ -1588,14 +1591,6 @@ impl App {
     }
 
     fn is_mapping_input(&self, key: KeyEvent) -> bool {
-        self.is_builtin_mapping_input(key) || self.is_configured_mapping_input(key)
-    }
-
-    fn is_builtin_mapping_input(&self, key: KeyEvent) -> bool {
-        self.keymap.leader_path().is_some() || self.keymap.is_leader_prefix(key, self.editor.mode())
-    }
-
-    fn is_configured_mapping_input(&self, key: KeyEvent) -> bool {
         KeyContext::from_mode(self.editor.mode()).is_some_and(|context| {
             self.keymaps
                 .is_pending_or_prefix(context, KeyChord::from_event(key))
@@ -1797,8 +1792,7 @@ impl App {
             let action = self.keymap.map(key, mode);
             return self.dispatch_action(action);
         };
-        if self.keymap.has_pending() {
-            self.keymaps.clear_pending();
+        if self.keymap.owns_native_continuation() {
             let action = self.keymap.map(key, mode);
             return self.dispatch_action(action);
         }
@@ -1811,13 +1805,37 @@ impl App {
                 self.dispatch_action(action)
             }
             ResolveOutcome::Pending => Ok(false),
-            ResolveOutcome::Command(command) => {
-                self.dispatch_command_id(command.command, command.args)
+            ResolveOutcome::Command { command, modifiers } => {
+                self.dispatch_resolved_command(command.command, command.args, &modifiers)
             }
             ResolveOutcome::Fallback(keys) => {
                 self.schedule_fallback(keys, Some(key));
                 Ok(false)
             }
+            ResolveOutcome::Consumed => Ok(false),
+        }
+    }
+
+    fn dispatch_resolved_command(
+        &mut self,
+        command: crate::command::CommandId,
+        args: Option<toml::Value>,
+        modifiers: &crate::keymap::InputModifiers,
+    ) -> Result<bool> {
+        self.apply_input_modifiers(modifiers);
+        let result = self.dispatch_command_id(command, args);
+        self.editor.apply(Action::CancelPending);
+        result
+    }
+
+    fn apply_input_modifiers(&mut self, modifiers: &crate::keymap::InputModifiers) {
+        for digit in modifiers.count_digits().chars() {
+            if let Some(digit) = digit.to_digit(10) {
+                self.editor.apply(Action::PushCount(digit as u8));
+            }
+        }
+        if let Some(register) = modifiers.register() {
+            self.editor.apply(Action::SelectRegister(register));
         }
     }
 
@@ -1877,7 +1895,7 @@ impl App {
     }
 
     fn mapping_wait_timeout(&self) -> Option<Duration> {
-        if self.synthetic.is_active() || self.leader_prefix_is_incomplete() {
+        if self.synthetic.is_active() {
             return None;
         }
         self.keymaps.timeout_in(Instant::now())
@@ -1892,15 +1910,9 @@ impl App {
             self.keymaps.clear_pending();
             return Ok(None);
         }
-        // Built-in leader commands wait indefinitely for the next key. Timing
-        // out here would hand the sequence to Vim and drop plugin mappings
-        // that the helper was still advertising.
-        if self.leader_prefix_is_incomplete() {
-            return Ok(None);
-        }
         match self.keymaps.take_timeout(Instant::now()) {
-            Some(ResolveOutcome::Command(command)) => {
-                if self.dispatch_command_id(command.command, command.args)? {
+            Some(ResolveOutcome::Command { command, modifiers }) => {
+                if self.dispatch_resolved_command(command.command, command.args, &modifiers)? {
                     return Ok(Some(true));
                 }
                 let advance = self.advance_synthetic_input()?;

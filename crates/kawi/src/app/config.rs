@@ -2,7 +2,6 @@ use kawi_editor::{BufferOptionDefaults, WindowOptions};
 use kawi_lsp::LanguageWarning;
 
 use super::App;
-use crate::keymap::Keymap;
 use crate::options::OptionValue;
 use crate::state::{self, StatePaths};
 
@@ -81,10 +80,13 @@ impl App {
 
     pub(super) fn apply_keymaps(&mut self, load: crate::keymap::config::KeymapLoad) {
         self.leaders = load.leader.clone();
-        self.keymap.set_leaders(load.leader);
         self.keymaps.set_timeout(load.timeout);
-        self.keymaps.set_bindings(load.bindings);
-        self.plugins.apply_bindings(&mut self.keymaps);
+        self.keymaps.set_leaders(&self.commands, load.leader);
+        self.keymaps.replace_bindings(
+            &self.commands,
+            crate::keymap::BindingOwner::User,
+            load.bindings,
+        );
     }
 
     fn project_tasks_path(&self) -> std::path::PathBuf {

@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use crate::keymap::{Binding, BindingSource, KeyContext};
+use crate::keymap::{Binding, BindingOwner, BindingSource, KeyContext};
 
 use super::command_text::split_command;
 use super::{codes, App};
@@ -50,7 +50,8 @@ impl App {
         for keys in sequences {
             let binding = Binding::new(command, mode, keys.clone(), BindingSource::User)
                 .with_args(args.clone());
-            self.keymaps.bind(binding);
+            self.keymaps
+                .bind(&self.commands, BindingOwner::User, binding);
             self.show_success(format!("mapped {} {}", mode.name(), keys));
         }
         Ok(Some(false))
@@ -74,7 +75,8 @@ impl App {
                 self.show_error_code("E31", format!("No such mapping: {} {}", mode.name(), keys));
                 continue;
             }
-            self.keymaps.unbind(mode, &keys);
+            self.keymaps
+                .unbind(&self.commands, &BindingOwner::User, mode, &keys);
             self.show_success(format!("unmapped {} {}", mode.name(), keys));
         }
         Ok(Some(false))
