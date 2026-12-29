@@ -1,0 +1,534 @@
+# Git gutter plugin plan
+
+Status: proposed implementation plan for the third slice in
+`docs/design/plugin-forcing-wave.md`. The plan uses the existing
+`kawi:plugin@0.15.0` contract. It adds no host function, WIT change, or edit,
+undo, or event-loop redesign. If implementation needs an interface or host
+change, it stops and becomes a separate architecture proposal.
+
+## Outcome
+
+Git gutter shows unstaged changes for the active buffer in the sign column.
+It compares the buffer text with the Git index blob and marks added, changed,
+deleted, top-deleted, changed-and-deleted, and untracked lines. Signs refresh
+after edits, saves, and active-buffer entry. The active buffer's unsaved text
+is included in the comparison.
+
+The plugin is `examples/plugins/git-gutter`. It is an independent crate outside
+the root workspace, using the published SDK 0.15.0 contract with no extra
+dependencies. Its manifest name is `git-gutter`, and activation runs `init`.
+Stop, restart, and disable are host-owned and remove timers, jobs, autocmds,
+and decorations.
+
+The plugin shows only unstaged changes relative to the index. A staged-only
+change has no signs. Staging, resetting, committing, or changing the index
+from another process does not produce an event in the contract, so signs may
+remain unchanged until the next edit, save, buffer entry, or restart.
+
+Diagnostics outrank plugin signs, and plugin signs outrank built-in Git signs
+on rows where this plugin emits a sign. Rows without a plugin sign can still
+show a built-in Git sign. The plugin has no setting or command to disable
+built-in signs.
+
+## Capabilities
+
+The manifest declares only:
+
+| Capability | Declaration | Use |
+| --- | --- | --- |
+| `editor.autocmds` | `true` | Subscribe to buffer, save, and close events |
+| `editor.schedule` | `true` | Debounce edits and schedule immediate refreshes |
+| `editor.read` | `true` | Read active state, full buffer text, and line counts |
+| `editor.buffers` | `true` | Receive `buffer_enter` events |
+| `editor.decorations` | `true` | Publish sign decorations |
+| `process.spawn` | `commands = ["git"]` | Run read-only Git plumbing commands |
+| `fs.read` | `paths = ["$WORKSPACE"]` | Let Git processes read workspace files |
+
+It declares no `editor.write`, `ui.message`, `fs.write`, or window
+capability. Background failures clear signs silently; the plugin does not
+report them in the UI.
+
+`buffer_enter` requires `editor.buffers`, while the forcing-wave capability row
+lists only `editor.autocmds`, `editor.schedule`, `editor.read`,
+`editor.decorations`, `process.spawn`, and `fs.read`. The manifest declares
+`editor.buffers` for the subscription. It makes no `editor-buffers.get` calls.
+
+## Decoration groups and signs
+
+The manifest declares four groups, and `editor-signs.set` formats use those
+group IDs:
+
+| Group | Id | Color | Glyphs |
+| --- | --- | --- | --- |
+| Added | `added` | `success` | `┃` |
+| Changed | `changed` | `info` | `┃`, `~` for changed and deleted |
+| Deleted | `deleted` | `error` | `▔`, `▁` |
+| Untracked | `untracked` | `success` | `┆` |
+
+The glyphs and rows match built-in `GitSign` rendering, but the colors follow
+decoration group semantics. The host maps `success` to its Git addition color
+and `info` to its diagnostic information color, not necessarily the built-in
+Git change color. Themes can override the groups. Pixel-identical colors are
+not part of the contract.
+
+All signs belong to the `signs` scope. Highlights and virtual text are never
+supplied, so an update replaces signs without touching other decoration
+kinds.
+
+## Repository scope
+
+Every refresh starts by asking Git for four values from the workspace root:
+
+```text
+git --no-optional-locks --literal-pathspecs rev-parse \
+  --show-toplevel --show-prefix --absolute-git-dir --git-common-dir
+```
+
+The command runs with cwd `$WORKSPACE`, null stdin, and inherited environment
+plus explicit `LC_ALL=C`, `LANG=C`, `GIT_OPTIONAL_LOCKS=0`,
+`GIT_TERMINAL_PROMPT=0`, and `GIT_NO_LAZY_FETCH=1` entries. The process
+capability allows only `git`, so the plugin never invokes a shell. Global
+`--no-optional-locks` keeps read-only inspection from refreshing the index,
+and `--literal-pathspecs` makes later path arguments literal data rather than
+patterns. `GIT_NO_LAZY_FETCH=1` makes a missing object in a partial clone fail
+instead of starting a network fetch; the process sandbox does not restrict
+network access.
+
+The reply must contain exactly four LF-terminated records: repository root,
+prefix, absolute Git directory, and common Git directory. The prefix must be
+empty, which means `$WORKSPACE` is the repository root. A nested workspace, a
+subdirectory passed as a workspace, or a directory inside another repository
+has a non-empty prefix and is rejected.
+
+The root must be lexically absolute and at most `MAX_PATH_BYTES`. The absolute
+Git directory must be normalized and strictly below the root. The common
+directory may be relative to cwd, in which case it is resolved from the root,
+or absolute. It must also normalize strictly below the root. Checking the
+common directory rejects a linked worktree whose per-worktree Git directory is
+inside the workspace while its shared object and ref data live outside. A
+linked worktree with its Git directory outside the root is already rejected.
+A submodule workspace has a Git directory above it and is rejected; a submodule
+inside the workspace appears as a gitlink index entry and has no supported
+blob.
+
+These checks bound what Git is asked to inspect, but they are lexical. The
+process sandbox is the enforcement boundary. On Linux, the process sandbox
+grants read-only runtime paths and `$WORKSPACE`, so repository data has to stay
+inside `$WORKSPACE`. macOS does not enforce the same process filesystem scope.
+The plan relies on repository-local behavior and does not depend on user or
+global Git configuration being readable or writable.
+
+`rev-parse -z` is not supported: Git prints the literal output `-z`. Root
+metadata is therefore LF-delimited, and a root containing LF produces extra
+records and is rejected. Tab and LF characters in file names are still
+supported later through NUL-delimited `ls-files` output.
+
+Root discovery is not cached. Each refresh repeats it so a removed, replaced,
+or redirected `.git` cannot outlive validation. The extra process per refresh
+is the cost of keeping scope checks independent of earlier state.
+
+## Paths
+
+The active buffer path comes from `get-state(false)` as a string. It must be
+lexically absolute under POSIX, Windows drive, or UNC rules. Relative paths,
+drive-relative paths, device prefixes such as `\\?\`, and paths above
+`MAX_PATH_BYTES` are ineligible and clear signs.
+
+Normalization is lexical: it collapses repeated separators, removes `.`
+components, resolves `..`, requires the result to stay strictly under the
+root, and produces a root-relative path for Git. POSIX paths keep backslashes
+as filename characters. Windows drive and UNC paths treat both slash
+characters as separators, normalize only the drive-letter case, and compare
+the remaining components case-sensitively. No filesystem canonicalization is
+performed, so a symlink can make the buffer path appear outside the workspace
+even when the file resolves inside it; that buffer safely shows no signs.
+
+The expected relative path must be non-empty and use `/` separators for Git.
+It is compared as raw text with the path Git prints, not through glob or path
+prefix matching. NUL and U+FFFD are rejected in the state path and in Git path
+output. NUL cannot appear in a Git output record, and process stdout conversion
+is lossy, so U+FFFD cannot be distinguished from an undecodable filename.
+
+A directory buffer is not identifiable from `BufferInfo`: the host sets
+`path` and reports `has_file` as true for directory buffers too. A buffer
+path pointing at a directory is rejected by the exact record comparison below.
+Git lists descendant paths for a directory query, such as `src/main.rs`, which
+never equal the expected path `src`.
+
+## Index lookup and blob loading
+
+After repository and path validation, the plugin asks whether the relative
+path has a stage-zero index entry:
+
+```text
+git --no-optional-locks --literal-pathspecs ls-files -s -z --full-name \
+  -- <relative-path>
+```
+
+Output records are `<mode> <hash> <stage>\t<path>\0`. The reply must contain
+exactly one NUL-terminated record whose path equals the expected relative
+path, whose mode is `100644` or `100755`, whose stage is `0`, and whose hash is
+40 or 64 lowercase hexadecimal characters. Multiple records mean the path
+matched descendants or unmerged stages and are rejected. Other modes cover
+symlinks and gitlinks and receive no signs.
+
+A failed index lookup is a refresh failure and never falls through to the
+untracked lookup. Only a successful reply with no records moves to the
+untracked check:
+
+```text
+git --no-optional-locks --literal-pathspecs ls-files --others \
+  --exclude-standard --full-name -z -- <relative-path>
+```
+
+Exactly one NUL-terminated record equal to the expected path means the buffer
+is untracked. No output means ignored or absent and clears signs. A path
+mismatch or multiple records also clears signs. Untracked files have an empty
+baseline, and every logical buffer line gets an untracked sign.
+
+For a tracked file, the blob size is read before the blob itself:
+
+```text
+git --no-optional-locks cat-file -s <hash>
+git --no-optional-locks cat-file blob <hash>
+```
+
+The size reply must be decimal digits followed by LF and no larger than
+`MAX_TEXT_BYTES`. Checking size first avoids transferring an oversized blob.
+The blob command then returns the exact index content; no working-tree filters
+are applied.
+
+`cat-file blob` reaches the guest as a WIT string through lossy UTF-8
+conversion. A baseline containing U+FFFD is rejected, so a file with invalid
+UTF-8 or a literal replacement character shows no signs instead of running a
+diff against altered bytes. A NUL in the baseline or buffer marks binary
+content and clears signs. Other control characters are ordinary text.
+
+## Line semantics and diffing
+
+The plugin must match how built-in Git signs interpret the buffer and blob.
+Baseline lines follow `kawi-git` line splitting: an empty blob has no lines,
+LF ends a line, one trailing CR is removed from every LF-separated segment
+including the final segment without LF, and the final LF does not create
+another line. A blob containing one LF therefore has one empty line. A literal
+final line without LF is included.
+
+Buffer lines follow `Buffer::text_lines()` followed by normalization. That
+splitter removes an LF or CRLF line ending, leaves a lone CR alone, and the
+normalizer collapses a single empty line to no lines. Final-newline-only
+differences do not change the line array and produce no signs. The two rules
+are intentionally kept separate: the blob `"\n"` has one empty line, while a
+blank buffer with a final newline has no logical lines.
+
+Equal inputs produce no signs. Empty baselines and buffers with no logical
+lines produce no signs. Deleting every line of a non-empty buffer produces no
+sign because there is no row to mark.
+
+The diff trims common prefix and suffix lines, interns each distinct line into
+an integer ID, then runs deterministic linear-space Myers diff with recursive
+middle-snake refinement. Working arrays are released after use. The result is
+grouped into hunks at runs of equal lines; adjacent insert and delete
+operations in one run form a change. This is the same minimal edit model used
+by built-in Git signs. Repeated-line ambiguity can choose different but equally
+short hunks from `similar`, so tests assert sign geometry for the chosen hunk
+rather than identical internal grouping.
+
+Every diff operation charges the shared work budget. Prefix and suffix trims
+charge one unit per line compared. Each Myers frontier expansion and each
+snake line comparison charges one unit. Recursive halves share the remaining
+budget. Hitting the limit aborts the entire refresh; it never yields a partial
+diff.
+
+The diff is written for this plugin rather than adding a dependency. Inputs
+are already capped, the output only needs line hunks, and the budget needs to
+interrupt the search. The bounded case uses memory proportional to input lines
+and at most `MAX_SIGN_COUNT` output signs.
+
+## Sign mapping
+
+Each hunk uses the same rows and kinds as built-in Git signs:
+
+- An insertion marks the added rows as added.
+- A deletion marks the row before the insertion point as deleted, or row 0 as
+  top-deleted when the insertion point is at the start.
+- A change marks `min(added, removed)` rows starting at the insertion point.
+  If more lines were removed than added, the final marked row is changed and
+  deleted instead of changed.
+- Extra added rows after those changed rows are marked added.
+- Untracked files mark every buffer line as untracked without diffing.
+
+Rows outside the buffer line count are skipped. When a later hunk marks a row
+already marked by an earlier hunk, the later sign replaces it, matching
+built-in overlay order. Zero-line buffers produce no signs even when the blob
+is non-empty.
+
+The mapper builds one sign per row, so duplicate overwrites leave no duplicate
+rows in the published list. More than `MAX_SIGN_COUNT` resulting signs fails
+the refresh rather than truncating decorations.
+
+## Refresh lifecycle
+
+`init` registers autocmds for `buffer_changed`, `file_saved`, `buffer_enter`,
+and `buffer_closed` with no pattern, buffer, or once restrictions, then
+requests an immediate timer. A registration failure returns an error; the
+host owns partial cleanup. The guest keeps only plain data between callbacks:
+the tracked active buffer id and the pending timer id.
+
+Callbacks do bookkeeping and timer scheduling, never Git work or full-text
+reads. Timer callbacks perform the refresh. This keeps event delivery short
+and lets debounce coalesce edits while an earlier refresh is still pending.
+
+| Event or timer | Active buffer state | Action |
+| --- | --- | --- |
+| `init` | unknown | Schedule 0 ms initial refresh |
+| `buffer_enter` | set to event buffer | Replace timer with 0 ms refresh |
+| `buffer_changed` for active buffer | unchanged | Replace timer with 150 ms refresh |
+| `file_saved` for active buffer | unchanged | Replace timer with 0 ms refresh |
+| `buffer_closed` for active buffer | clear | Cancel timer, no decoration call |
+| Other event for a different or unknown buffer | unchanged | Ignore |
+| Timer with an old id | unchanged | Ignore |
+| Timer with the pending id | unchanged | Clear pending id and refresh |
+
+There is at most one pending timer. Replacing a timer cancels the previous one
+when it still exists and stores the new id. A cancel or schedule failure is
+returned to the host; no signs are changed. A timer that already fired can
+still deliver a callback after cancellation, so identity is checked by id. The
+150 ms delay matches the editor's built-in sync debounce and is not a
+configurable plugin setting.
+
+A refresh runs entirely within one timer callback:
+
+1. Read active state with `get-state(false)` and capture buffer, revision, and
+   path. Failure here occurs before a revision is available, so signs are left
+   untouched.
+2. Validate path and repository scope, then classify the path through
+   `ls-files`, loading the index baseline when tracked.
+3. Read full text with `get-state(true)`. Its buffer, revision, and path must
+   equal the captured state.
+4. Split lines, check limits, diff, and map signs.
+5. Publish the complete sign list at the captured revision.
+
+A mismatch between the two state reads is stale and discarded without
+mutation. A stale `editor-signs.set` reply is also discarded. The queued
+`buffer_changed` event or the next save or entry schedules a fresh refresh;
+the plugin does not retry old signs or run a retry loop.
+
+Only the active buffer is refreshed. Leaving a buffer does not clear its
+signs. The host rebases them across edits, and closing a buffer or stopping
+the plugin removes them. Re-entering a buffer schedules an immediate refresh,
+so a retained link or copied buffer is corrected at entry. Events for inactive
+buffers are ignored because the plugin tracks identity from event payloads and
+does not read inactive buffers.
+
+## Git job execution
+
+Each Git command is one job, and only one job runs at a time. The plugin opens
+it through `process_jobs`, then consumes stdout, stderr, and the terminal
+result concurrently until all output streams end and the exit status is known.
+Stdout is accumulated only up to its purpose-specific cap; stderr is drained
+and discarded so it cannot fill the host queue. Treating terminal completion
+as done while stdout is still pending would lose queued output, so both
+completion signals are awaited.
+
+A command must exit successfully for its stdout to be used. Nonzero exits are
+terminal failures and clear signs. If output exceeds its cap or validation
+rejects it early, the plugin kills the job and drops both handles. A kill that
+reports the job closed or not found is accepted because the process may have
+exited first. Host callback timeout and plugin stop also clean up jobs.
+
+`process_jobs` validates the command allowlist, cwd, argument count, argument
+bytes, and environment size before spawning. The guest checks path and argument
+limits first so malformed or oversized input is not sent to a job, then caps
+stdout while draining it.
+
+Environment entries can only add or override inherited variables. The guest
+cannot remove inherited `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, or
+similar variables. Repository and path validation still bound where Git
+inspects, and the Linux sandbox bounds filesystem access. On macOS the child
+has the user's filesystem access, so inherited Git variables can direct it
+outside the workspace; installing a plugin that spawns `git` relies on the
+user trusting that executable and its environment. A hostile or unusual
+inherited Git environment can always make a refresh fail and clear signs.
+
+Callbacks are serialized. Awaiting a job inside one callback prevents a
+queued newer edit event from running until the job and callback finish. The
+contract has no detached guest task or callback cancellation, so this plan
+cannot promptly preempt a running Git job when a newer edit arrives. It
+prevents stale work from being published through revision checks, cancels
+pending debounce timers, and relies on the host for timeout and stop cleanup.
+Correctness does not require preemption. Prompt job cancellation would need a
+contract change and belongs in a separate proposal.
+
+## Failure rules
+
+A refresh has three outcomes:
+
+- Publish the complete signs at the captured revision when still current.
+- Clear signs at the captured revision for a current failed or ineligible
+  refresh.
+- Leave decorations untouched when the result is stale, a capability is
+  denied, or state could not be captured.
+
+After a revision is captured, every non-denial failure clears that buffer's
+active signs: missing or relative path, repository outside scope, ignored or
+absent file, malformed output, nonzero Git exit, oversized text or output,
+binary baseline, rejected encoding, diff budget exhaustion, and host read or
+job-open errors. A partial sign list is never published. Clearing uses an
+empty list at the same captured revision, so a stale clear cannot affect a
+newer edit.
+
+`CAPABILITY_DENIED` always leaves decorations untouched, including denial from
+`process_jobs`, `get-state`, or `editor-signs.set`. A state read failure before
+a revision is captured cannot safely clear signs and also leaves them
+untouched. A failed sign write has nothing further to mutate.
+
+Expected refresh failures are handled in-band and let the timer callback
+return success. They are not logged, displayed, or retried. The next event or
+timer starts a fresh refresh. Only failures to replace or schedule a refresh
+timer are returned to the host from an event callback.
+
+## Limits
+
+| Constant | Value | Purpose |
+| --- | --- | --- |
+| `MAX_TEXT_BYTES` | 4 MiB | Cap baseline and buffer text independently |
+| `MAX_LINE_COUNT` | 50,000 | Cap baseline lines and buffer lines independently |
+| `MAX_SIGN_COUNT` | 4,000 | Stay below the host's 10,000-decoration limit |
+| `MAX_DIFF_WORK` | 4,000,000 | Bound all line comparisons and Myers searches |
+| `MAX_PATH_BYTES` | 32 KiB | Bound state and Git paths before spawning |
+| `MAX_METADATA_BYTES` | 256 KiB | Bound `rev-parse`, `ls-files`, and size stdout |
+| `MAX_CAT_FILE_SIZE_BYTES` | 32 bytes | Bound the decimal blob-size reply |
+
+The host job output limit is 8 MiB, and job event queues can apply backpressure
+at 1024 items or slightly over 8 MiB of queued bytes. Metadata, size, and blob
+outputs have smaller caps here and are drained continuously. Buffer state reads
+are limited by the host's 16 MiB full-state response before guest processing;
+the guest's 4 MiB text cap rejects the response immediately afterward. The
+transient allocation is bounded, and the memory gate measures the actual peak.
+
+The manifest sets `timeout_ms = 5000`. The guest does not maintain a separate
+clock for job deadlines.
+
+## Module layout
+
+The crate keeps pure parsing, diffing, and planning separate from host calls:
+
+- `lib.rs`: lifecycle exports, autocmd registration, and event dispatch into
+  timer bookkeeping.
+- `state.rs`: active buffer and pending timer state, plus pure transitions and
+  stale-id checks.
+- `driver.rs`: the only refresh coordinator: state snapshots, timer
+  replacement, sign writes, and outcome selection.
+- `git/mod.rs`: repository, index, untracked, and blob lookup sequence.
+- `git/command.rs`: command specifications and bounded environment overlays.
+- `git/process.rs`: the only `process_jobs` client: stream polling, kill, and
+  cleanup.
+- `git/parse.rs`: pure parsers for repository metadata, index records,
+  untracked records, and blob size.
+- `path.rs`: lexical absolute path classification, normalization, containment,
+  and relative path formatting.
+- `limits.rs`: named caps and debounce duration.
+- `diff.rs`: logical line splitting, Myers diff with work accounting, and hunk
+  grouping.
+- `signs.rs`: hunk-to-sign mapping, glyph and group selection, overwrite order,
+  and sign-count enforcement.
+
+Pure modules take data and return outcomes without WIT calls. Host interfaces
+are driven only from lifecycle hooks in `lib.rs`, refresh work in `driver.rs`,
+and process work in `git/process.rs`. No production trait layer is added only
+for testing. Modules stay below 300 lines; splitting a pure module follows its
+data boundary rather than convenience.
+
+## Test harness and coverage
+
+Pure tests use small tables and fixtures without a running editor:
+
+- Path classification and normalization: POSIX, Windows drive, UNC, literal
+  backslashes on POSIX, mixed separators on Windows, dot segments, root
+  equality, prefix boundaries, reserved prefixes, relative and drive-relative
+  paths, NUL, U+FFFD, and the path byte cap.
+- Metadata parsing: four exact records, non-empty prefix, Git directory or
+  common directory outside the root, relative common directory, embedded LF,
+  missing final LF, malformed paths, and rejected encodings.
+- Index and untracked parsing: regular and executable modes, 40- and 64-digit
+  hashes, stage zero, duplicate records, descendant paths, exact directory
+  paths, newline and tab file names, NUL framing, ignored or empty output, and
+  a failed index lookup that must not become an untracked lookup.
+- Blob size parsing: decimal digits, trailing LF requirement, oversized values,
+  and malformed replies.
+- Line splitting parity fixtures: empty input, one LF, consecutive LFs, CRLF,
+  lone CR, missing final LF, blank buffer normalization, and embedded NUL.
+- Myers diff and hunk grouping: insert, delete, change, mixed runs, common
+  prefix and suffix, repeated lines with fixed tie-breaking, no hunk for a
+  final-newline-only edit, budget exhaustion, and line caps.
+- Sign mapping: added rows, delete before a row, top delete at row 0, change
+  shorter than deletion producing changed-and-deleted, extra additions, zero
+  line buffers, duplicate-row overwrite order, untracked lines, and the sign
+  cap.
+- Timer and active-buffer transitions: initial scheduling, replacement,
+  stale ids, inactive events, active close, and no decoration calls from event
+  callbacks.
+
+App-backed tests build the plugin and run it against temporary Git
+repositories:
+
+- Tracked unstaged edits produce expected signs after debounce, including
+  unsaved edits. Saves schedule an immediate refresh.
+- Staged-only changes show no signs; staged plus unstaged compares with the
+  index, not with unstaged HEAD.
+- Untracked and non-ignored files show untracked signs; ignored files clear.
+- A buffer switch keeps departing signs, refreshes the entered buffer, and a
+  closed buffer loses its signs.
+- Nested workspaces, non-repositories, linked worktrees with the common
+  directory outside the root, symlink escapes, directory buffers, binary
+  files, and invalid UTF-8 baselines clear signs.
+- Delayed Git output from an older revision is discarded and cannot overwrite
+  a newer refresh.
+- A denied capability leaves existing decorations untouched. Non-denial Git
+  and host failures clear at the captured revision when it is still current.
+- Stopping, restarting, or disabling the plugin removes timers and signs, and
+  no job remains after timeout or stop.
+- The forcing-wave harness measures plugin-added popup keypress latency and
+  peak plugin memory in three release runs, recording the worst result.
+
+Test names are sentences stating one behavior. Each test makes one claim and
+uses the smallest fixture that distinguishes it.
+
+## Contract findings to carry forward
+
+- Running a job blocks the serialized callback, so a newer edit cannot
+  promptly cancel an in-flight Git job. Correct stale guards are possible, but
+  prompt cancellation needs cancellable background work or callback
+  cancellation in the contract.
+- The forcing-wave capability row omits `editor.buffers`, which is required to
+  receive `buffer_enter` events.
+- `BufferInfo` reports directory buffers as having a file path, so the guest
+  cannot reject them before starting Git work. An explicit buffer kind or
+  directory flag would avoid the process calls and make the boundary clear.
+- Process stdout is converted to a WIT string with lossy UTF-8 handling. The
+  plugin cannot distinguish invalid bytes from a literal U+FFFD, so it rejects
+  that character in baseline text and Git paths. Raw bytes or an encoding
+  status would remove the false rejection.
+- Process environments can only add or override inherited variables, never
+  remove them. Inherited `GIT_*` variables cannot be cleared for a clean
+  read-only Git environment.
+- The host exposes no repository or index change event. Signs become stale
+  after external staging, reset, or commit until another supported event or
+  restart. Polling the index to compensate would add background work for every
+  open buffer.
+- Repository discovery has no NUL-delimited output mode. Roots containing LF
+  cannot be parsed safely and are rejected.
+- Host size-limit errors use the generic internal RPC error rather than a
+  distinct response-too-large code. The failure policy does not depend on
+  distinguishing them, but diagnostics cannot tell them apart.
+
+## Implementation order
+
+1. Land pure path, parser, line-splitting, diff, sign, limit, and state tests
+   with the modules they exercise.
+2. Add host-driven timer and event handling, then the process job runner and
+   refresh coordinator.
+3. Add app-backed repository, stale-result, failure, cleanup, latency, and
+   memory coverage.
+4. Run repository formatting, Clippy, and tests before splitting the work into
+   focused commits.
