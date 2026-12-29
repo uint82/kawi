@@ -403,8 +403,11 @@ The host job output limit is 8 MiB, and job event queues can apply backpressure
 at 1024 items or slightly over 8 MiB of queued bytes. Metadata, size, and blob
 outputs have smaller caps here and are drained continuously. Buffer state reads
 are limited by the host's 16 MiB full-state response before guest processing;
-the guest's 4 MiB text cap rejects the response immediately afterward. The
-transient allocation is bounded, and the memory gate measures the actual peak.
+the guest's 4 MiB text cap rejects the response immediately afterward. The host
+copies and serializes the full buffer on its main loop before replying, so keys
+that arrive during a large state read wait for that work; the gate workload
+covers that overlap. The transient allocation is bounded, and the memory gate
+measures the actual peak.
 
 The manifest sets `timeout_ms = 5000`. The guest does not maintain a separate
 clock for job deadlines.
@@ -488,11 +491,30 @@ repositories:
   and host failures clear at the captured revision when it is still current.
 - Stopping, restarting, or disabling the plugin removes timers and signs, and
   no job remains after timeout or stop.
-- The forcing-wave harness measures plugin-added popup keypress latency and
-  peak plugin memory in three release runs, recording the worst result.
 
 Test names are sentences stating one behavior. Each test makes one claim and
 uses the smallest fixture that distinguishes it.
+
+### Gate workload
+
+The release-only gate uses the actual built plugin in release Kawi and sets
+`git_signs = false` in both the plugin and baseline configurations. Each
+workload times at least 1,000 scripted keys through the real terminal loop with
+and without the plugin, measuring keypress-to-visible-commit latency:
+
+- Typing keys at deterministic pacing that mixes rapid 20-40 ms keys with
+  pauses longer than the 150 ms debounce, so debounced refreshes run during the
+  timed key sequence.
+- Keys sent while a refresh is in flight, including a tracked buffer near
+  `MAX_TEXT_BYTES` whose edit starts a refresh. The host copies and serializes
+  the full buffer on its main loop during that refresh, and the samples include
+  keys that arrive during the copy. The harness confirms from signs and job
+  activity that a refresh overlapped the timed keys.
+- Peak guest linear memory and host-side job, event, decoration, and cached
+  baseline storage for the plugin, compared with the combined 64 MB budget.
+
+The gate runs three times and records the worst result. Timing assertions stay
+out of ordinary tests.
 
 ## Contract findings to carry forward
 
