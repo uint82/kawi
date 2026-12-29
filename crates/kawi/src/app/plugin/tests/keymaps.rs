@@ -5,7 +5,7 @@ use crate::keymap::config::KeymapLoad;
 use crate::keymap::{Binding, BindingSource, KeyContext, KeySequence};
 
 #[test]
-fn reload_reveals_plugin_default_after_user_prefix_is_removed() {
+fn plugin_extension_stays_active_under_user_prefix() {
     let root = temp_dir("reload_reveal_default");
     manifest(&root);
     let mut app = app();
@@ -21,10 +21,12 @@ fn reload_reveals_plugin_default_after_user_prefix_is_removed() {
     ));
     app.apply_keymaps(load);
     let plugin_keys = KeySequence::parse("<leader>pp", &app.leaders).unwrap();
-    assert!(app
-        .keymaps
-        .binding_at(KeyContext::Normal, plugin_keys.chords())
-        .is_none());
+    assert_eq!(
+        app.keymaps
+            .binding_at(KeyContext::Normal, plugin_keys.chords())
+            .map(|binding| binding.source),
+        Some(BindingSource::Plugin)
+    );
     app.apply_keymaps(KeymapLoad::default());
     assert_eq!(
         app.keymaps

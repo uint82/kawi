@@ -39,8 +39,6 @@ pub(super) const COMMAND_IDS: [&str; 17] = [
     "change-backticks",
     "delete",
 ];
-pub(super) const PREFIX_WARNING: &str = "Surround: failed to bind 16 keymaps; first: <leader>u(";
-pub(super) const EXACT_WARNING: &str = "Surround: failed to bind 1 keymap; first: <leader>u(";
 pub(super) const ALL_DENIED_WARNING: &str =
     "Surround: failed to bind 30 keymaps; first: <leader>u(";
 pub(super) const MESSAGE_SENTINEL: &str = "surround sentinel";

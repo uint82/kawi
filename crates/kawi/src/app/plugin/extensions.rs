@@ -89,7 +89,7 @@ impl PluginRuntime {
             .cloned()
             .ok_or_else(|| format!("command is not registered: {id}"))?;
         commands.unregister_plugin(&command.name, plugin)?;
-        self.remove_keymaps_for_command(&command, keymaps);
+        self.remove_keymaps_for_command(&command, commands, keymaps);
         self.release_target_slot(command.target);
         if let Some(registered) = self.runtime_commands.get_mut(plugin) {
             registered.remove(id);
@@ -129,7 +129,7 @@ impl PluginRuntime {
         };
         for command in registered.into_values() {
             let _ = commands.unregister_plugin(&command.name, plugin);
-            self.remove_keymaps_for_command(&command, keymaps);
+            self.remove_keymaps_for_command(&command, commands, keymaps);
             self.release_target_slot(command.target);
         }
     }

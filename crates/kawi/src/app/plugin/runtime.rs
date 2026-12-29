@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use crate::keymap::{Binding, KeymapResolver};
+use crate::keymap::Binding;
 use kawi_editor::BufferInfo;
 use kawi_plugin::{
     Capability, CapabilityRegistry, HostEnvironment, InvocationContext, LoadedPlugin,
@@ -27,6 +27,12 @@ pub(crate) const MESSAGE_THROTTLE: Duration = Duration::from_secs(1);
 #[derive(Debug, Default)]
 pub(crate) struct DenialRecord {
     pub(super) count: u64,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct PluginBinding {
+    pub(super) plugin: String,
+    pub(super) binding: Binding,
 }
 
 #[derive(Debug)]
@@ -60,7 +66,7 @@ pub(crate) struct PluginRuntime {
     pub(super) buffer_variables: BTreeMap<u64, BTreeMap<String, Value>>,
     pub(super) window_variables: BTreeMap<u64, BTreeMap<String, Value>>,
     pub(super) owned_buffers: BTreeMap<u64, String>,
-    pub(super) bindings: Vec<Binding>,
+    pub(super) bindings: Vec<PluginBinding>,
     pub(super) queues: BTreeMap<String, VecDeque<QueuedInvocation>>,
     pub(super) queue_stats: BTreeMap<String, QueueCounters>,
     pub(super) in_flight: BTreeSet<String>,
@@ -226,15 +232,6 @@ impl PluginRuntime {
             .plugins
             .iter()
             .any(|item| item.manifest.name == plugin)
-    }
-
-    pub(crate) fn apply_bindings(&self, keymaps: &mut KeymapResolver) {
-        for binding in &self.bindings {
-            if keymaps.has_user_prefix_conflict(binding.mode, binding.keys.chords()) {
-                continue;
-            }
-            keymaps.bind(binding.clone());
-        }
     }
 
     pub(crate) fn is_dev(&self, plugin: &str) -> bool {

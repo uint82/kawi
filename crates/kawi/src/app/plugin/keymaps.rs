@@ -3,9 +3,10 @@ use kawi_plugin::{
 };
 
 use super::PluginRuntime;
-use crate::command::{CommandRegistry, CommandSource};
+use crate::command::CommandRegistry;
 use crate::keymap::{
-    has_reserved_prefix, Binding, BindingSource, KeyChord, KeyContext, KeySequence, KeymapResolver,
+    has_reserved_prefix, Binding, BindingOwner, BindingSource, KeyChord, KeyContext, KeySequence,
+    KeymapResolver,
 };
 
 pub(super) struct RuntimeKeymap {
@@ -35,8 +36,14 @@ impl PluginRuntime {
             .find(&params.command)
             .ok_or_else(|| format!("unknown command: {}", params.command))?;
         check_reserved_prefix(&keys)?;
-        check_keymap_owner(plugin, mode, &keys, commands, keymaps)?;
-        check_user_prefixes(mode, &keys, keymaps)?;
+        if let Some(BindingOwner::Plugin(other)) = keymaps.owner_at(mode, keys.chords()) {
+            if other != plugin {
+                self.warnings
+                    .entry(plugin.to_string())
+                    .or_default()
+                    .push(format!("keybinding {} shadows plugin {other}", keys));
+            }
+        }
         let is_replacement = self.runtime_keymaps.get(plugin).is_some_and(|registered| {
             registered
                 .iter()
@@ -52,6 +59,8 @@ impl PluginRuntime {
         }
         let description = params.description.clone();
         keymaps.bind(
+            commands,
+            BindingOwner::Plugin(plugin.to_string()),
             Binding::new(command, mode, keys.clone(), BindingSource::Plugin)
                 .with_description(description.clone()),
         );
@@ -79,6 +88,7 @@ impl PluginRuntime {
         &mut self,
         plugin: &str,
         params: KeymapRemoveParams,
+        commands: &CommandRegistry,
         keymaps: &mut KeymapResolver,
         leaders: &[KeyChord],
     ) -> Result<(), String> {
@@ -94,7 +104,12 @@ impl PluginRuntime {
         else {
             return Err(format!("keymap is not registered: {}", params.keys));
         };
-        keymaps.unbind_source(mode, &keys, BindingSource::Plugin);
+        keymaps.unbind(
+            commands,
+            &BindingOwner::Plugin(plugin.to_string()),
+            mode,
+            &keys,
+        );
         registered.remove(index);
         if registered.is_empty() {
             self.runtime_keymaps.remove(plugin);
@@ -109,25 +124,40 @@ impl PluginRuntime {
             .unwrap_or_default()
     }
 
-    pub(crate) fn clear_runtime_keymaps(&mut self, plugin: &str, keymaps: &mut KeymapResolver) {
+    pub(crate) fn clear_runtime_keymaps(
+        &mut self,
+        plugin: &str,
+        commands: &CommandRegistry,
+        keymaps: &mut KeymapResolver,
+    ) {
         let Some(registered) = self.runtime_keymaps.remove(plugin) else {
             return;
         };
         for keymap in registered {
-            keymaps.unbind_source(keymap.mode, &keymap.keys, BindingSource::Plugin);
+            keymaps.unbind(
+                commands,
+                &BindingOwner::Plugin(plugin.to_string()),
+                keymap.mode,
+                &keymap.keys,
+            );
         }
     }
 
-    pub(crate) fn clear_all_runtime_keymaps(&mut self, keymaps: &mut KeymapResolver) {
+    pub(crate) fn clear_all_runtime_keymaps(
+        &mut self,
+        commands: &CommandRegistry,
+        keymaps: &mut KeymapResolver,
+    ) {
         let plugins = self.runtime_keymaps.keys().cloned().collect::<Vec<_>>();
         for plugin in plugins {
-            self.clear_runtime_keymaps(&plugin, keymaps);
+            self.clear_runtime_keymaps(&plugin, commands, keymaps);
         }
     }
 
     pub(super) fn remove_keymaps_for_command(
         &mut self,
         command: &super::extensions::RuntimeCommand,
+        commands: &CommandRegistry,
         keymaps: &mut KeymapResolver,
     ) {
         let mut emptied = Vec::new();
@@ -136,7 +166,12 @@ impl PluginRuntime {
                 if keymap.command != command.name && !command.aliases.contains(&keymap.command) {
                     return true;
                 }
-                keymaps.unbind_source(keymap.mode, &keymap.keys, BindingSource::Plugin);
+                keymaps.unbind(
+                    commands,
+                    &BindingOwner::Plugin(plugin.clone()),
+                    keymap.mode,
+                    &keymap.keys,
+                );
                 false
             });
             if registered.is_empty() {
@@ -152,47 +187,6 @@ impl PluginRuntime {
 fn check_reserved_prefix(keys: &KeySequence) -> Result<(), String> {
     if has_reserved_prefix(keys) {
         return Err("count and register prefixes are reserved".to_string());
-    }
-    Ok(())
-}
-
-fn check_keymap_owner(
-    plugin: &str,
-    mode: KeyContext,
-    keys: &KeySequence,
-    commands: &CommandRegistry,
-    keymaps: &KeymapResolver,
-) -> Result<(), String> {
-    let Some(binding) = keymaps.binding_at(mode, keys.chords()) else {
-        return Ok(());
-    };
-    match binding.source {
-        BindingSource::User => Err("keymap is owned by the user".to_string()),
-        BindingSource::Plugin => {
-            let owner = commands
-                .spec(binding.command)
-                .and_then(|spec| match &spec.source {
-                    CommandSource::Plugin(owner) => Some(owner.as_str()),
-                    CommandSource::Builtin => None,
-                });
-            match owner {
-                Some(owner) if owner != plugin => Err(format!("keymap is owned by plugin {owner}")),
-                _ => Ok(()),
-            }
-        }
-        BindingSource::Default => Ok(()),
-    }
-}
-
-/// The resolver waits for a longer sequence when prefixes overlap, so a plugin
-/// binding that shares a prefix with a user binding would delay or steal it.
-fn check_user_prefixes(
-    mode: KeyContext,
-    keys: &KeySequence,
-    keymaps: &KeymapResolver,
-) -> Result<(), String> {
-    if keymaps.has_user_prefix_conflict(mode, keys.chords()) {
-        return Err("keymap conflicts with a user mapping".to_string());
     }
     Ok(())
 }
