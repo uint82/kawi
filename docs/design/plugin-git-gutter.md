@@ -135,18 +135,15 @@ is the cost of keeping scope checks independent of earlier state.
 ## Paths
 
 The active buffer path comes from `get-state(false)` as a string. It must be
-lexically absolute under POSIX, Windows drive, or UNC rules. Relative paths,
-drive-relative paths, device prefixes such as `\\?\`, and paths above
+lexically absolute under POSIX rules. Relative paths and paths above
 `MAX_PATH_BYTES` are ineligible and clear signs.
 
 Normalization is lexical: it collapses repeated separators, removes `.`
 components, resolves `..`, requires the result to stay strictly under the
-root, and produces a root-relative path for Git. POSIX paths keep backslashes
-as filename characters. Windows drive and UNC paths treat both slash
-characters as separators, normalize only the drive-letter case, and compare
-the remaining components case-sensitively. No filesystem canonicalization is
-performed, so a symlink can make the buffer path appear outside the workspace
-even when the file resolves inside it; that buffer safely shows no signs.
+root, and produces a root-relative path for Git. Backslashes are ordinary
+filename characters. No filesystem canonicalization is performed, so a
+symlink can make the buffer path appear outside the workspace even when the
+file resolves inside it; that buffer safely shows no signs.
 
 The expected relative path must be non-empty and use `/` separators for Git.
 It is compared as raw text with the path Git prints, not through glob or path
@@ -429,8 +426,8 @@ The crate keeps pure parsing, diffing, and planning separate from host calls:
   cleanup.
 - `git/parse.rs`: pure parsers for repository metadata, index records,
   untracked records, and blob size.
-- `path.rs`: lexical absolute path classification, normalization, containment,
-  and relative path formatting.
+- `path.rs`: lexical absolute POSIX path classification, normalization,
+  containment, and relative path formatting.
 - `limits.rs`: named caps and debounce duration.
 - `diff.rs`: logical line splitting, `similar` Myers diff with deadline
   handling, and hunk grouping.
@@ -447,10 +444,9 @@ data boundary rather than convenience.
 
 Pure tests use small tables and fixtures without a running editor:
 
-- Path classification and normalization: POSIX, Windows drive, UNC, literal
-  backslashes on POSIX, mixed separators on Windows, dot segments, root
-  equality, prefix boundaries, reserved prefixes, relative and drive-relative
-  paths, NUL, U+FFFD, and the path byte cap.
+- POSIX path classification and normalization: literal backslashes, dot
+  segments, root equality, prefix boundaries, relative paths, NUL, U+FFFD, and
+  the path byte cap.
 - Metadata parsing: four exact records, non-empty prefix, Git directory or
   common directory outside the root, relative common directory, embedded LF,
   missing final LF, malformed paths, and rejected encodings.
