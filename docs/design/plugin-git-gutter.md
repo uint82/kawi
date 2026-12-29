@@ -200,6 +200,14 @@ The size reply must be decimal digits followed by LF and no larger than
 The blob command then returns the exact index content; no working-tree filters
 are applied.
 
+The plugin keeps one validated baseline cache entry keyed by blob hash. After
+`ls-files -s` returns a tracked hash, a matching entry skips both `cat-file`
+commands and supplies the stored lines directly. A miss reads the size and
+blob, applies the limits and checks below, and replaces the entry only after
+they pass. An empty blob is a valid entry. Untracked files do not use the
+cache. A full tracked cache miss uses four Git processes, a hit uses two, and
+an untracked lookup uses three.
+
 `cat-file blob` reaches the guest as a WIT string through lossy UTF-8
 conversion. A baseline containing U+FFFD is rejected, so a file with invalid
 UTF-8 or a literal replacement character shows no signs instead of running a
@@ -270,7 +278,8 @@ the refresh rather than truncating decorations.
 and `buffer_closed` with no pattern, buffer, or once restrictions, then
 requests an immediate timer. A registration failure returns an error; the
 host owns partial cleanup. The guest keeps only plain data between callbacks:
-the tracked active buffer id and the pending timer id.
+the tracked active buffer id, the pending timer id, and at most one cached
+baseline keyed by blob hash.
 
 Callbacks do bookkeeping and timer scheduling, never Git work or full-text
 reads. Timer callbacks perform the refresh. This keeps event delivery short
@@ -300,7 +309,7 @@ A refresh runs entirely within one timer callback:
    path. Failure here occurs before a revision is available, so signs are left
    untouched.
 2. Validate path and repository scope, then classify the path through
-   `ls-files`, loading the index baseline when tracked.
+   `ls-files` and resolve a tracked baseline from the cache or Git.
 3. Read full text with `get-state(true)`. Its buffer, revision, and path must
    equal the captured state.
 4. Split lines, check limits, diff, and map signs.
@@ -397,15 +406,17 @@ timer are returned to the host from an event callback.
 | `MAX_METADATA_BYTES` | 256 KiB | Bound `rev-parse`, `ls-files`, and size stdout |
 | `MAX_CAT_FILE_SIZE_BYTES` | 32 bytes | Bound the decimal blob-size reply |
 
-The host job output limit is 8 MiB, and job event queues can apply backpressure
-at 1024 items or slightly over 8 MiB of queued bytes. Metadata, size, and blob
-outputs have smaller caps here and are drained continuously. Buffer state reads
-are limited by the host's 16 MiB full-state response before guest processing;
-the guest's 4 MiB text cap rejects the response immediately afterward. The host
-copies and serializes the full buffer on its main loop before replying, so keys
-that arrive during a large state read wait for that work; the gate workload
-covers that overlap. The transient allocation is bounded, and the memory gate
-measures the actual peak.
+The single baseline cache entry is bounded by `MAX_TEXT_BYTES` and
+`MAX_LINE_COUNT` and stays in guest memory. The host job output limit is 8 MiB,
+and job event queues can apply backpressure at 1024 items or slightly over
+8 MiB of queued bytes. Metadata, size, and blob outputs have smaller caps here
+and are drained continuously. Buffer state reads are limited by the host's
+16 MiB full-state response before guest processing; the guest's 4 MiB text cap
+rejects the response immediately afterward. The host copies and serializes the
+full buffer on its main loop before replying, so keys that arrive during a
+large state read wait for that work; the gate workload covers that overlap.
+The transient allocation is bounded, and the memory gate measures the actual
+peak.
 
 The manifest sets `timeout_ms = 5000`. The guest reads the monotonic clock to
 enforce `MAX_DIFF_TIME`; job deadlines remain host-owned.
@@ -426,6 +437,8 @@ The crate keeps pure parsing, diffing, and planning separate from host calls:
   cleanup.
 - `git/parse.rs`: pure parsers for repository metadata, index records,
   untracked records, and blob size.
+- `baseline.rs`: single-entry cache of validated baseline lines keyed by blob
+  hash, with pure lookup and replacement transitions.
 - `path.rs`: lexical absolute POSIX path classification, normalization,
   containment, and relative path formatting.
 - `limits.rs`: named caps and debounce duration.
@@ -454,6 +467,8 @@ Pure tests use small tables and fixtures without a running editor:
   hashes, stage zero, duplicate records, descendant paths, exact directory
   paths, newline and tab file names, NUL framing, ignored or empty output, and
   a failed index lookup that must not become an untracked lookup.
+- Baseline cache: an empty blob is a valid hit, the same hash returns stored
+  lines, and a different hash replaces the entry.
 - Blob size parsing: decimal digits, trailing LF requirement, oversized values,
   and malformed replies.
 - Line splitting parity fixtures: empty input, one LF, consecutive LFs, CRLF,
@@ -482,6 +497,10 @@ repositories:
 - Nested workspaces, non-repositories, linked worktrees with the common
   directory outside the root, symlink escapes, directory buffers, binary
   files, and invalid UTF-8 baselines clear signs.
+- A second refresh of the same tracked blob hash starts no `cat-file` jobs;
+  changing the index hash loads the new blob.
+- A failed blob load clears signs and leaves the previous cache entry intact;
+  an untracked refresh still starts three Git jobs.
 - Delayed Git output from an older revision is discarded and cannot overwrite
   a newer refresh.
 - A denied capability leaves existing decorations untouched. Non-denial Git
@@ -495,20 +514,22 @@ uses the smallest fixture that distinguishes it.
 ### Gate workload
 
 The release-only gate uses the actual built plugin in release Kawi and sets
-`git_signs = false` in both the plugin and baseline configurations. Each
-workload times at least 1,000 scripted keys through the real terminal loop with
-and without the plugin, measuring keypress-to-visible-commit latency:
+`git_signs = false` in both the plugin and baseline configurations. It compares
+each workload with and without the plugin:
 
-- Typing keys at deterministic pacing that mixes rapid 20-40 ms keys with
-  pauses longer than the 150 ms debounce, so debounced refreshes run during the
-  timed key sequence.
-- Keys sent while a refresh is in flight, including a tracked buffer near
-  `MAX_TEXT_BYTES` whose edit starts a refresh. The host copies and serializes
-  the full buffer on its main loop during that refresh, and the samples include
-  keys that arrive during the copy. The harness confirms from signs and job
-  activity that a refresh overlapped the timed keys.
-- Peak guest linear memory and host-side job, event, decoration, and cached
-  baseline storage for the plugin, compared with the combined 64 MB budget.
+- Keypress-to-visible-commit latency for at least 1,000 scripted keys typed
+  through the real terminal loop at deterministic pacing that mixes rapid
+  20-40 ms keys with pauses longer than the 150 ms debounce, so debounced
+  refreshes run during the timed key sequence.
+- Keypress-to-visible-commit latency for at least 1,000 keys sent while a
+  refresh is in flight, including a tracked buffer near `MAX_TEXT_BYTES` whose
+  edit starts a refresh. The host copies and serializes the full buffer on its
+  main loop during that refresh, and the samples include keys that arrive
+  during the copy. The harness confirms from signs and job activity that a
+  refresh overlapped the timed keys.
+- Peak guest linear memory, including the cached baseline and job output
+  buffers, plus host-side job, event, and decoration storage for the plugin,
+  compared with the combined 64 MB budget.
 
 The gate runs three times and records the worst result. Timing assertions stay
 out of ordinary tests.
