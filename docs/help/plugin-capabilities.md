@@ -123,7 +123,7 @@ Registered commands, their aliases, and their key bindings are removed when the 
 
 `editor.keymaps` enables the `editor-keymaps` interface. A plugin sets a binding in normal, insert, or visual mode with a key sequence, a command name, and an optional description. The command must exist. A plugin can register up to 256 bindings. Key sequences are at most 256 bytes and command names 128 bytes.
 
-Kawi rejects a binding owned by the user or by another plugin. A plugin may replace its own binding and may shadow a default binding; removing the plugin binding restores the default. Key bindings are removed with their plugin.
+A plugin may replace its own binding. A later-loaded plugin may shadow a default or another plugin's binding; it wins an exact plugin collision and reports a warning naming the shadowed plugin. User bindings take precedence over plugin bindings. Removing a user mapping, plugin binding, or plugin restores the bindings it shadowed, and key bindings are removed with their plugin.
 
 ```rust
 use kawi_plugin_sdk::{editor_commands, editor_keymaps};
