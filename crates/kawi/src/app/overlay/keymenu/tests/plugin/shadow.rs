@@ -74,3 +74,27 @@ fn leader_plugins_can_shadow_both_builtin_keys() {
     assert_eq!(rows[1], "p  Plugin FP");
     assert!(!rows.iter().any(|item| item.contains("project files")));
 }
+
+#[test]
+fn removing_plugin_alias_override_restores_builtin_alias_row() {
+    let mut app = app();
+    let command = plugin_command(&mut app, "test.fp", "Plugin FP");
+    bind_plugin(
+        &mut app,
+        BindingSpec::normal("<leader>fp", Some("Plugin FP")),
+        command,
+    );
+    app.handle_key(key(KeyCode::Char(' '))).expect("leader");
+    app.handle_key(key(KeyCode::Char('f'))).expect("group");
+    assert!(items(&app).contains(&"p  Plugin FP".to_string()));
+    let keys = crate::keymap::KeySequence::parse("<leader>fp", &app.leaders).unwrap();
+    app.keymaps.unbind_source(
+        crate::keymap::KeyContext::Normal,
+        &keys,
+        crate::keymap::BindingSource::Plugin,
+    );
+    app.sync_keyguide();
+    app.handle_key(key(KeyCode::Char(' '))).expect("leader");
+    app.handle_key(key(KeyCode::Char('f'))).expect("group");
+    assert!(items(&app).contains(&"f/p  project files".to_string()));
+}

@@ -5,6 +5,7 @@ use kawi_editor::Mode;
 
 use crate::keymap::Flavor;
 
+mod builtin;
 mod layout;
 mod plugin;
 

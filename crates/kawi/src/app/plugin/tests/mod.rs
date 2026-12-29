@@ -9,6 +9,7 @@ mod fuzzy_finder;
 mod host_api;
 #[cfg(feature = "wasm")]
 mod host_gate;
+mod keymaps;
 mod manager;
 #[cfg(feature = "wasm")]
 mod manager_cleanup;
