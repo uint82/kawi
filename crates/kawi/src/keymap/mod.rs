@@ -1,12 +1,29 @@
 mod binding;
 mod chord;
 pub(crate) mod config;
+#[allow(dead_code)]
+// TODO: remove once the keymap registry is wired into app dispatch.
+mod declaration;
+#[allow(dead_code)]
+// TODO: remove once the keymap registry builds defaults during app startup.
+pub(crate) mod defaults;
+#[allow(dead_code)]
+// TODO: remove once the keymap registry is wired into app dispatch.
+mod registry;
 mod resolver;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use binding::{Binding, BindingSource, KeyContext};
+pub(crate) use binding::{binding_description, Binding, BindingSource, KeyContext};
 pub(crate) use chord::{KeyChord, KeyCodeSpec, KeySequence};
+#[allow(unused_imports)]
+// TODO: remove once the keymap registry is wired into app dispatch.
+pub(crate) use declaration::{BindingLayer, BindingOwner, Declaration, GroupLabel};
+#[allow(unused_imports)]
+// TODO: remove once the keymap registry is wired into app dispatch.
+pub(crate) use registry::{
+    Candidate, EffectiveIndex, KeymapRegistry, MaskReason, MaskedEntry, PendingPolicy, PrefixNode,
+};
 pub(crate) use resolver::{KeymapResolver, ResolveOutcome};
 
 pub(crate) fn has_reserved_prefix(keys: &KeySequence) -> bool {
