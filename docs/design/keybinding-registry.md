@@ -24,8 +24,9 @@ enter the resolver. This forces several special cases:
   at timeout, but it can also keep an exact built-in command from timing out
   when a plugin extends its sequence.
 - Shadowing, alias replacement, and removal depend on which table produced a
-  row. Registration scans the live flat list, so acceptance depends on load
-  order and removal can lose the shadowed entry.
+  row. Registration scans the live flat list and rejects a plugin binding when
+  a user or another plugin owns the sequence, so removing a winner can lose
+  the entry it shadowed.
 
 The helper is therefore not a read model of the active keymap. It reconstructs
 one from separate dispatch and hint tables.
@@ -35,7 +36,7 @@ one from separate dispatch and hint tables.
 - Store every default, plugin, and user declaration in layers and compute one
   effective keymap.
 - Use that effective map for dispatch, pending state, timeout, shadowing,
-  removal, conflict reporting, and helper candidates.
+  removal, conflict diagnostics, and helper candidates.
 - Move built-in leader commands and leader menu groups into the registry,
   targeting `CommandId` instead of returning `Action`.
 - Remove leader-specific pending state, timeout checks, and row merging.
@@ -51,30 +52,41 @@ one from separate dispatch and hint tables.
 - Evaluating `when` expressions, changing `keymaps.toml`, adding recursive
   remaps, or making command, search, prompt, and terminal modes remappable.
 - Changing helper layout or delay, `:map` output for built-in defaults, or
-  adding a plugin manifest or WIT field for group labels.
+  adding syntax, manifest fields, or WIT fields for custom group labels.
 
 ## What other editors do
 
-VS Code stores keybinding rules with a command, keys, context, and source.
-Rules have source precedence and a resolver chooses the matching rule once;
-dispatch and keybinding UI read the same resolved rules. Zed exposes possible
-next bindings from the active key context for hint UIs while actions resolve
-through the same keymap. Neovim which-key discovers mappings from the actual
-mapping tables instead of a parallel hand-maintained list.
+VS Code stores keybinding rules with a command, keys, context, and source. It
+filters by context and chooses the last matching rule, with user rules after
+defaults. Its keybinding UI reports conflicts, and chord input waits for
+another key or consumes an unmatched chord.
+
+Zed matches lower context levels before higher ones and later bindings before
+earlier ones. An exact binding with a longer extension waits for a timeout and
+then runs; a different key runs the exact binding too. It can show pending
+input without a timeout.
+
+Vim and Neovim wait on ambiguous prefixes for `timeoutlen` and run a shorter
+mapping unless it uses `<nowait>`. which-key reads candidates and descriptions
+from the active mapping tables instead of a parallel list.
 
 Adopt the same shape here: layered declarations feed one effective index, and
-the helper queries that index. Do not copy VS Code's `when` expression engine
-or rule ordering wholesale. Kawi has fixed contexts, command IDs, and no
-expression evaluator.
+the helper queries that index. Use source order for exact collisions and let
+prefix overlaps resolve through timeout. Do not copy VS Code's `when`
+expression engine. Kawi has fixed contexts, command IDs, and no evaluator.
 
 References:
 
 - VS Code resolver:
   <https://github.com/microsoft/vscode/blob/main/src/vs/platform/keybinding/common/keybindingResolver.ts>
-- VS Code keybinding issues and precedence notes:
-  <https://github.com/microsoft/vscode/wiki/Keybinding-Issues>
+- VS Code chord dispatch:
+  <https://github.com/microsoft/vscode/blob/main/src/vs/platform/keybinding/common/abstractKeybindingService.ts>
+- VS Code key bindings:
+  <https://code.visualstudio.com/docs/getstarted/keybindings>
 - Zed key bindings:
   <https://zed.dev/docs/key-bindings>
+- Neovim key mapping:
+  <https://neovim.io/doc/user/map.html>
 - which-key:
   <https://github.com/folke/which-key.nvim>
 
@@ -83,8 +95,8 @@ References:
 Each fact has one owner:
 
 - `CommandRegistry`: command identity, names, descriptions, and handlers.
-- `KeymapRegistry`: declarations, layered group labels, masking rules, and the
-  cached effective index.
+- `KeymapRegistry`: declarations, default group labels, precedence, diagnostic
+  masks, and the cached effective index.
 - `KeymapResolver`: pending sequence, pending modifiers, start time, timeout
   policy, and input outcomes.
 - `VimKeymap`: native grammar actions, native continuation state and hints, and
@@ -101,14 +113,14 @@ description, and source fields, and adds an owner:
 - `User`: `keymaps.toml` and `:nmap`/`:imap`/`:vmap` bindings, owned by `user`.
 
 Every declaration is stored. Replacing a binding of the same mode and sequence
-within the same owner updates it. Different owners never overwrite one another;
-the effective index decides whether each declaration is active or masked.
-Removing a user override or stopping a plugin recomputes the index and reveals
-the declarations below it.
+within the same owner updates it. Exact collisions use layer order; the
+effective index marks the lower declaration masked. Removing a user override
+or stopping a plugin recomputes the index and reveals the declarations below
+it.
 
-Group labels are separate declarations keyed by mode, prefix, source, and
-owner, so layering them now costs no WIT or manifest change. No plugin syntax
-exposes labels yet.
+Group labels are default metadata keyed by mode and prefix. No syntax exposes
+custom labels yet, so the registry does not need owner layers or label
+conflict rules.
 
 ### Built-in definitions
 
@@ -133,13 +145,14 @@ Build one index per registry revision:
 - Exact lookup per mode and sequence, holding the active binding.
 - Prefix nodes from active sequences, with bindings, labels, and the pending
   policy for the node.
-- Masked entries, each with a reason and the owner or layer that masked it.
+- Masked entries, each with a reason and the declaration that shadows it.
 - Candidate queries returning active next rows for a context and prefix.
 
-Sort declarations deterministically by source, owner, and sequence before
-resolving, so insertion order cannot change the result. Rebuild only when a
-declaration, group label, or leader list changes. Pending progression, timeout
-checks, and helper queries read the cached index without rebuilding it.
+Resolve layers in order: defaults, plugins in registration order, then user.
+Within a layer, later declarations win. Prefix overlaps stay active rather
+than shadowing. Rebuild only when a declaration or leader list changes.
+Pending progression, timeout checks, and helper queries read the cached index
+without rebuilding it.
 
 Masking, hold and timeout policy, unmatched consumption, and count/register
 ownership are specified in
@@ -190,9 +203,10 @@ migration:
 Add snapshot and integration tests for leader root and group rows, alias
 shadowing, plugin shadowing, timeout at root, group, and exact nodes, unmap and
 reload revealing lower layers, plugin removal, native operator guides, counts,
-registers, insert text, and native argument keys. Mark the two intentional
-guide changes before coding: user bindings appear, and row labels reflect the
-effective binding.
+registers, insert text, and native argument keys. Mark the intentional changes
+before coding: user bindings appear, labels reflect the effective binding,
+exact prefix collisions use layer order instead of rejection, overlapping
+prefixes wait for timeout, and leader mismatches follow the new rules.
 
 ### 2. Add the registry and built-in definitions
 
@@ -202,9 +216,10 @@ rule as they grow. Add built-in leader declarations under `keymap/defaults`,
 replacing `leader.rs`. Keep `Binding` and add source ownership plus group
 metadata in a small module if needed. Do not change WIT.
 
-Build and test this layer without wiring UI. Cover every masking and
-precedence rule, override and plugin removal, aliases, multiple leaders,
-visual groups, layered labels, candidate grouping, and every built-in target.
+Build and test this layer without wiring UI. Cover layer precedence, later
+plugin declarations winning and revealing entries when removed, overlapping
+prefixes, aliases, multiple leaders, visual groups, label fallback, candidate
+grouping, and every built-in target.
 
 ### 3. Route dispatch and helper through the registry
 
@@ -214,10 +229,13 @@ intermediate state where leader state is removed while the helper still reads
 
 Create defaults after `CommandRegistry` construction. Wire `apply_keymaps`,
 runtime mappings, plugin load, runtime plugin keymaps, and plugin removal to
-layer operations. Make `KeymapResolver` validate and resolve from the index,
-apply hold and consumption policy, and carry input modifiers. Remove leader
-fields and methods from `VimKeymap`, `vim/leader.rs`, and the `Keymap` trait.
-Dispatch only resolved `CommandId` bindings; Vim handles native fallback.
+layer operations. Drop plugin conflict rejection while keeping reserved-prefix
+and syntax validation. Report cross-plugin exact collisions through load
+warnings and the runtime warning log. Resolve from the index, apply hold,
+timeout, mismatch, and consumption policy, and carry input modifiers. Remove
+leader fields and methods from `VimKeymap`, `vim/leader.rs`, and the `Keymap`
+trait. Dispatch only resolved `CommandId` bindings; Vim handles native
+fallback.
 
 At the same cutover, change `app/keyguide.rs` to hold one pending view and
 build rows from registry candidates plus the native guide adapter. Project
@@ -234,17 +252,15 @@ hold prefixes, masking and diagnostics, and changed timeout behavior. Keep
 
 ## Tests
 
-- Registry tests: exact priority, multiple plugin exact masking, user prefix
-  masking in both directions, plugin prefix masking, default/plugin extension,
-  same-owner replacement and overlap, lower layers restored after removal,
-  load-order independence, group label layering and conflicts, masked entries
-  absent from dispatch and candidates, and revision changes clearing pending
-  state.
-- Resolver tests: root, group, and intermediate hold from every source, exact
-  timeout on a hold node, unmatched leader consumption in normal and visual,
-  insert replay without hold, non-leader replay, native argument ownership,
-  modifiers carried into dispatch and cleared, timeout selection, mode changes,
-  and deterministic candidates.
+- Registry tests: layer order, later plugin wins, removal restores each lower
+  declaration, same-owner update, prefix overlaps across every source, exact
+  collision diagnostics, label fallback, masked entries absent from dispatch
+  and candidates, and revision changes clearing pending state.
+- Resolver tests: hold prefixes from every source, exact-only, exact-plus-longer
+  timeout, mismatch runs exact and consumes its key, hold mismatch and
+  cancellation, insert replay, non-leader fallback, native argument ownership,
+  modifiers cleared on every exit including command errors, visual selection,
+  mode changes, and deterministic candidates.
 - App integration tests: every leader command and alias, visual selection,
   counts and registers, custom and multiple leaders, plugin hints and dispatch
   before and after timeout, plugin unload exposing defaults, user override and
@@ -253,25 +269,28 @@ hold prefixes, masking and diagnostics, and changed timeout behavior. Keep
 - Helper tests: effective labels after shadowing, user rows, alias split, group
   plus plugin extension, native guide overlay, ordering, special chords, delay,
   and invalidation on mapping, plugin, and reload events.
-- Existing tests keep their behavior assertions unless they cover the two
-  documented guide changes. Do not delete tests to simplify the migration.
+- Existing tests keep their claims unless a characterized policy or guide
+  change covers them. Update those tests; do not delete them.
 
 ## Risks and rejected alternatives
 
-- Masking replaces registration rejection and the helper loses its source
-  tables. Diagnostics and characterization tests are the guard. A plugin call
-  can now succeed while its binding is masked until the conflicting layer goes
-  away.
+- Later-declaration precedence replaces registration rejection and the helper
+  loses its source tables. Load order now selects plugin winners, so plugin
+  registration order must stay deterministic. Masks record their winner, and
+  plugin load reports masked plugin entries through warnings.
 - Moving leaders out of Vim can change cancellation and custom-leader edge
   cases, and carrying modifiers makes one pending owner responsible for
   clearing them. Hold, consume, and replay tests cover both boundaries.
 - Replacing flat overwrite with layers is required so removal restores shadowed
   entries. Keeping a flat vector and metadata would fail unmap and unload.
-- Migrating all Vim grammar is a larger rewrite of counts, registers, objects,
-  and visual state. The native fallback boundary stays.
+- Masking every collision participant or every lower prefix-related binding
+  was rejected. It disables working bindings and has no counterpart in VS
+  Code, Zed, or Vim.
+- Custom group label layers wait for a declaration API. Migrating all Vim
+  grammar is a larger rewrite. The native fallback boundary stays.
 - A generic expression-driven resolver copied from VS Code adds an evaluator
-  Kawi does not need. Source priority, prefixes, and explicit pending policies
-  cover the current contract.
+  Kawi does not need. Source order, timeouts, and pending policies cover the
+  current contract.
 
 Acceptance is reached when built-in leader commands resolve through
 `CommandRegistry`, no built-in timeout branch or leader pending type remains,
