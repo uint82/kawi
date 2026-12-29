@@ -2,7 +2,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::super::{app, items, key};
 use super::support::{bind_plugin, breadcrumb, hint, plugin_command, BindingSpec};
-use crate::keymap::{BindingSource, KeyContext, KeySequence};
+use crate::keymap::{KeyContext, KeySequence};
 
 #[test]
 fn keyguide_merges_plugin_mapping_with_builtin_prefix() {
@@ -99,8 +99,12 @@ fn keyguide_clears_when_plugin_prefix_is_unbound() {
     app.handle_key(key(KeyCode::Char('g'))).expect("prefix");
     assert!(items(&app).contains(&"z  Open Link".to_string()));
     let keys = KeySequence::parse("gz", &app.leaders).unwrap();
-    app.keymaps
-        .unbind_source(KeyContext::Normal, &keys, BindingSource::Plugin);
+    app.keymaps.unbind(
+        &app.commands,
+        &crate::keymap::BindingOwner::Plugin("test".to_string()),
+        KeyContext::Normal,
+        &keys,
+    );
     app.sync_keyguide();
     assert!(app.overlay_data().is_none());
 }
@@ -113,8 +117,12 @@ fn keyguide_cache_tracks_plugin_binding_changes() {
     app.handle_key(key(KeyCode::Char('g'))).expect("prefix");
     assert!(items(&app).contains(&"z  First".to_string()));
     let keys = KeySequence::parse("gz", &app.leaders).unwrap();
-    app.keymaps
-        .unbind_source(KeyContext::Normal, &keys, BindingSource::Plugin);
+    app.keymaps.unbind(
+        &app.commands,
+        &crate::keymap::BindingOwner::Plugin("test".to_string()),
+        KeyContext::Normal,
+        &keys,
+    );
     let second = plugin_command(&mut app, "test.link-two", "Second");
     bind_plugin(&mut app, BindingSpec::normal("gz", Some("Second")), second);
     app.handle_key(key(KeyCode::Char('g'))).expect("prefix");

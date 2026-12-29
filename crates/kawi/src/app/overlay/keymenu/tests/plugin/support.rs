@@ -1,6 +1,6 @@
 use crate::app::App;
 use crate::command::{CommandId, PluginCommandRegistration};
-use crate::keymap::{Binding, BindingSource, KeyContext, KeySequence};
+use crate::keymap::{Binding, BindingOwner, BindingSource, KeyContext, KeySequence};
 
 pub(super) struct BindingSpec<'a> {
     mode: KeyContext,
@@ -50,7 +50,11 @@ pub(super) fn bind_plugin(app: &mut App, spec: BindingSpec<'_>, command: Command
     let keys = KeySequence::parse(spec.keys, &app.leaders).expect("parse keys");
     let binding = Binding::new(command, spec.mode, keys, BindingSource::Plugin)
         .with_description(spec.description.map(str::to_string));
-    app.keymaps.bind(binding);
+    app.keymaps.bind(
+        &app.commands,
+        BindingOwner::Plugin("test".to_string()),
+        binding,
+    );
 }
 
 pub(super) fn breadcrumb(app: &App) -> String {

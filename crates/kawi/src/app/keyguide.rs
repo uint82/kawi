@@ -3,17 +3,10 @@ use std::time::{Duration, Instant};
 use kawi_editor::Mode;
 use kawi_tui::frame::KeyRow;
 
-use super::overlay::keymenu::{
-    chord_breadcrumb, merge_key_rows, plain_chord, plugin_hint_rows, static_guide_rows,
-};
+use super::overlay::keymenu::{chord_breadcrumb, merge_guide_rows, plain_chord, registry_rows};
 use super::App;
 use crate::keymap::{KeyChord, KeyContext, Keymap};
 use crate::vim::guide::{self, Guide};
-
-pub(super) enum PendingLeader<'a> {
-    BuiltIn(crate::leader::LeaderPath),
-    Resolver(&'a [KeyChord]),
-}
 
 pub(super) struct KeyGuideCache {
     pub(super) prefix: String,
@@ -21,29 +14,41 @@ pub(super) struct KeyGuideCache {
     pub(super) breadcrumb: String,
     pub(super) hint: Option<&'static str>,
     pub(super) rows: Vec<KeyRow>,
-    resolver: bool,
     keymap_revision: u64,
 }
 
 struct PendingGuide {
     prefix: String,
     breadcrumb: String,
-    resolver: bool,
     chords: Option<Vec<KeyChord>>,
+    is_leader: bool,
 }
 
 impl PendingGuide {
-    fn static_guide(&self, mode: Mode) -> Option<Guide> {
+    fn native_guide(&self, mode: Mode) -> Option<Guide> {
+        if self.is_leader || !mode.is_normal_state() {
+            return None;
+        }
         match &self.chords {
             Some(chords) => {
-                if !mode.is_normal_state() {
-                    return None;
-                }
                 let prefix = plain_chords_prefix(chords)?;
                 guide::guide(&prefix, mode)
             }
             None => guide::guide(&self.prefix, mode),
         }
+    }
+
+    fn rows(&self, app: &App, mode: Mode, native: Option<&Guide>) -> Vec<KeyRow> {
+        let Some(chords) = &self.chords else {
+            return native.map(native_rows).unwrap_or_default();
+        };
+        let Some(context) = KeyContext::from_mode(mode) else {
+            return Vec::new();
+        };
+        let candidates = app.keymaps.effective().candidates(context, chords);
+        let registry = registry_rows(&candidates);
+        let native = native.map(native_rows).unwrap_or_default();
+        merge_guide_rows(registry, native)
     }
 }
 
@@ -53,7 +58,7 @@ impl App {
         if !self.keyguide_enabled {
             return self.clear_keyguide();
         }
-        if self.pending_leader().is_some() {
+        if self.resolver_leader_chords().is_some() {
             self.keyguide_cache = None;
             return self.update_keyguide_visibility(now);
         }
@@ -65,19 +70,12 @@ impl App {
         let is_cached = self.keyguide_cache.as_ref().is_some_and(|cache| {
             cache.prefix == pending.prefix
                 && cache.mode == mode
-                && cache.resolver == pending.resolver
-                && (!pending.resolver || cache.keymap_revision == revision)
+                && cache.keymap_revision == revision
         });
         if !is_cached {
-            let guide = pending.static_guide(mode);
-            let hints = pending
-                .chords
-                .as_deref()
-                .map(|chords| plugin_hint_rows(self, mode, chords))
-                .unwrap_or_default();
+            let guide = pending.native_guide(mode);
             let hint = guide.as_ref().and_then(|guide| guide.hint);
-            let static_rows = guide.map(static_guide_rows).unwrap_or_default();
-            let rows = merge_key_rows(static_rows, hints);
+            let rows = pending.rows(self, mode, guide.as_ref());
             if rows.is_empty() && hint.is_none() {
                 return self.clear_keyguide();
             }
@@ -87,35 +85,27 @@ impl App {
                 breadcrumb: pending.breadcrumb,
                 hint,
                 rows,
-                resolver: pending.resolver,
                 keymap_revision: revision,
             });
         }
         self.update_keyguide_visibility(now)
     }
 
-    pub(super) fn pending_leader(&self) -> Option<PendingLeader<'_>> {
-        if let Some(path) = self.keymap.leader_path() {
-            return Some(PendingLeader::BuiltIn(path));
-        }
-        self.resolver_leader_chords().map(PendingLeader::Resolver)
-    }
-
-    pub(super) fn leader_prefix_is_incomplete(&self) -> bool {
-        let Some(PendingLeader::Resolver(chords)) = self.pending_leader() else {
-            return false;
+    pub(super) fn leader_guide_rows(&self) -> Option<(String, Vec<KeyRow>)> {
+        let mode = self.editor.mode();
+        let chords = self.resolver_leader_chords()?;
+        let pending = PendingGuide {
+            prefix: self.keymaps.pending_text()?,
+            breadcrumb: chord_breadcrumb(chords.get(1..).unwrap_or(&[])),
+            chords: Some(chords.to_vec()),
+            is_leader: true,
         };
-        let Some(context) = KeyContext::from_mode(self.editor.mode()) else {
-            return false;
-        };
-        self.keymaps.binding_at(context, chords).is_none()
+        let rows = pending.rows(self, mode, None);
+        Some((pending.breadcrumb, rows))
     }
 
     fn resolver_leader_chords(&self) -> Option<&[KeyChord]> {
         let mode = self.editor.mode();
-        if !mode.is_normal_state() {
-            return None;
-        }
         let context = KeyContext::from_mode(mode)?;
         if self.keymaps.pending_context() != Some(context) {
             return None;
@@ -130,8 +120,8 @@ impl App {
             return Some(PendingGuide {
                 prefix: prefix.to_string(),
                 breadcrumb: guide::guide_breadcrumb(prefix),
-                resolver: false,
                 chords: None,
+                is_leader: false,
             });
         }
         let context = KeyContext::from_mode(mode)?;
@@ -146,8 +136,8 @@ impl App {
         Some(PendingGuide {
             prefix,
             breadcrumb: chord_breadcrumb(chords),
-            resolver: true,
             chords: Some(chords.to_vec()),
+            is_leader: false,
         })
     }
 
@@ -178,6 +168,21 @@ impl App {
         self.keyguide_cache = None;
         changed
     }
+}
+
+fn native_rows(guide: &Guide) -> Vec<KeyRow> {
+    guide
+        .rows
+        .iter()
+        .map(|row| {
+            let mut label = row.key.to_string();
+            for alias in row.aliases {
+                label.push('/');
+                label.push(*alias);
+            }
+            KeyRow::new(label, row.description)
+        })
+        .collect()
 }
 
 fn plain_chords_prefix(chords: &[KeyChord]) -> Option<String> {
