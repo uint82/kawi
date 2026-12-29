@@ -195,8 +195,10 @@ migration:
   input barrier is defined in `docs/design/plugin-macro-input-ordering.md`.
 - Before phase 3, run the ignored release
   `keymap_plugin_edit_latency_spike` test on the pre-change and cutover trees
-  on the same machine. Record p99 results. Block cutover if the added p99
-  regresses beyond baseline noise or exceeds `KEY_ADDED_LIMIT`.
+  on the same machine. Record p99 results in
+  [Keybinding registry latency](keybinding-registry-latency.md). Block cutover
+  if the added p99 regresses beyond baseline noise or exceeds
+  `KEY_ADDED_LIMIT`.
 
 ### 1. Characterize current behavior
 
