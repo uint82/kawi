@@ -101,6 +101,16 @@ impl App {
         self.resolver_leader_chords().map(PendingLeader::Resolver)
     }
 
+    pub(super) fn leader_prefix_is_incomplete(&self) -> bool {
+        let Some(PendingLeader::Resolver(chords)) = self.pending_leader() else {
+            return false;
+        };
+        let Some(context) = KeyContext::from_mode(self.editor.mode()) else {
+            return false;
+        };
+        self.keymaps.binding_at(context, chords).is_none()
+    }
+
     fn resolver_leader_chords(&self) -> Option<&[KeyChord]> {
         let mode = self.editor.mode();
         if !mode.is_normal_state() {

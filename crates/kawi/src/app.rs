@@ -1877,7 +1877,7 @@ impl App {
     }
 
     fn mapping_wait_timeout(&self) -> Option<Duration> {
-        if self.synthetic.is_active() {
+        if self.synthetic.is_active() || self.leader_prefix_is_incomplete() {
             return None;
         }
         self.keymaps.timeout_in(Instant::now())
@@ -1890,6 +1890,12 @@ impl App {
         let context = KeyContext::from_mode(self.editor.mode());
         if context != self.keymaps.pending_context() {
             self.keymaps.clear_pending();
+            return Ok(None);
+        }
+        // Built-in leader commands wait indefinitely for the next key. Timing
+        // out here would hand the sequence to Vim and drop plugin mappings
+        // that the helper was still advertising.
+        if self.leader_prefix_is_incomplete() {
             return Ok(None);
         }
         match self.keymaps.take_timeout(Instant::now()) {
