@@ -1,8 +1,8 @@
 # Keybinding registry resolution semantics
 
-Status: Proposed, 2026-12-29.
+Status: Implemented, 2026-12-30.
 
-Normative rules for the layered registry planned in
+Normative rules for the layered registry in
 [Unified keybinding registry](keybinding-registry.md). The effective index is
 the only source for both dispatch and helper candidates.
 

@@ -1,6 +1,6 @@
 # Unified keybinding registry
 
-Status: Proposed, 2026-12-29.
+Status: Implemented, 2026-12-30.
 
 ## Problem
 
