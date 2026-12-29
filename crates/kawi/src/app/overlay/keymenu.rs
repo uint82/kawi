@@ -2,10 +2,18 @@ use kawi_tui::frame::{KeyColumn, KeyMenu, KeyRow, Rect};
 use kawi_tui::overlay::PANEL_BORDER;
 use kawi_tui::text::display_width;
 
+mod merge;
+mod rows;
+
+pub(crate) use merge::{chord_breadcrumb, merge_key_rows, plain_chord, resolver_leader_breadcrumb};
+pub(crate) use rows::{
+    plugin_hint_rows, resolver_leader_path, static_guide_rows, static_leader_rows,
+};
+
+use super::super::keyguide::PendingLeader;
 use super::super::App;
 use super::OverlayData;
-use crate::leader::{self, LeaderPath};
-use crate::vim::guide::GuideRow;
+use crate::leader::LeaderPath;
 
 const KEYMENU_MAX_WIDTH: usize = 72;
 const SINGLE_COLUMN_LIMIT: usize = 10;
@@ -21,7 +29,7 @@ pub(crate) struct KeyMenuData {
     title: &'static str,
     breadcrumb: String,
     hint: Option<&'static str>,
-    rows: Vec<KeyRow<'static>>,
+    rows: Vec<KeyRow>,
     columns: Vec<KeyColumn>,
 }
 
@@ -40,10 +48,26 @@ impl KeyMenuData {
 
 impl App {
     pub(super) fn leader_overlay(&self) -> Option<OverlayData<'_>> {
-        let path = self.pending_leader_path()?;
-        let visual = self.editor.mode().is_visual();
-        let rows = leader_rows(path, visual);
-        let breadcrumb = leader_breadcrumb(path);
+        let pending = self.pending_leader()?;
+        let mode = self.editor.mode();
+        let (path, breadcrumb, chords) = match pending {
+            PendingLeader::BuiltIn(path) => (Some(path), leader_breadcrumb(path), None),
+            PendingLeader::Resolver(chords) => (
+                resolver_leader_path(chords, mode.is_visual()),
+                resolver_leader_breadcrumb(chords),
+                Some(chords),
+            ),
+        };
+        let static_rows = path
+            .map(|path| static_leader_rows(path, mode.is_visual()))
+            .unwrap_or_default();
+        let plugin_rows = chords
+            .map(|chords| plugin_hint_rows(self, mode, chords))
+            .unwrap_or_default();
+        let rows = merge_key_rows(static_rows, plugin_rows);
+        if rows.is_empty() {
+            return None;
+        }
         let hint = None;
         let area = self.window_area();
         let columns = keymenu_columns(&rows, keymenu_width_limit(area));
@@ -88,19 +112,6 @@ impl App {
     }
 }
 
-fn leader_rows(path: LeaderPath, visual: bool) -> Vec<KeyRow<'static>> {
-    match path {
-        LeaderPath::Root => leader::groups(visual)
-            .map(|group| key_row(group.key, &[], group.label))
-            .collect(),
-        LeaderPath::Group(group) => group
-            .commands
-            .iter()
-            .map(|command| key_row(command.key, command.aliases, command.label))
-            .collect(),
-    }
-}
-
 fn leader_breadcrumb(path: LeaderPath) -> String {
     match path {
         LeaderPath::Root => String::new(),
@@ -108,19 +119,7 @@ fn leader_breadcrumb(path: LeaderPath) -> String {
     }
 }
 
-pub(crate) fn guide_key_row(row: GuideRow) -> KeyRow<'static> {
-    key_row(row.key, row.aliases, row.description)
-}
-
-fn key_row(key: char, aliases: &'static [char], description: &'static str) -> KeyRow<'static> {
-    KeyRow {
-        key,
-        aliases,
-        description,
-    }
-}
-
-fn keymenu_columns(rows: &[KeyRow<'_>], max_width: usize) -> Vec<KeyColumn> {
+fn keymenu_columns(rows: &[KeyRow], max_width: usize) -> Vec<KeyColumn> {
     let key_width = keymenu_key_width(rows);
     let single = build_columns(rows, 1, key_width);
     if rows.len() <= SINGLE_COLUMN_LIMIT {
@@ -134,11 +133,11 @@ fn keymenu_columns(rows: &[KeyRow<'_>], max_width: usize) -> Vec<KeyColumn> {
     }
 }
 
-fn keymenu_key_width(rows: &[KeyRow<'_>]) -> usize {
+fn keymenu_key_width(rows: &[KeyRow]) -> usize {
     rows.iter().map(KeyRow::key_width).max().unwrap_or(1).max(1)
 }
 
-fn build_columns(rows: &[KeyRow<'_>], count: usize, key_width: usize) -> Vec<KeyColumn> {
+fn build_columns(rows: &[KeyRow], count: usize, key_width: usize) -> Vec<KeyColumn> {
     let per_column = rows.len().div_ceil(count).max(1);
     let description_offset = key_width.saturating_add(KEY_DESCRIPTION_GAP);
     let mut offset = 0;
@@ -147,7 +146,7 @@ fn build_columns(rows: &[KeyRow<'_>], count: usize, key_width: usize) -> Vec<Key
         .map(|(index, chunk)| {
             let description_width = chunk
                 .iter()
-                .map(|row| display_width(row.description))
+                .map(|row| display_width(&row.description))
                 .max()
                 .unwrap_or(0);
             let width = description_offset.saturating_add(description_width);

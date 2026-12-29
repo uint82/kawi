@@ -99,7 +99,7 @@ impl KeyChord {
         }
     }
 
-    fn display(self) -> String {
+    pub(crate) fn display(self) -> String {
         let mut text = String::new();
         if self.ctrl {
             text.push_str("C-");

@@ -3,28 +3,46 @@ use std::time::{Duration, Instant};
 use kawi_editor::Mode;
 use kawi_tui::frame::KeyRow;
 
-use super::overlay::keymenu::guide_key_row;
+use super::overlay::keymenu::{
+    chord_breadcrumb, merge_key_rows, plain_chord, plugin_hint_rows, static_guide_rows,
+};
 use super::App;
-use crate::keymap::{KeyChord, KeyCodeSpec, KeyContext, Keymap};
-use crate::leader::{self, LeaderPath};
+use crate::keymap::{KeyChord, KeyContext, Keymap};
 use crate::vim::guide::{self, Guide};
+
+pub(super) enum PendingLeader<'a> {
+    BuiltIn(crate::leader::LeaderPath),
+    Resolver(&'a [KeyChord]),
+}
 
 pub(super) struct KeyGuideCache {
     pub(super) prefix: String,
     pub(super) mode: Mode,
     pub(super) breadcrumb: String,
     pub(super) hint: Option<&'static str>,
-    pub(super) rows: Vec<KeyRow<'static>>,
+    pub(super) rows: Vec<KeyRow>,
+    resolver: bool,
+    keymap_revision: u64,
 }
 
-impl KeyGuideCache {
-    fn new(prefix: &str, mode: Mode, guide: Guide) -> Self {
-        Self {
-            prefix: prefix.to_string(),
-            mode,
-            breadcrumb: guide::guide_breadcrumb(prefix),
-            hint: guide.hint,
-            rows: guide.rows.into_iter().map(guide_key_row).collect(),
+struct PendingGuide {
+    prefix: String,
+    breadcrumb: String,
+    resolver: bool,
+    chords: Option<Vec<KeyChord>>,
+}
+
+impl PendingGuide {
+    fn static_guide(&self, mode: Mode) -> Option<Guide> {
+        match &self.chords {
+            Some(chords) => {
+                if !mode.is_normal_state() {
+                    return None;
+                }
+                let prefix = plain_chords_prefix(chords)?;
+                guide::guide(&prefix, mode)
+            }
+            None => guide::guide(&self.prefix, mode),
         }
     }
 }
@@ -35,35 +53,65 @@ impl App {
         if !self.keyguide_enabled {
             return self.clear_keyguide();
         }
-        if self.pending_leader_path().is_some() {
+        if self.pending_leader().is_some() {
             self.keyguide_cache = None;
             return self.update_keyguide_visibility(now);
         }
         let mode = self.editor.mode();
-        let Some(prefix) = self.keymap.pending_keys() else {
+        let Some(pending) = self.pending_keyguide(mode) else {
             return self.clear_keyguide();
         };
-        if !self
-            .keyguide_cache
-            .as_ref()
-            .is_some_and(|cache| cache.prefix == prefix && cache.mode == mode)
-        {
-            let Some(guide) = guide::guide(prefix, mode) else {
+        let revision = self.keymaps.revision();
+        let is_cached = self.keyguide_cache.as_ref().is_some_and(|cache| {
+            cache.prefix == pending.prefix
+                && cache.mode == mode
+                && cache.resolver == pending.resolver
+                && (!pending.resolver || cache.keymap_revision == revision)
+        });
+        if !is_cached {
+            let guide = pending.static_guide(mode);
+            let hints = pending
+                .chords
+                .as_deref()
+                .map(|chords| plugin_hint_rows(self, mode, chords))
+                .unwrap_or_default();
+            let hint = guide.as_ref().and_then(|guide| guide.hint);
+            let static_rows = guide.map(static_guide_rows).unwrap_or_default();
+            let rows = merge_key_rows(static_rows, hints);
+            if rows.is_empty() && hint.is_none() {
                 return self.clear_keyguide();
-            };
-            self.keyguide_cache = Some(KeyGuideCache::new(prefix, mode, guide));
+            }
+            self.keyguide_cache = Some(KeyGuideCache {
+                prefix: pending.prefix,
+                mode,
+                breadcrumb: pending.breadcrumb,
+                hint,
+                rows,
+                resolver: pending.resolver,
+                keymap_revision: revision,
+            });
         }
         self.update_keyguide_visibility(now)
     }
 
-    pub(super) fn pending_leader_path(&self) -> Option<LeaderPath> {
-        // TODO: unify built-in leader sequences with the keymap resolver when expanding the plugin API.
-        self.keymap
-            .leader_path()
-            .or_else(|| self.resolver_leader_path())
+    pub(super) fn pending_leader(&self) -> Option<PendingLeader<'_>> {
+        if let Some(path) = self.keymap.leader_path() {
+            return Some(PendingLeader::BuiltIn(path));
+        }
+        self.resolver_leader_chords().map(PendingLeader::Resolver)
     }
 
-    fn resolver_leader_path(&self) -> Option<LeaderPath> {
+    pub(super) fn leader_prefix_is_incomplete(&self) -> bool {
+        let Some(PendingLeader::Resolver(chords)) = self.pending_leader() else {
+            return false;
+        };
+        let Some(context) = KeyContext::from_mode(self.editor.mode()) else {
+            return false;
+        };
+        self.keymaps.binding_at(context, chords).is_none()
+    }
+
+    fn resolver_leader_chords(&self) -> Option<&[KeyChord]> {
         let mode = self.editor.mode();
         if !mode.is_normal_state() {
             return None;
@@ -72,18 +120,35 @@ impl App {
         if self.keymaps.pending_context() != Some(context) {
             return None;
         }
-        let (leader, rest) = self.keymaps.pending_chords().split_first()?;
-        if !self.leaders.contains(leader) {
+        let chords = self.keymaps.pending_chords();
+        let (leader, _) = chords.split_first()?;
+        self.leaders.contains(leader).then_some(chords)
+    }
+
+    fn pending_keyguide(&self, mode: Mode) -> Option<PendingGuide> {
+        if let Some(prefix) = self.keymap.pending_keys() {
+            return Some(PendingGuide {
+                prefix: prefix.to_string(),
+                breadcrumb: guide::guide_breadcrumb(prefix),
+                resolver: false,
+                chords: None,
+            });
+        }
+        let context = KeyContext::from_mode(mode)?;
+        if self.keymaps.pending_context() != Some(context) {
             return None;
         }
-        let Some((group_key, _)) = rest.split_first() else {
-            return Some(LeaderPath::Root);
-        };
-        let group = leader::group(plain_chord(*group_key)?)?;
-        if mode.is_visual() && !group.visual {
+        let chords = self.keymaps.pending_chords();
+        if chords.is_empty() {
             return None;
         }
-        Some(LeaderPath::Group(group))
+        let prefix = self.keymaps.pending_text()?;
+        Some(PendingGuide {
+            prefix,
+            breadcrumb: chord_breadcrumb(chords),
+            resolver: true,
+            chords: Some(chords.to_vec()),
+        })
     }
 
     pub(super) fn keyguide_wait_timeout(&self) -> Option<Duration> {
@@ -115,12 +180,14 @@ impl App {
     }
 }
 
-fn plain_chord(chord: KeyChord) -> Option<char> {
-    if chord.ctrl || chord.alt {
-        return None;
+fn plain_chords_prefix(chords: &[KeyChord]) -> Option<String> {
+    let mut prefix = String::new();
+    for chord in chords {
+        let character = plain_chord(*chord)?;
+        if character.is_ascii_digit() {
+            return None;
+        }
+        prefix.push(character);
     }
-    match chord.code {
-        KeyCodeSpec::Char(character) => Some(character),
-        _ => None,
-    }
+    (!prefix.is_empty()).then_some(prefix)
 }

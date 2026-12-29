@@ -5,11 +5,7 @@ use super::super::{keymenu_columns, keymenu_rect, KEYGUIDE_TITLE, LEADER_TITLE};
 #[test]
 fn short_menus_use_one_column() {
     let rows: Vec<KeyRow> = ('a'..='j')
-        .map(|key| KeyRow {
-            key,
-            aliases: &[],
-            description: "item",
-        })
+        .map(|key| KeyRow::new(key.to_string(), "item"))
         .collect();
     let columns = keymenu_columns(&rows, 58);
     assert_eq!(columns.len(), 1);
@@ -19,11 +15,7 @@ fn short_menus_use_one_column() {
 #[test]
 fn growing_menus_use_two_columns() {
     let rows: Vec<KeyRow> = ('a'..='k')
-        .map(|key| KeyRow {
-            key,
-            aliases: &[],
-            description: "item",
-        })
+        .map(|key| KeyRow::new(key.to_string(), "item"))
         .collect();
     let columns = keymenu_columns(&rows, 58);
     assert_eq!(columns.len(), 2);
@@ -36,11 +28,7 @@ fn growing_menus_use_two_columns() {
 #[test]
 fn wide_two_column_menus_fall_back_to_one_column() {
     let rows: Vec<KeyRow> = ('a'..='k')
-        .map(|key| KeyRow {
-            key,
-            aliases: &[],
-            description: "abcdefghijklmnopqrstuvwxyz1234",
-        })
+        .map(|key| KeyRow::new(key.to_string(), "abcdefghijklmnopqrstuvwxyz1234"))
         .collect();
     let columns = keymenu_columns(&rows, 58);
     assert_eq!(columns.len(), 1);
@@ -48,18 +36,7 @@ fn wide_two_column_menus_fall_back_to_one_column() {
 
 #[test]
 fn menu_is_right_aligned_above_the_bottom_edge() {
-    let rows = [
-        KeyRow {
-            key: 'f',
-            aliases: &[],
-            description: "find",
-        },
-        KeyRow {
-            key: 'v',
-            aliases: &[],
-            description: "git",
-        },
-    ];
+    let rows = [KeyRow::new("f", "find"), KeyRow::new("v", "git")];
     let columns = keymenu_columns(&rows, 58);
     let rect = keymenu_rect(Rect::new(0, 0, 80, 24), LEADER_TITLE, "", None, &columns);
     assert_eq!(rect.width, 9);
@@ -70,11 +47,7 @@ fn menu_is_right_aligned_above_the_bottom_edge() {
 
 #[test]
 fn aliases_widen_the_key_column() {
-    let rows = [KeyRow {
-        key: 'f',
-        aliases: &['p'],
-        description: "project files",
-    }];
+    let rows = [KeyRow::new("f/p", "project files")];
     let columns = keymenu_columns(&rows, 58);
     assert_eq!(columns[0].key_width, 3);
     assert_eq!(columns[0].description_offset, 5);
