@@ -181,7 +181,7 @@ impl ColumnRenderer<'_> {
                 width: self.width,
                 top: self.top,
             };
-            renderer.draw(out, *row, offset)?;
+            renderer.draw(out, row, offset)?;
         }
         Ok(())
     }
@@ -196,10 +196,10 @@ struct RowRenderer<'a> {
 }
 
 impl RowRenderer<'_> {
-    fn draw(&self, out: &mut Surface, row: KeyRow<'_>, offset: usize) -> Result<()> {
+    fn draw(&self, out: &mut Surface, row: &KeyRow, offset: usize) -> Result<()> {
         self.move_to(out, offset)?;
         self.write_key(out, row)?;
-        self.write_description(out, row.description)?;
+        self.write_description(out, &row.description)?;
         paint::restore_base(out, self.theme);
         Ok(())
     }
@@ -223,11 +223,10 @@ impl RowRenderer<'_> {
         Ok(())
     }
 
-    fn write_key(&self, out: &mut Surface, row: KeyRow<'_>) -> Result<()> {
+    fn write_key(&self, out: &mut Surface, row: &KeyRow) -> Result<()> {
         paint::apply_colors(out, key_color(self.theme), self.theme.float_background);
         out.set_bold(true);
-        let label = row.key_label();
-        let label = truncate_to_display_width(&label, self.width);
+        let label = truncate_to_display_width(row.key_label(), self.width);
         write!(out, "{label}").context("write key menu key")?;
         let description_offset = self.column.description_offset.min(self.width);
         write_spaces(out, description_offset.saturating_sub(display_width(label)))?;

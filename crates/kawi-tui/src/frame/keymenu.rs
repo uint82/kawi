@@ -1,38 +1,35 @@
 use super::Rect;
-use crate::text::char_width;
+use crate::text::display_width;
 
 pub struct KeyMenu<'a> {
     pub rect: Rect,
     pub title: &'a str,
     pub breadcrumb: &'a str,
     pub hint: Option<&'a str>,
-    pub rows: &'a [KeyRow<'a>],
+    pub rows: &'a [KeyRow],
     pub columns: &'a [KeyColumn],
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct KeyRow<'a> {
-    pub key: char,
-    pub aliases: &'a [char],
-    pub description: &'a str,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyRow {
+    pub key: String,
+    pub description: String,
 }
 
-impl KeyRow<'_> {
-    pub fn key_label(&self) -> String {
-        let mut label = self.key.to_string();
-        for alias in self.aliases {
-            label.push('/');
-            label.push(*alias);
+impl KeyRow {
+    pub fn new(key: impl Into<String>, description: impl Into<String>) -> Self {
+        Self {
+            key: key.into(),
+            description: description.into(),
         }
-        label
+    }
+
+    pub fn key_label(&self) -> &str {
+        &self.key
     }
 
     pub fn key_width(&self) -> usize {
-        self.aliases
-            .iter()
-            .fold(char_width(self.key), |width, alias| {
-                width.saturating_add(char_width(*alias)).saturating_add(1)
-            })
+        display_width(&self.key).max(1)
     }
 }
 

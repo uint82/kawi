@@ -19,6 +19,7 @@ pub(crate) struct KeymapResolver {
     pending_context: Option<KeyContext>,
     pending_since: Option<Instant>,
     timeout: Duration,
+    revision: u64,
 }
 
 impl KeymapResolver {
@@ -29,6 +30,7 @@ impl KeymapResolver {
             pending_context: None,
             pending_since: None,
             timeout: DEFAULT_MAP_TIMEOUT,
+            revision: 0,
         }
     }
 
@@ -36,8 +38,13 @@ impl KeymapResolver {
         &self.bindings
     }
 
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
     pub(crate) fn set_bindings(&mut self, bindings: Vec<Binding>) {
         self.bindings = bindings;
+        self.revision = self.revision.wrapping_add(1);
         self.clear_pending();
     }
 
@@ -58,12 +65,14 @@ impl KeymapResolver {
         } else {
             self.bindings.push(binding);
         }
+        self.revision = self.revision.wrapping_add(1);
         self.clear_pending();
     }
 
     pub(crate) fn unbind(&mut self, mode: KeyContext, keys: &KeySequence) {
         self.bindings
             .retain(|binding| binding.mode != mode || binding.keys != *keys);
+        self.revision = self.revision.wrapping_add(1);
         self.clear_pending();
     }
 
@@ -76,6 +85,7 @@ impl KeymapResolver {
         self.bindings.retain(|binding| {
             binding.mode != mode || binding.keys != *keys || binding.source != source
         });
+        self.revision = self.revision.wrapping_add(1);
         self.clear_pending();
     }
 

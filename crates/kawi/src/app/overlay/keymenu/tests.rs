@@ -6,6 +6,7 @@ use kawi_editor::Mode;
 use crate::keymap::Flavor;
 
 mod layout;
+mod plugin;
 
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
