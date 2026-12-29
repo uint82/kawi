@@ -9,7 +9,7 @@ use super::super::App;
 use crate::command::CommandId;
 use crate::keymap::config::KeymapLoad;
 use crate::keymap::{
-    default_leaders, Binding, BindingSource, Flavor, KeyChord, KeyContext, KeySequence, Keymap,
+    default_leaders, Binding, BindingSource, Flavor, KeyChord, KeyContext, KeySequence,
 };
 
 fn app() -> App {
@@ -181,7 +181,10 @@ fn flavor_change_preserves_configured_leader() {
         warnings: Vec::new(),
     });
     app.apply_flavor(Flavor::Vim).unwrap();
-    assert!(app.keymap.is_leader_prefix(key(','), Mode::Normal));
+    assert!(app
+        .keymaps
+        .effective()
+        .has_prefix(crate::keymap::KeyContext::Normal, &[comma]));
 }
 
 #[test]

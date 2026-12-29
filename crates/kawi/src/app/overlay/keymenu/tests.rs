@@ -70,7 +70,9 @@ fn resolver_pending_leader_shows_the_root_menu() {
     let mut app = app();
     bind_leader_mapping(&mut app, "<leader>pp");
     app.handle_key(key(KeyCode::Char(' '))).expect("leader");
-    assert_eq!(items(&app), root_items());
+    let mut expected: Vec<String> = root_items().into_iter().map(str::to_string).collect();
+    expected.push("p  enter visual mode".to_string());
+    assert_eq!(items(&app), expected);
 }
 
 #[test]

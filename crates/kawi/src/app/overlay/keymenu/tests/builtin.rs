@@ -166,39 +166,41 @@ fn operator_argument_key_deletes_to_target() {
 }
 
 #[test]
-fn leader_picker_leaves_pending_count_for_the_next_motion() {
+fn leader_picker_clears_pending_count_before_the_next_motion() {
     let mut app = lines_app("a\nb\nc\nd\n");
     press(&mut app, "3 ff");
     assert!(app.picker.is_some());
     app.handle_key(escape()).unwrap();
     press(&mut app, "dd");
-    assert_eq!(app.editor.text_lines(), ["d"]);
+    assert_eq!(app.editor.text_lines(), ["b", "c", "d"]);
 }
 
 #[test]
-fn leader_picker_leaves_pending_register_for_the_next_yank() {
+fn leader_picker_clears_pending_register_before_the_next_yank() {
     let mut app = lines_app("alpha\nbeta\n");
     press(&mut app, "\"a ff");
     app.handle_key(escape()).unwrap();
     press(&mut app, "yy");
     press(&mut app, "\"ap");
-    assert_eq!(app.editor.text_lines(), ["alpha", "alpha", "beta"]);
+    assert_eq!(app.editor.text_lines(), ["alpha", "beta"]);
 }
 
 #[test]
-fn count_before_configured_leader_mapping_uses_builtin_command() {
-    let mut app = app();
+fn count_is_cleared_when_configured_leader_mapping_runs() {
+    let mut app = lines_app("a\nb\nc\nd\n");
     execute(&mut app, "nmap <leader>ff none");
     press(&mut app, "3 ff");
-    assert!(app.picker.is_some());
+    assert!(app.picker.is_none());
+    press(&mut app, "dd");
+    assert_eq!(app.editor.text_lines(), ["b", "c", "d"]);
 }
 
 #[test]
-fn noop_mapping_leaves_pending_register_for_the_next_yank() {
+fn noop_mapping_clears_pending_register_before_the_next_yank() {
     let mut app = lines_app("alpha\nbeta\n");
     execute(&mut app, "nmap <leader>xx none");
     press(&mut app, "\"a xx");
     press(&mut app, "yy");
     press(&mut app, "\"ap");
-    assert_eq!(app.editor.text_lines(), ["alpha", "alpha", "beta"]);
+    assert_eq!(app.editor.text_lines(), ["alpha", "beta"]);
 }

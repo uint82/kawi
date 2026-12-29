@@ -7,7 +7,6 @@ mod file_views;
 mod fold_view;
 mod ipc;
 mod keymap;
-mod leader;
 mod mouse;
 mod options;
 mod persist;

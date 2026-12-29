@@ -5,7 +5,7 @@ use kawi_plugin::KeyMode;
 use self::support::*;
 use super::common::{app, invoke_plugin_args, temp_dir};
 use crate::app::App;
-use crate::keymap::{Binding, BindingSource, KeyContext, KeySequence};
+use crate::keymap::{Binding, BindingOwner, BindingSource, KeyContext, KeySequence};
 
 mod capabilities;
 mod chords;
@@ -51,26 +51,25 @@ fn startup_registers_every_command_and_default_keymap() {
 }
 
 #[test]
-fn prefix_mapping_keeps_commands_and_change_keymaps_and_reports_first_key() {
+fn prefix_mapping_keeps_every_plugin_keymap() {
     let root = temp_dir("surround-prefix-conflict");
     install_plugin(&root);
     let mut app = app();
     let user_command = app.commands.find("none").expect("builtin command");
     for mode in [KeyContext::Normal, KeyContext::Visual] {
         let keys = KeySequence::parse("<leader>u", &app.leaders).unwrap();
-        app.keymaps
-            .bind(Binding::new(user_command, mode, keys, BindingSource::User));
+        app.keymaps.bind(
+            &app.commands,
+            crate::keymap::BindingOwner::User,
+            Binding::new(user_command, mode, keys, BindingSource::User),
+        );
     }
     load(&mut app, &root);
     finish_startup(&mut app);
-    wait_until(&mut app, |app| app.last_message() == Some(PREFIX_WARNING));
 
+    assert_eq!(app.last_message(), None);
     assert_commands(&app);
-    let registered = app.plugins.registered_keymaps(PLUGIN);
-    assert_eq!(registered.len(), 14);
-    assert!(registered
-        .iter()
-        .all(|keymap| keymap.command.starts_with("surround.change-")));
+    assert_eq!(app.plugins.registered_keymaps(PLUGIN).len(), 30);
     let change_keys = KeySequence::parse("<leader>U(", &app.leaders).unwrap();
     assert_eq!(
         app.keymaps
@@ -81,7 +80,13 @@ fn prefix_mapping_keeps_commands_and_change_keymaps_and_reports_first_key() {
     );
     let delete_keys = KeySequence::parse("<leader>ud", &app.leaders).unwrap();
     for mode in [KeyContext::Normal, KeyContext::Visual] {
-        assert!(app.keymaps.binding_at(mode, delete_keys.chords()).is_none());
+        assert_eq!(
+            app.keymaps
+                .binding_at(mode, delete_keys.chords())
+                .expect("delete keymap")
+                .source,
+            BindingSource::Plugin
+        );
     }
     let user_keys = KeySequence::parse("<leader>u", &app.leaders).unwrap();
     for mode in [KeyContext::Normal, KeyContext::Visual] {
@@ -96,24 +101,28 @@ fn prefix_mapping_keeps_commands_and_change_keymaps_and_reports_first_key() {
 }
 
 #[test]
-fn exact_user_mapping_fails_only_that_keymap_and_later_bindings_continue() {
+fn exact_user_mapping_shadows_only_its_plugin_keymap() {
     let root = temp_dir("surround-exact-conflict");
     install_plugin(&root);
     let mut app = app();
     let user_command = app.commands.find("none").expect("builtin command");
     let user_keys = KeySequence::parse("<leader>u(", &app.leaders).unwrap();
-    app.keymaps.bind(Binding::new(
-        user_command,
-        KeyContext::Normal,
-        user_keys.clone(),
-        BindingSource::User,
-    ));
+    app.keymaps.bind(
+        &app.commands,
+        BindingOwner::User,
+        Binding::new(
+            user_command,
+            KeyContext::Normal,
+            user_keys.clone(),
+            BindingSource::User,
+        ),
+    );
     load(&mut app, &root);
     finish_startup(&mut app);
-    wait_until(&mut app, |app| app.last_message() == Some(EXACT_WARNING));
 
+    assert_eq!(app.last_message(), None);
     assert_commands(&app);
-    assert_eq!(app.plugins.registered_keymaps(PLUGIN).len(), 29);
+    assert_eq!(app.plugins.registered_keymaps(PLUGIN).len(), 30);
     let normal_binding = app
         .keymaps
         .binding_at(KeyContext::Normal, user_keys.chords())

@@ -7,10 +7,13 @@ use kawi_plugin::{
     PluginCatalog, PluginCommand, PluginHost, PluginLock,
 };
 
+use super::runtime::PluginBinding;
 use super::{PluginCommandTarget, PluginRuntime};
 use crate::command::{CommandId, CommandRegistry, PluginCommandRegistration};
 use crate::keymap::KeyChord;
-use crate::keymap::{has_reserved_prefix, Binding, BindingSource, KeyContext, KeymapResolver};
+use crate::keymap::{
+    has_reserved_prefix, Binding, BindingOwner, BindingSource, KeyContext, KeymapResolver,
+};
 
 pub(crate) struct PluginLoadContext<'a> {
     pub(crate) installed: &'a Path,
@@ -29,7 +32,7 @@ pub(crate) struct PluginLoadContext<'a> {
 impl PluginRuntime {
     pub(crate) fn load(&mut self, context: PluginLoadContext<'_>, enabled: bool) -> Vec<String> {
         if !enabled {
-            self.clear_all_runtime_keymaps(context.keymaps);
+            self.clear_all_runtime_keymaps(context.commands, context.keymaps);
             self.clear_all_runtime_commands(context.commands, context.keymaps);
             self.clear_all_autocmds();
             self.host = None;
@@ -85,7 +88,7 @@ impl PluginRuntime {
         leaders: &[KeyChord],
     ) -> Vec<String> {
         let mut warnings = Vec::new();
-        self.clear_all_runtime_keymaps(keymaps);
+        self.clear_all_runtime_keymaps(commands, keymaps);
         self.clear_all_runtime_commands(commands, keymaps);
         self.clear_all_autocmds();
         let removed = self
@@ -95,12 +98,10 @@ impl PluginRuntime {
             .map(|plugin| plugin.manifest.name.clone())
             .collect::<Vec<_>>();
         for plugin in removed {
+            keymaps.remove_plugin(commands, &plugin);
             commands.remove_plugin(&plugin);
         }
-        let previous = std::mem::take(&mut self.bindings);
-        for binding in &previous {
-            keymaps.unbind_source(binding.mode, &binding.keys, BindingSource::Plugin);
-        }
+        self.bindings.clear();
         self.targets.clear();
         self.free_targets.clear();
         let mut bindings = Vec::new();
@@ -129,7 +130,7 @@ impl PluginRuntime {
                             accepts_args: false,
                         }));
                         let (mut plugin_bindings, mut binding_warnings) =
-                            plugin_bindings(plugin, contribution, id, leaders, keymaps);
+                            plugin_bindings(plugin, contribution, id, leaders);
                         bindings.append(&mut plugin_bindings);
                         warnings.append(&mut binding_warnings);
                     }
@@ -137,8 +138,22 @@ impl PluginRuntime {
                 }
             }
         }
-        for binding in &bindings {
-            keymaps.bind(binding.clone());
+        for owned in &bindings {
+            if let Some(BindingOwner::Plugin(other)) =
+                keymaps.owner_at(owned.binding.mode, owned.binding.keys.chords())
+            {
+                if other != &owned.plugin {
+                    warnings.push(format!(
+                        "{}: keybinding {} shadows plugin {}",
+                        owned.plugin, owned.binding.keys, other
+                    ));
+                }
+            }
+            keymaps.bind(
+                commands,
+                BindingOwner::Plugin(owned.plugin.clone()),
+                owned.binding.clone(),
+            );
         }
         self.bindings = bindings;
         warnings
@@ -251,8 +266,7 @@ fn plugin_bindings(
     contribution: &PluginCommand,
     command: CommandId,
     leaders: &[KeyChord],
-    keymaps: &KeymapResolver,
-) -> (Vec<Binding>, Vec<String>) {
+) -> (Vec<PluginBinding>, Vec<String>) {
     let mut bindings = Vec::new();
     let mut warnings = Vec::new();
     let description = command_description(contribution);
@@ -275,17 +289,11 @@ fn plugin_bindings(
                             ));
                             continue;
                         }
-                        if keymaps.has_user_prefix_conflict(context, keys.chords()) {
-                            warnings.push(format!(
-                                "{}: keybinding conflicts with a user mapping: {sequence}",
-                                plugin.path.display()
-                            ));
-                            continue;
-                        }
-                        bindings.push(
-                            Binding::new(command, context, keys, BindingSource::Plugin)
+                        bindings.push(PluginBinding {
+                            plugin: plugin.manifest.name.clone(),
+                            binding: Binding::new(command, context, keys, BindingSource::Plugin)
                                 .with_description(Some(description.clone())),
-                        );
+                        });
                     }
                 }
                 Err(error) => warnings.push(format!(

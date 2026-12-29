@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::super::binding::{binding_description, Binding, KeyContext};
+use super::super::binding::{binding_description, Binding, BindingSource, KeyContext};
 use super::super::chord::{KeyChord, KeySequence};
 use super::super::declaration::{BindingOwner, Declaration, GroupLabel};
 use super::index::{
@@ -117,6 +117,7 @@ fn empty_node() -> PrefixNode {
     PrefixNode {
         binding: None,
         label: String::new(),
+        source: BindingSource::Default,
         policy: PendingPolicy::Immediate,
         children: Vec::new(),
     }
@@ -136,6 +137,7 @@ fn finalize_context(
             .find(|label| label.mode == context && label.keys.chords() == keys.as_slice())
             .map(|label| label.label.as_str());
         node.label = label_for(context, keys, node, active, group_label, commands);
+        node.source = source_for(context, keys, node, active, group_label);
         node.policy = policy_for(context, keys, node, leaders);
     }
 }
@@ -157,6 +159,24 @@ fn label_for(
     shortest_extension(active, context, keys)
         .map(|binding| binding_description(binding, commands))
         .unwrap_or_else(|| KeySequence::from_chords(keys.to_vec()).to_string())
+}
+
+fn source_for(
+    context: KeyContext,
+    keys: &[KeyChord],
+    node: &PrefixNode,
+    active: &[&Declaration],
+    group_label: Option<&str>,
+) -> BindingSource {
+    if let Some(binding) = &node.binding {
+        return binding.source;
+    }
+    if group_label.is_some() {
+        return BindingSource::Default;
+    }
+    shortest_extension(active, context, keys)
+        .map(|binding| binding.source)
+        .unwrap_or(BindingSource::Default)
 }
 
 fn shortest_extension<'a>(

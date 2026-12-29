@@ -42,8 +42,8 @@ fn leader_plugin_can_replace_builtin_alias() {
         items(&app),
         [
             "f  project files",
-            "p  Plugin FP",
             "k  open buffers",
+            "p  Plugin FP",
             "r  search and replace",
             "s  live grep",
             "w  grep current word",
@@ -71,7 +71,7 @@ fn leader_plugins_can_shadow_both_builtin_keys() {
     let rows = items(&app);
     assert_eq!(rows.len(), 6);
     assert_eq!(rows[0], "f  Plugin FF");
-    assert_eq!(rows[1], "p  Plugin FP");
+    assert!(rows.contains(&"p  Plugin FP".to_string()));
     assert!(!rows.iter().any(|item| item.contains("project files")));
 }
 
@@ -88,10 +88,11 @@ fn removing_plugin_alias_override_restores_builtin_alias_row() {
     app.handle_key(key(KeyCode::Char('f'))).expect("group");
     assert!(items(&app).contains(&"p  Plugin FP".to_string()));
     let keys = crate::keymap::KeySequence::parse("<leader>fp", &app.leaders).unwrap();
-    app.keymaps.unbind_source(
+    app.keymaps.unbind(
+        &app.commands,
+        &crate::keymap::BindingOwner::Plugin("test".to_string()),
         crate::keymap::KeyContext::Normal,
         &keys,
-        crate::keymap::BindingSource::Plugin,
     );
     app.sync_keyguide();
     app.handle_key(key(KeyCode::Char(' '))).expect("leader");

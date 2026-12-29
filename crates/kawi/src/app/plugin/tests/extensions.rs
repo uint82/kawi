@@ -8,6 +8,7 @@ use serde_json::json;
 
 use super::common::*;
 use crate::command::CommandHandler;
+use crate::keymap::BindingOwner;
 
 fn loaded() -> (std::path::PathBuf, crate::app::App) {
     loaded_with_plugins(&[])
@@ -452,36 +453,11 @@ fn another_plugin_cannot_remove_a_runtime_keymap() {
 }
 
 #[test]
-fn rejects_runtime_keymap_collisions() {
+fn allows_runtime_keymap_collisions_and_reports_cross_plugin_shadowing() {
     let (root, mut app) = loaded();
-    let user_command = app.commands.find("file.save").expect("builtin");
+    app.keymaps.remove_plugin(&app.commands, "echo");
     let mode = crate::keymap::KeyContext::Normal;
     let keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
-    app.keymaps.bind(crate::keymap::Binding::new(
-        user_command,
-        mode,
-        keys.clone(),
-        crate::keymap::BindingSource::User,
-    ));
-    let error = app
-        .handle_plugin_request(
-            "echo",
-            "keymap.set",
-            json!({
-                "mode": "normal",
-                "keys": "<leader>pg",
-                "command": "echo.ping"
-            }),
-        )
-        .expect_err("user binding");
-    assert_eq!(error.code, INVALID_PARAMS);
-    let binding = app
-        .keymaps
-        .binding_at(mode, keys.chords())
-        .expect("user binding");
-    assert_eq!(binding.source, crate::keymap::BindingSource::User);
-    assert_eq!(binding.command, user_command);
-    app.keymaps.unbind(mode, &keys);
     let target = app.plugins.targets.len() as u32;
     app.commands
         .register_plugin(crate::command::PluginCommandRegistration {
@@ -502,13 +478,17 @@ fn rejects_runtime_keymap_collisions() {
             accepts_args: false,
         }));
     let other = app.commands.find("other.ping").expect("other");
-    app.keymaps.bind(crate::keymap::Binding::new(
-        other,
-        mode,
-        keys.clone(),
-        crate::keymap::BindingSource::Plugin,
-    ));
-    let error = app
+    app.keymaps.bind(
+        &app.commands,
+        BindingOwner::Plugin("other".to_string()),
+        crate::keymap::Binding::new(
+            other,
+            mode,
+            keys.clone(),
+            crate::keymap::BindingSource::Plugin,
+        ),
+    );
+    let value = app
         .handle_plugin_request(
             "echo",
             "keymap.set",
@@ -518,14 +498,54 @@ fn rejects_runtime_keymap_collisions() {
                 "command": "echo.ping"
             }),
         )
-        .expect_err("plugin binding");
-    assert_eq!(error.code, INVALID_PARAMS);
+        .expect("plugin binding accepted");
+    let _: RegisteredKeymap = serde_json::from_value(value).expect("keymap");
+    let warnings = app
+        .plugins
+        .warnings
+        .get("echo")
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains("shadows plugin other")),
+        "{warnings:?}"
+    );
+    let echo = app.commands.find("echo.ping").expect("echo");
     let binding = app
         .keymaps
         .binding_at(mode, keys.chords())
-        .expect("plugin binding");
+        .expect("echo binding");
     assert_eq!(binding.source, crate::keymap::BindingSource::Plugin);
-    assert_eq!(binding.command, other);
+    assert_eq!(binding.command, echo);
+    let user_command = app.commands.find("file.save").expect("builtin");
+    app.keymaps.bind(
+        &app.commands,
+        BindingOwner::User,
+        crate::keymap::Binding::new(
+            user_command,
+            mode,
+            keys.clone(),
+            crate::keymap::BindingSource::User,
+        ),
+    );
+    assert_eq!(
+        app.keymaps
+            .binding_at(mode, keys.chords())
+            .expect("user binding")
+            .command,
+        user_command
+    );
+    app.keymaps
+        .unbind(&app.commands, &BindingOwner::User, mode, &keys);
+    assert_eq!(
+        app.keymaps
+            .binding_at(mode, keys.chords())
+            .expect("plugin binding revealed")
+            .command,
+        echo
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -554,18 +574,22 @@ fn rejects_runtime_keymaps_with_reserved_prefixes() {
 }
 
 #[test]
-fn rejects_runtime_keymaps_that_shadow_a_user_prefix() {
+fn allows_runtime_keymaps_that_shadow_a_user_prefix() {
     let (root, mut app) = loaded();
     let user_command = app.commands.find("file.save").expect("builtin");
     let mode = crate::keymap::KeyContext::Normal;
     let user_keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
-    app.keymaps.bind(crate::keymap::Binding::new(
-        user_command,
-        mode,
-        user_keys,
-        crate::keymap::BindingSource::User,
-    ));
-    let error = app
+    app.keymaps.bind(
+        &app.commands,
+        BindingOwner::User,
+        crate::keymap::Binding::new(
+            user_command,
+            mode,
+            user_keys.clone(),
+            crate::keymap::BindingSource::User,
+        ),
+    );
+    let value = app
         .handle_plugin_request(
             "echo",
             "keymap.set",
@@ -575,27 +599,44 @@ fn rejects_runtime_keymaps_that_shadow_a_user_prefix() {
                 "command": "echo.ping"
             }),
         )
-        .expect_err("shorter than user mapping");
-    assert_eq!(error.code, INVALID_PARAMS);
+        .expect("prefix allowed");
+    let _: RegisteredKeymap = serde_json::from_value(value).expect("keymap");
     let attempted = crate::keymap::KeySequence::parse("<leader>p", &app.leaders).unwrap();
-    assert!(app.keymaps.binding_at(mode, attempted.chords()).is_none());
-    assert!(app.plugins.registered_keymaps("echo").is_empty());
+    assert_eq!(
+        app.keymaps
+            .binding_at(mode, attempted.chords())
+            .expect("plugin binding")
+            .source,
+        crate::keymap::BindingSource::Plugin
+    );
+    assert_eq!(
+        app.keymaps
+            .binding_at(mode, user_keys.chords())
+            .expect("user binding")
+            .command,
+        user_command
+    );
+    assert_eq!(app.plugins.registered_keymaps("echo").len(), 1);
     fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
-fn rejects_runtime_keymaps_that_extend_a_user_prefix() {
+fn allows_runtime_keymaps_that_extend_a_user_prefix() {
     let (root, mut app) = loaded();
     let user_command = app.commands.find("file.save").expect("builtin");
     let mode = crate::keymap::KeyContext::Normal;
     let user_keys = crate::keymap::KeySequence::parse("<leader>p", &app.leaders).unwrap();
-    app.keymaps.bind(crate::keymap::Binding::new(
-        user_command,
-        mode,
-        user_keys,
-        crate::keymap::BindingSource::User,
-    ));
-    let error = app
+    app.keymaps.bind(
+        &app.commands,
+        BindingOwner::User,
+        crate::keymap::Binding::new(
+            user_command,
+            mode,
+            user_keys.clone(),
+            crate::keymap::BindingSource::User,
+        ),
+    );
+    let value = app
         .handle_plugin_request(
             "echo",
             "keymap.set",
@@ -605,11 +646,24 @@ fn rejects_runtime_keymaps_that_extend_a_user_prefix() {
                 "command": "echo.ping"
             }),
         )
-        .expect_err("longer than user mapping");
-    assert_eq!(error.code, INVALID_PARAMS);
+        .expect("extension allowed");
+    let _: RegisteredKeymap = serde_json::from_value(value).expect("keymap");
     let attempted = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
-    assert!(app.keymaps.binding_at(mode, attempted.chords()).is_none());
-    assert!(app.plugins.registered_keymaps("echo").is_empty());
+    assert_eq!(
+        app.keymaps
+            .binding_at(mode, attempted.chords())
+            .expect("plugin binding")
+            .source,
+        crate::keymap::BindingSource::Plugin
+    );
+    assert_eq!(
+        app.keymaps
+            .binding_at(mode, user_keys.chords())
+            .expect("user binding")
+            .command,
+        user_command
+    );
+    assert_eq!(app.plugins.registered_keymaps("echo").len(), 1);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -645,7 +699,7 @@ fn set_keymap(
 }
 
 #[test]
-fn skips_manifest_keybindings_that_shadow_a_user_prefix() {
+fn keeps_manifest_keybindings_under_a_user_prefix() {
     let root = temp_dir("manifest_user_prefix");
     write_manifest(
         &root,
@@ -664,21 +718,26 @@ normal = ["<leader>p"]
     let user_command = app.commands.find("file.save").expect("builtin");
     let mode = crate::keymap::KeyContext::Normal;
     let user_keys = crate::keymap::KeySequence::parse("<leader>pg", &app.leaders).unwrap();
-    app.keymaps.bind(crate::keymap::Binding::new(
-        user_command,
-        mode,
-        user_keys.clone(),
-        crate::keymap::BindingSource::User,
-    ));
-    let warnings = load_plugins(&mut app, &root);
-    assert!(
-        warnings
-            .iter()
-            .any(|warning| warning.contains("conflicts with a user mapping")),
-        "{warnings:?}"
+    app.keymaps.bind(
+        &app.commands,
+        BindingOwner::User,
+        crate::keymap::Binding::new(
+            user_command,
+            mode,
+            user_keys.clone(),
+            crate::keymap::BindingSource::User,
+        ),
     );
+    let warnings = load_plugins(&mut app, &root);
+    assert!(warnings.is_empty(), "{warnings:?}");
     let plugin_keys = crate::keymap::KeySequence::parse("<leader>p", &app.leaders).unwrap();
-    assert!(app.keymaps.binding_at(mode, plugin_keys.chords()).is_none());
+    assert_eq!(
+        app.keymaps
+            .binding_at(mode, plugin_keys.chords())
+            .expect("plugin binding")
+            .source,
+        crate::keymap::BindingSource::Plugin
+    );
     assert_eq!(
         app.keymaps
             .binding_at(mode, user_keys.chords())
@@ -689,7 +748,7 @@ normal = ["<leader>p"]
 }
 
 #[test]
-fn user_prefix_wins_when_keymaps_reload() {
+fn user_prefix_and_plugin_extension_coexist_when_keymaps_reload() {
     let (root, mut app) = loaded();
     let user_command = app.commands.find("file.save").expect("builtin");
     let mode = crate::keymap::KeyContext::Normal;
@@ -703,7 +762,13 @@ fn user_prefix_wins_when_keymaps_reload() {
     ));
     app.apply_keymaps(load);
     let plugin_keys = crate::keymap::KeySequence::parse("<leader>pp", &app.leaders).unwrap();
-    assert!(app.keymaps.binding_at(mode, plugin_keys.chords()).is_none());
+    assert_eq!(
+        app.keymaps
+            .binding_at(mode, plugin_keys.chords())
+            .expect("plugin binding")
+            .source,
+        crate::keymap::BindingSource::Plugin
+    );
     assert_eq!(
         app.keymaps
             .binding_at(mode, user_keys.chords())

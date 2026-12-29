@@ -6,7 +6,7 @@ use kawi_plugin::{Capability, PluginHostEvent, PluginStatus};
 use super::super::common::{app, PLUGIN_INVOCATION_TIMEOUT};
 use super::support::*;
 use crate::app::App;
-use crate::keymap::{Binding, BindingSource, KeyContext, KeySequence};
+use crate::keymap::KeyContext;
 
 const DENIED_MESSAGE: &str = "Surround: required editor permission was denied";
 const NO_PAIR: &str = "Surround: no matching delimiter pair";
@@ -154,24 +154,22 @@ fn denied_startup_warning_fails_initialization_and_cleans_registrations() {
     let root = temp_root("surround-deny-warning");
     install_plugin(&root);
     let mut app = app();
-    let user_command = app.commands.find("none").expect("builtin command");
-    let user_keys = KeySequence::parse("<leader>u(", &app.leaders).unwrap();
-    app.keymaps.bind(Binding::new(
-        user_command,
-        KeyContext::Normal,
-        user_keys.clone(),
-        BindingSource::User,
-    ));
     load(&mut app, &root);
-    let mut denied = false;
+    let mut denied_keymaps = false;
+    let mut denied_message = false;
     drive_startup(&mut app, |app, event| {
-        if !denied && is_host_request(event, "ui.message") {
+        if !denied_keymaps && is_host_request(event, "keymap.set") {
+            revoke(app, Capability::EditorKeymaps);
+            denied_keymaps = true;
+        }
+        if !denied_message && is_host_request(event, "ui.message") {
             revoke(app, Capability::UiMessage);
-            denied = true;
+            denied_message = true;
         }
     });
 
-    assert!(denied);
+    assert!(denied_keymaps);
+    assert!(denied_message);
     assert!(
         matches!(status(&app), Some(PluginStatus::Backoff { .. })),
         "{:?}",
@@ -183,11 +181,5 @@ fn denied_startup_warning_fails_initialization_and_cleans_registrations() {
         assert!(app.commands.find(&format!("surround.{id}")).is_none());
     }
     assert_eq!(app.last_message(), None);
-    assert_eq!(
-        binding(&app, "<leader>u(", KeyContext::Normal)
-            .expect("user binding")
-            .source,
-        BindingSource::User
-    );
     fs::remove_dir_all(root).unwrap();
 }

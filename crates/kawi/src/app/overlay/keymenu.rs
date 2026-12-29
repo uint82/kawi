@@ -2,18 +2,12 @@ use kawi_tui::frame::{KeyColumn, KeyMenu, KeyRow, Rect};
 use kawi_tui::overlay::PANEL_BORDER;
 use kawi_tui::text::display_width;
 
-mod merge;
-mod rows;
-
-pub(crate) use merge::{chord_breadcrumb, merge_key_rows, plain_chord, resolver_leader_breadcrumb};
-pub(crate) use rows::{
-    plugin_hint_rows, resolver_leader_path, static_guide_rows, static_leader_rows,
-};
-
-use super::super::keyguide::PendingLeader;
 use super::super::App;
 use super::OverlayData;
-use crate::leader::LeaderPath;
+
+mod projection;
+
+pub(crate) use projection::{chord_breadcrumb, merge_guide_rows, plain_chord, registry_rows};
 
 const KEYMENU_MAX_WIDTH: usize = 72;
 const SINGLE_COLUMN_LIMIT: usize = 10;
@@ -48,23 +42,7 @@ impl KeyMenuData {
 
 impl App {
     pub(super) fn leader_overlay(&self) -> Option<OverlayData<'_>> {
-        let pending = self.pending_leader()?;
-        let mode = self.editor.mode();
-        let (path, breadcrumb, chords) = match pending {
-            PendingLeader::BuiltIn(path) => (Some(path), leader_breadcrumb(path), None),
-            PendingLeader::Resolver(chords) => (
-                resolver_leader_path(chords, mode.is_visual()),
-                resolver_leader_breadcrumb(chords),
-                Some(chords),
-            ),
-        };
-        let static_rows = path
-            .map(|path| static_leader_rows(path, mode.is_visual()))
-            .unwrap_or_default();
-        let plugin_rows = chords
-            .map(|chords| plugin_hint_rows(self, mode, chords))
-            .unwrap_or_default();
-        let rows = merge_key_rows(static_rows, plugin_rows);
+        let (breadcrumb, rows) = self.leader_guide_rows()?;
         if rows.is_empty() {
             return None;
         }
@@ -109,13 +87,6 @@ impl App {
                 columns,
             }),
         })
-    }
-}
-
-fn leader_breadcrumb(path: LeaderPath) -> String {
-    match path {
-        LeaderPath::Root => String::new(),
-        LeaderPath::Group(group) => group.key.to_string(),
     }
 }
 

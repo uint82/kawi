@@ -6,7 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::common::{app, load_plugins, temp_dir, wait_until_ready, PLUGIN_INVOCATION_TIMEOUT};
 use crate::app::App;
-use crate::keymap::{Binding, BindingSource, KeyContext, KeySequence};
+use crate::keymap::{Binding, BindingOwner, BindingSource, KeyContext, KeySequence};
 
 mod capabilities;
 mod filenames;
@@ -14,7 +14,6 @@ mod interactions;
 
 const PLUGIN: &str = "fuzzy-finder";
 const COMMAND: &str = "fuzzy-finder.find-files";
-const KEYMAP_CONFLICT: &str = "keymap conflicts with a user mapping";
 const SOURCE_DIR: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../examples/plugins/fuzzy-finder"
@@ -82,36 +81,43 @@ fn leader_p_f_lists_workspace_files_and_escape_closes_without_editing() {
 }
 
 #[test]
-fn user_prefix_mapping_keeps_find_files_command_and_warns() {
+fn user_prefix_mapping_keeps_find_files_command_and_coexists() {
     let root = temp_dir("fuzzy-finder-conflict");
     install_plugin(&root);
     let mut app = app();
     let user_command = app.commands.find("none").expect("builtin command");
     let user_keys = KeySequence::parse("<leader>p", &app.leaders).unwrap();
-    app.keymaps.bind(Binding::new(
-        user_command,
-        KeyContext::Normal,
-        user_keys.clone(),
-        BindingSource::User,
-    ));
+    app.keymaps.bind(
+        &app.commands,
+        BindingOwner::User,
+        Binding::new(
+            user_command,
+            KeyContext::Normal,
+            user_keys.clone(),
+            BindingSource::User,
+        ),
+    );
     let warnings = load_plugins(&mut app, &root);
     assert!(warnings.is_empty(), "{warnings:?}");
     finish_startup(&mut app);
 
-    wait_until(&mut app, |app| app.last_message() == Some(KEYMAP_CONFLICT));
+    assert_eq!(app.last_message(), None);
     assert!(app.commands.find(COMMAND).is_some());
     let plugin_keys = KeySequence::parse("<leader>pf", &app.leaders).unwrap();
-    assert!(app
-        .keymaps
-        .binding_at(KeyContext::Normal, plugin_keys.chords())
-        .is_none());
+    assert_eq!(
+        app.keymaps
+            .binding_at(KeyContext::Normal, plugin_keys.chords())
+            .expect("plugin binding")
+            .source,
+        BindingSource::Plugin
+    );
     let user_binding = app
         .keymaps
         .binding_at(KeyContext::Normal, user_keys.chords())
         .expect("user binding");
     assert_eq!(user_binding.source, BindingSource::User);
     assert_eq!(user_binding.command, user_command);
-    assert!(app.plugins.registered_keymaps(PLUGIN).is_empty());
+    assert_eq!(app.plugins.registered_keymaps(PLUGIN).len(), 1);
     fs::remove_dir_all(root).unwrap();
 }
 

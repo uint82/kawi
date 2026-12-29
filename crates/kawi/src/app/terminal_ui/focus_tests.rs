@@ -9,7 +9,7 @@ use super::tests::key;
 use super::{TerminalMode, TerminalUi};
 use crate::app::key_binding::KeyBinding;
 use crate::app::App;
-use crate::keymap::{Flavor, Keymap};
+use crate::keymap::Flavor;
 use crate::test_support::temp_dir;
 
 fn terminal_app(focus: bool, mode: TerminalMode) -> App {
@@ -170,10 +170,10 @@ fn focus_key_cancels_leader_sequence() {
     let mut app = terminal_app(false, TerminalMode::Input);
     app.handle_key(key(KeyCode::Char(' '), KeyModifiers::NONE))
         .unwrap();
-    assert!(app.keymap.leader_path().is_some());
+    assert!(!app.keymaps.pending_chords().is_empty());
     press_focus_key(&mut app);
     assert!(app.terminal_focus);
-    assert!(app.keymap.leader_path().is_none());
+    assert!(app.keymaps.pending_chords().is_empty());
 }
 
 #[test]

@@ -73,7 +73,13 @@ fn remove_keymap(app: &mut App, plugin: &str, params: Value) -> Result<Value, Rp
     let params: KeymapRemoveParams = serde_json::from_value(params).map_err(invalid_params)?;
     validate_keymap_keys(&params.keys).map_err(RpcError::invalid_params)?;
     app.plugins
-        .remove_keymap(plugin, params, &mut app.keymaps, &app.leaders)
+        .remove_keymap(
+            plugin,
+            params,
+            &app.commands,
+            &mut app.keymaps,
+            &app.leaders,
+        )
         .map_err(RpcError::invalid_params)?;
     Ok(Value::Null)
 }

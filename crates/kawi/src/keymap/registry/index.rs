@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::super::binding::{Binding, KeyContext};
+use super::super::binding::{Binding, BindingSource, KeyContext};
 use super::super::chord::KeyChord;
 use super::super::declaration::Declaration;
 
@@ -29,6 +29,7 @@ pub(crate) struct MaskedEntry {
 pub(crate) struct PrefixNode {
     pub(crate) binding: Option<Binding>,
     pub(crate) label: String,
+    pub(crate) source: BindingSource,
     pub(crate) policy: PendingPolicy,
     pub(super) children: Vec<KeyChord>,
 }
@@ -44,6 +45,7 @@ pub(crate) struct Candidate<'a> {
     pub(crate) keys: Vec<KeyChord>,
     pub(crate) binding: Option<&'a Binding>,
     pub(crate) description: &'a str,
+    pub(crate) source: BindingSource,
 }
 
 #[derive(Default)]
@@ -53,24 +55,34 @@ pub(super) struct ContextIndex {
 }
 
 pub(crate) struct EffectiveIndex {
+    #[cfg(test)]
     revision: u64,
     contexts: [ContextIndex; 3],
+    #[cfg(test)]
     masks: Vec<MaskedEntry>,
 }
 
 impl EffectiveIndex {
     pub(super) fn from_parts(
-        revision: u64,
+        _revision: u64,
         contexts: [ContextIndex; 3],
-        masks: Vec<MaskedEntry>,
+        _masks: Vec<MaskedEntry>,
     ) -> Self {
-        Self {
-            revision,
-            contexts,
-            masks,
+        #[cfg(test)]
+        {
+            Self {
+                revision: _revision,
+                contexts,
+                masks: _masks,
+            }
+        }
+        #[cfg(not(test))]
+        {
+            Self { contexts }
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn revision(&self) -> u64 {
         self.revision
     }
@@ -87,6 +99,7 @@ impl EffectiveIndex {
         self.contexts[context_slot(context)].nodes.get(keys)
     }
 
+    #[cfg(test)]
     pub(crate) fn has_prefix(&self, context: KeyContext, keys: &[KeyChord]) -> bool {
         let index = &self.contexts[context_slot(context)];
         if keys.is_empty() {
@@ -96,6 +109,7 @@ impl EffectiveIndex {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn has_longer(&self, context: KeyContext, keys: &[KeyChord]) -> bool {
         let index = &self.contexts[context_slot(context)];
         if keys.is_empty() {
@@ -108,6 +122,7 @@ impl EffectiveIndex {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn masked(&self) -> &[MaskedEntry] {
         &self.masks
     }
@@ -136,6 +151,7 @@ impl EffectiveIndex {
                     keys: vec![chord],
                     binding: None,
                     description: &node.label,
+                    source: node.source,
                 }),
             }
         }
@@ -145,10 +161,19 @@ impl EffectiveIndex {
 
 impl Default for EffectiveIndex {
     fn default() -> Self {
-        Self {
-            revision: 0,
-            contexts: std::array::from_fn(|_| ContextIndex::default()),
-            masks: Vec::new(),
+        #[cfg(test)]
+        {
+            Self {
+                revision: 0,
+                contexts: std::array::from_fn(|_| ContextIndex::default()),
+                masks: Vec::new(),
+            }
+        }
+        #[cfg(not(test))]
+        {
+            Self {
+                contexts: std::array::from_fn(|_| ContextIndex::default()),
+            }
         }
     }
 }
@@ -181,6 +206,7 @@ fn push_target_candidate<'a>(
         keys: vec![chord],
         binding: Some(binding),
         description,
+        source: binding.source,
     });
 }
 
