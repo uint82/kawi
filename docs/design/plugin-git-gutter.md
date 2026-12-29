@@ -15,8 +15,10 @@ after edits, saves, and active-buffer entry. The active buffer's unsaved text
 is included in the comparison.
 
 The plugin is `examples/plugins/git-gutter`. It is an independent crate outside
-the root workspace, using the published SDK 0.15.0 contract with no extra
-dependencies. Its manifest name is `git-gutter`, and activation runs `init`.
+the root workspace, using the published SDK 0.15.0 contract. Its only direct
+dependency is `similar` 2, with the `wasm32_web_time` feature enabled so its
+deadline is not disabled in the wasm guest. Its manifest name is `git-gutter`,
+and activation runs `init`.
 Stop, restart, and disable are host-owned and remove timers, jobs, autocmds,
 and decorations.
 
@@ -227,25 +229,21 @@ Equal inputs produce no signs. Empty baselines and buffers with no logical
 lines produce no signs. Deleting every line of a non-empty buffer produces no
 sign because there is no row to mark.
 
-The diff trims common prefix and suffix lines, interns each distinct line into
-an integer ID, then runs deterministic linear-space Myers diff with recursive
-middle-snake refinement. Working arrays are released after use. The result is
-grouped into hunks at runs of equal lines; adjacent insert and delete
-operations in one run form a change. This is the same minimal edit model used
-by built-in Git signs. Repeated-line ambiguity can choose different but equally
-short hunks from `similar`, so tests assert sign geometry for the chosen hunk
-rather than identical internal grouping.
+The diff uses `similar`'s Myers algorithm, the same differ as built-in Git
+signs. `similar` trims common prefix and suffix lines, interns distinct lines
+for large inputs, and releases its working arrays after use. The returned
+operations are grouped into hunks at runs of equal lines; adjacent insert and
+delete operations in one run form a change. Repeated-line ambiguity can choose
+different but equally short hunks from `similar`, so tests assert sign geometry
+for the chosen hunk rather than identical internal grouping.
 
-Every diff operation charges the shared work budget. Prefix and suffix trims
-charge one unit per line compared. Each Myers frontier expansion and each
-snake line comparison charges one unit. Recursive halves share the remaining
-budget. Hitting the limit aborts the entire refresh; it never yields a partial
-diff.
-
-The diff is written for this plugin rather than adding a dependency. Inputs
-are already capped, the output only needs line hunks, and the budget needs to
-interrupt the search. The bounded case uses memory proportional to input lines
-and at most `MAX_SIGN_COUNT` output signs.
+Each diff has a `MAX_DIFF_TIME` deadline. `similar` checks the deadline during
+its Myers search and returns a coarse delete-and-insert diff when it expires
+instead of failing. Prefix and suffix scans and line interning are not
+deadline-checked, so the input caps bound that work. The plugin checks the same
+deadline after the diff returns and discards any result at or past it, so an
+expired coarse diff is never published. The bounded case uses memory
+proportional to input lines and at most `MAX_SIGN_COUNT` output signs.
 
 ## Sign mapping
 
@@ -375,7 +373,7 @@ A refresh has three outcomes:
 After a revision is captured, every non-denial failure clears that buffer's
 active signs: missing or relative path, repository outside scope, ignored or
 absent file, malformed output, nonzero Git exit, oversized text or output,
-binary baseline, rejected encoding, diff budget exhaustion, and host read or
+binary baseline, rejected encoding, diff deadline expiry, and host read or
 job-open errors. A partial sign list is never published. Clearing uses an
 empty list at the same captured revision, so a stale clear cannot affect a
 newer edit.
@@ -397,7 +395,7 @@ timer are returned to the host from an event callback.
 | `MAX_TEXT_BYTES` | 4 MiB | Cap baseline and buffer text independently |
 | `MAX_LINE_COUNT` | 50,000 | Cap baseline lines and buffer lines independently |
 | `MAX_SIGN_COUNT` | 4,000 | Stay below the host's 10,000-decoration limit |
-| `MAX_DIFF_WORK` | 4,000,000 | Bound all line comparisons and Myers searches |
+| `MAX_DIFF_TIME` | 100 ms | Bound each Myers search below the 150 ms debounce |
 | `MAX_PATH_BYTES` | 32 KiB | Bound state and Git paths before spawning |
 | `MAX_METADATA_BYTES` | 256 KiB | Bound `rev-parse`, `ls-files`, and size stdout |
 | `MAX_CAT_FILE_SIZE_BYTES` | 32 bytes | Bound the decimal blob-size reply |
@@ -412,8 +410,8 @@ that arrive during a large state read wait for that work; the gate workload
 covers that overlap. The transient allocation is bounded, and the memory gate
 measures the actual peak.
 
-The manifest sets `timeout_ms = 5000`. The guest does not maintain a separate
-clock for job deadlines.
+The manifest sets `timeout_ms = 5000`. The guest reads the monotonic clock to
+enforce `MAX_DIFF_TIME`; job deadlines remain host-owned.
 
 ## Module layout
 
@@ -434,8 +432,8 @@ The crate keeps pure parsing, diffing, and planning separate from host calls:
 - `path.rs`: lexical absolute path classification, normalization, containment,
   and relative path formatting.
 - `limits.rs`: named caps and debounce duration.
-- `diff.rs`: logical line splitting, Myers diff with work accounting, and hunk
-  grouping.
+- `diff.rs`: logical line splitting, `similar` Myers diff with deadline
+  handling, and hunk grouping.
 - `signs.rs`: hunk-to-sign mapping, glyph and group selection, overwrite order,
   and sign-count enforcement.
 
@@ -465,8 +463,8 @@ Pure tests use small tables and fixtures without a running editor:
 - Line splitting parity fixtures: empty input, one LF, consecutive LFs, CRLF,
   lone CR, missing final LF, blank buffer normalization, and embedded NUL.
 - Myers diff and hunk grouping: insert, delete, change, mixed runs, common
-  prefix and suffix, repeated lines with fixed tie-breaking, no hunk for a
-  final-newline-only edit, budget exhaustion, and line caps.
+  prefix and suffix, repeated lines checked by sign geometry, no hunk for a
+  final-newline-only edit, deadline expiry, and line caps.
 - Sign mapping: added rows, delete before a row, top delete at row 0, change
   shorter than deletion producing changed-and-deleted, extra additions, zero
   line buffers, duplicate-row overwrite order, untracked lines, and the sign
