@@ -71,6 +71,11 @@ Use `:commands` to list command names, `:map` to list configured mappings, and `
 
 Pending key sequences show an overlay with available followups. The overlay waits 250 milliseconds by default so fast sequences do not flash.
 
+- Rows show active built-in, plugin, and user mappings for the current mode and prefix. A shadowed mapping shows the effective label or description instead of the hidden default label.
+- Aliases such as `f/p` share one row only while every key runs the same active binding. When one key is shadowed, it moves to its own row until the shadow is removed.
+- Native Vim hints appear for keys not mapped to commands, and a mapping wins when both use the same key. Leader prefixes show mapped rows only.
+- The overlay refreshes when mappings change through `:map`, keymap reload, or plugin load and removal.
+
 - `:set keyguide` enables the overlay.
 - `:set nokeyguide` disables the overlay without disabling mappings.
 - `:set keyguide_delay=0` shows the overlay immediately.

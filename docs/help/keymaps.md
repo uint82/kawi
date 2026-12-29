@@ -68,17 +68,24 @@ An array configures several leaders:
 leader = [" ", "\\"]
 ```
 
-A leader must be a single key. Pressing `<leader>` alone opens the built-in leader menu, and configured mappings take precedence over the menu.
+A leader must be a single key. Pressing `<leader>` with no exact mapping opens the leader menu for that key. The menu lists active built-in, plugin, and user mappings under the prefix.
 
 ## Timeout
 
-When the typed keys are a prefix of a longer mapping, Kawi waits before choosing:
+When typed keys are also a prefix of a longer mapping, Kawi decides when to act as follows:
 
 ```toml
 timeout = 1000
 ```
 
-The value is milliseconds and defaults to `1000`. A complete mapping wins after the timeout. A prefix with no complete mapping is replayed to the built-in keymap. A longer timeout allows slower multi-key mappings. A shorter timeout makes built-in prefixes such as the leader menu appear sooner.
+The value is milliseconds and defaults to `1000`.
+
+- A complete mapping with no longer extension runs immediately.
+- A complete mapping with longer extensions waits for the next key. A key that continues a longer mapping keeps waiting. On timeout, or when the next key matches no extension, Kawi runs the complete mapping and consumes the key.
+- An incomplete leader-rooted mapping holds with no timeout at the root, group, and intermediate levels, regardless of source. Wait for the next key or cancel. A key that matches no extension clears the pending sequence and is consumed, not replayed.
+- Every other incomplete prefix uses the timeout. If it is still incomplete, Kawi replays the typed keys to the built-in keymap. Insert mappings never hold a leader sequence.
+
+Pressing `Esc` cancels a pending sequence without running its mapping or replaying its keys. A longer timeout allows slower multi-key mappings. A shorter timeout resolves exact-prefix ambiguities sooner.
 
 ## Key notation
 
@@ -95,15 +102,25 @@ Use `:nmap`, `:imap`, and `:vmap` for runtime mappings. Use `:nunmap`, `:iunmap`
 ## Introspection
 
 - `:commands` lists command names, descriptions, and aliases.
-- `:map` lists every configured mapping.
+- `:map` lists configured and runtime user and plugin mappings, not built-in leader defaults.
 - `:map normal`, `:map insert`, and `:map visual` filter by mode.
 - `:map reload` reloads `keymaps.toml` and replaces all runtime mappings with the file contents.
 
 ## Precedence
 
-Configured mappings are checked before the built-in keymap. A complete match runs its command. A pending prefix waits for more input or the timeout. An unmatched sequence is replayed to the built-in keymap, so Vim operators, counts, registers, and leader menus keep working. Counts and register prefixes are reserved and cannot start a mapping. `kawi doctor` reports rejected mappings and plugin bindings.
+Kawi keeps mappings in layers: user mappings override plugin mappings, and plugin mappings override built-in leader defaults. A later declaration replaces an earlier one with the same owner, mode, and keys. Among plugins, load order is deterministic, so a later-loaded plugin wins an exact collision.
 
-Mappings are command-based and apply to every keymap preset. The preset controls the built-in keys; it does not filter user mappings. Plugin default mappings use lower precedence than user mappings and survive `:map reload`.
+A prefix does not shadow another mapping. A mapping like `g` and a longer mapping like `gx` stay active together and follow the timeout rules. When no mapping is pending, a key that matches no mapping goes to the built-in keymap, so Vim operators, counts, registers, and native keys keep working. Counts and register prefixes are reserved and cannot start a mapping.
+
+Removing a user mapping with `:nunmap` reveals the plugin or built-in binding it shadowed. Removing or disabling a plugin reveals the binding that plugin shadowed. `:map reload` replaces runtime mappings with the file contents while keeping plugin mappings.
+
+Mappings are command-based and apply to every keymap preset. The preset controls the built-in keys; it does not filter user mappings.
+
+## Conflicts and diagnostics
+
+An exact collision masks the lower declaration. The masked mapping never runs, appears in key guidance, or reserves a prefix. A plugin shadowing a built-in or a user mapping shadowing a plugin or built-in is an expected override and does not warn.
+
+When two plugins use the same exact mapping, the later-loaded plugin wins. Kawi reports a warning naming the shadowed plugin at plugin load or in `:plugin list` for runtime registrations. `kawi doctor` and `:health keymaps` report invalid keymaps such as unknown commands, invalid syntax, and reserved count or register prefixes. `kawi doctor` also checks plugin manifests for reserved prefixes. Collisions are not rejected.
 
 ## Limits
 
