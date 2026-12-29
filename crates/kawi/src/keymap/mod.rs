@@ -1,30 +1,20 @@
 mod binding;
 mod chord;
 pub(crate) mod config;
-#[allow(dead_code)]
-// TODO: remove once the keymap registry is wired into app dispatch.
 mod declaration;
-#[allow(dead_code)]
-// TODO: remove once the keymap registry builds defaults during app startup.
 pub(crate) mod defaults;
-#[allow(dead_code)]
-// TODO: remove once the keymap registry is wired into app dispatch.
 mod registry;
 mod resolver;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use binding::{binding_description, Binding, BindingSource, KeyContext};
+pub(crate) use binding::{Binding, BindingSource, KeyContext};
 pub(crate) use chord::{KeyChord, KeyCodeSpec, KeySequence};
-#[allow(unused_imports)]
-// TODO: remove once the keymap registry is wired into app dispatch.
-pub(crate) use declaration::{BindingLayer, BindingOwner, Declaration, GroupLabel};
-#[allow(unused_imports)]
-// TODO: remove once the keymap registry is wired into app dispatch.
-pub(crate) use registry::{
-    Candidate, EffectiveIndex, KeymapRegistry, MaskReason, MaskedEntry, PendingPolicy, PrefixNode,
-};
-pub(crate) use resolver::{KeymapResolver, ResolveOutcome};
+pub(crate) use declaration::BindingOwner;
+pub(crate) use registry::Candidate;
+#[cfg(test)]
+pub(crate) use registry::{KeymapRegistry, MaskReason, PendingPolicy};
+pub(crate) use resolver::{InputModifiers, KeymapResolver, ResolveOutcome};
 
 pub(crate) fn has_reserved_prefix(keys: &KeySequence) -> bool {
     keys.first().is_some_and(|chord| {
@@ -40,7 +30,6 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use kawi_editor::Action;
 use kawi_editor::Mode;
 
-use crate::leader::LeaderPath;
 use crate::vim::VimKeymap;
 
 pub trait Keymap {
@@ -60,21 +49,11 @@ pub trait Keymap {
         None
     }
 
-    fn leader_path(&self) -> Option<LeaderPath> {
-        None
-    }
-
-    fn is_leader_prefix(&self, _key: KeyEvent, _mode: Mode) -> bool {
-        false
-    }
-
     fn reset_pending(&mut self) {}
 
-    fn has_pending(&self) -> bool {
+    fn owns_native_continuation(&self) -> bool {
         false
     }
-
-    fn set_leaders(&mut self, _leaders: Vec<KeyChord>) {}
 }
 
 pub(crate) fn default_leaders() -> Vec<KeyChord> {
@@ -150,33 +129,15 @@ impl Keymap for ActiveKeymap {
         }
     }
 
-    fn leader_path(&self) -> Option<LeaderPath> {
-        match self {
-            Self::Vim(inner) => inner.leader_path(),
-        }
-    }
-
-    fn is_leader_prefix(&self, key: KeyEvent, mode: Mode) -> bool {
-        match self {
-            Self::Vim(inner) => inner.is_leader_prefix(key, mode),
-        }
-    }
-
     fn reset_pending(&mut self) {
         match self {
             Self::Vim(inner) => inner.reset_pending(),
         }
     }
 
-    fn has_pending(&self) -> bool {
+    fn owns_native_continuation(&self) -> bool {
         match self {
-            Self::Vim(inner) => inner.has_pending(),
-        }
-    }
-
-    fn set_leaders(&mut self, leaders: Vec<KeyChord>) {
-        match self {
-            Self::Vim(inner) => inner.set_leaders(leaders),
+            Self::Vim(inner) => inner.owns_native_continuation(),
         }
     }
 }

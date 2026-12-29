@@ -2,7 +2,7 @@ use crossterm::event::KeyCode;
 
 use super::super::*;
 use super::{binding, default_leader, parse_with_leaders, plain, registry, sequence};
-use crate::leader::LEADER_GROUPS;
+use crate::keymap::defaults::LEADER_GROUPS;
 
 #[test]
 fn defaults_bind_all_builtin_leader_targets_and_visual_modes() {

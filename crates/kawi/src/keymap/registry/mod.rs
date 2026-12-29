@@ -7,9 +7,9 @@ use crate::command::CommandRegistry;
 mod build;
 mod index;
 
-pub(crate) use index::{
-    Candidate, EffectiveIndex, MaskReason, MaskedEntry, PendingPolicy, PrefixNode,
-};
+#[cfg(test)]
+pub(crate) use index::MaskReason;
+pub(crate) use index::{Candidate, EffectiveIndex, PendingPolicy};
 
 use build::build_index;
 
@@ -53,6 +53,23 @@ impl KeymapRegistry {
         &self.index
     }
 
+    pub(crate) fn configured_bindings(&self) -> Vec<&Binding> {
+        self.plugins
+            .iter()
+            .flat_map(|layer| layer.declarations.iter())
+            .chain(self.user.iter())
+            .map(|declaration| &declaration.binding)
+            .collect()
+    }
+
+    pub(crate) fn owner_at(&self, mode: KeyContext, keys: &[KeyChord]) -> Option<&BindingOwner> {
+        self.all_declarations()
+            .into_iter()
+            .rev()
+            .find(|declaration| declaration.binding.matches(mode, keys))
+            .map(|declaration| &declaration.owner)
+    }
+
     pub(crate) fn set_leaders(&mut self, commands: &CommandRegistry, leaders: Vec<KeyChord>) {
         if self.leaders == leaders {
             return;
@@ -64,6 +81,7 @@ impl KeymapRegistry {
         self.rebuild(commands);
     }
 
+    #[cfg(test)]
     pub(crate) fn register_plugin(&mut self, plugin: &str) {
         ensure_plugin_layer(&mut self.plugins, plugin);
     }
