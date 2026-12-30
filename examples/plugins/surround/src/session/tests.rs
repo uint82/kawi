@@ -33,6 +33,7 @@ fn state(mode: &str, cursor: HostPosition, selection: Option<HostSelection>) -> 
         cursor,
         selection,
         text: None,
+        resolved_path: Some("/workspace/src/main.rs".to_string()),
     }
 }
 

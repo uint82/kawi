@@ -99,7 +99,7 @@ dependencies = [
 name = "kawi-plugin-sdk"
 version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9c64accb5bd43bb0b507b894ae109be632ce2041948c5fb25881666d81f5c8c"
+checksum = "77c50ea3e2a3c7a55fd279508e9c01811e33e8645f15f0b2a383c4e6e56bf6e0"
 dependencies = [
  "wit-bindgen",
 ]
