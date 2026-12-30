@@ -3,9 +3,10 @@
 Status: proposed implementation plan for the third slice in
 `docs/design/plugin-forcing-wave.md`. Implementation is blocked on a separate
 host contract change that exposes a resolved absolute path for each file
-buffer. The plan adds no other host function, WIT change, or edit, undo, or
-event-loop redesign. If implementation needs any other interface or host
-change, it stops and becomes a separate architecture proposal.
+buffer, and the forcing-wave departures below need approval first. The plan
+adds no other host function, WIT change, or edit, undo, or event-loop
+redesign. If implementation needs any other interface or host change, it stops
+and becomes a separate architecture proposal.
 
 ## Outcome
 
@@ -35,6 +36,25 @@ configurations enable `git_signs`, and built-in signs include staged changes.
 To avoid duplicate marks and staged signs alongside this plugin, keep
 `git_signs = false`. The plugin has no setting or command to disable built-in
 signs.
+
+## Departures from forcing-wave
+
+`docs/design/plugin-forcing-wave.md` describes the Git gutter slice as running
+`git diff` asynchronously and cancelling old jobs. This plan differs in two
+ways that need approval before implementation:
+
+- It reads the index with `rev-parse`, `ls-files`, and `cat-file` instead of
+  running `git diff`. This lets it diff unsaved buffer text against the index
+  and use the same line semantics as built-in Git signs.
+- Git jobs run inside serialized timer callbacks and cannot be preempted. A
+  pending debounce timer is cancelled, but a job that already started finishes
+  or reaches the host timeout. Revision checks keep its result from being
+  published after a newer edit. Prompt cancellation needs detached guest work
+  or callback cancellation in the host contract.
+
+The 5 ms p99 latency and 64 MB memory limits are not part of this departure.
+If the serialized job design cannot pass those gates, stop and propose
+cancellable background Git work instead of relaxing the limits.
 
 ## Capabilities
 
@@ -393,14 +413,11 @@ outside the workspace; installing a plugin that spawns `git` relies on the
 user trusting that executable and its environment. A hostile or unusual
 inherited Git environment can always make a refresh fail and clear signs.
 
-Callbacks are serialized. Awaiting a job inside one callback prevents a
-queued newer edit event from running until the job and callback finish. The
-contract has no detached guest task or callback cancellation, so this plan
-cannot promptly preempt a running Git job when a newer edit arrives. It
-prevents stale work from being published through revision checks, cancels
-pending debounce timers, and relies on the host for timeout and stop cleanup.
-Correctness does not require preemption. Prompt job cancellation would need a
-contract change and belongs in a separate proposal.
+Callbacks are serialized, so awaiting a job inside one callback prevents
+queued events from running until the job and callback finish. Revision checks
+keep stale results from being published, pending debounce timers are
+cancelled, and the host owns timeout and stop cleanup. Running-job
+cancellation is one of the forcing-wave departures above.
 
 ## Failure rules
 
@@ -528,6 +545,8 @@ repositories:
   unsaved edits. Saves schedule an immediate refresh.
 - A file open at startup gets signs from the initial refresh, and later edits
   and saves refresh without a `buffer_enter` event.
+- After a failed first state read, the next edit adopts the active buffer and
+  produces signs.
 - Staged-only changes show no signs; staged plus unstaged compares with the
   index, not with unstaged HEAD.
 - Untracked and non-ignored files show untracked signs; ignored files clear.
@@ -556,9 +575,10 @@ uses the smallest fixture that distinguishes it.
 
 ### Gate workload
 
-The release-only gate uses the actual built plugin in release Kawi and sets
-`git_signs = false` in both the plugin and baseline configurations. It compares
-each workload with and without the plugin:
+The release-only gate applies the forcing-wave keypress and memory limits to
+the actual built plugin in release Kawi. It sets `git_signs = false` in both
+the plugin and baseline configurations and compares each workload with and
+without the plugin:
 
 - Keypress-to-visible-commit latency for at least 1,000 scripted keys typed
   through the real terminal loop at deterministic pacing that mixes rapid
@@ -574,15 +594,13 @@ each workload with and without the plugin:
   buffers, plus host-side job, event, and decoration storage for the plugin,
   compared with the combined 64 MB budget.
 
-The gate runs three times and records the worst result. Timing assertions stay
-out of ordinary tests.
+Plugin-added p99 keypress-to-visible-commit latency must stay under 5 ms, and
+combined guest and host peak memory must stay under 64 MB. The gate runs three
+times and records the worst result. Limits are absolute; a baseline result
+never relaxes them. Timing assertions stay out of ordinary tests.
 
 ## Contract findings to carry forward
 
-- Running a job blocks the serialized callback, so a newer edit cannot
-  promptly cancel an in-flight Git job. Correct stale guards are possible, but
-  prompt cancellation needs cancellable background work or callback
-  cancellation in the contract.
 - The forcing-wave capability row omits `editor.buffers`, which is required to
   receive `buffer_enter` events.
 - `BufferInfo` reports directory buffers as having a file path, so the guest
