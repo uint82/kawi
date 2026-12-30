@@ -1,3 +1,18 @@
+## 0.16.0 - 2026-12-30
+
+### Breaking
+
+- Bump the SDK and WIT package to 0.16.0 (`kawi:plugin@0.16.0`).
+- Components built against `kawi:plugin@0.15.0` must be rebuilt with this release.
+- Add `resolved-path` to the `buffer-info`, `buffer-state`, and `state` records. Update plugin code that constructs or destructures these records.
+- The `callback` variant gains a `process-job(process-job)` case. Update exhaustive matches in `on-callback`.
+
+### Added
+
+- Add `resolved-path` to buffer and editor state records with the resolved absolute path, or no value when the path cannot be resolved.
+- Add `process-jobs.open-background` to start a job without event streams and `process-jobs.drain` to collect queued output and terminal status.
+- Add the `job-drain` and `process-job` records and the `process-job` callback variant for background job completion.
+
 ## 0.15.0 - 2026-12-25
 
 ### Breaking
