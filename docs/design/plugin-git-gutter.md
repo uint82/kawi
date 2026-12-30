@@ -1,9 +1,10 @@
 # Git gutter plugin plan
 
 Status: proposed implementation plan for the third slice in
-`docs/design/plugin-forcing-wave.md`. The plan uses the existing
-`kawi:plugin@0.15.0` contract. It adds no host function, WIT change, or edit,
-undo, or event-loop redesign. If implementation needs an interface or host
+`docs/design/plugin-forcing-wave.md`. Implementation is blocked on a separate
+host contract change that exposes a resolved absolute path for each file
+buffer. The plan adds no other host function, WIT change, or edit, undo, or
+event-loop redesign. If implementation needs any other interface or host
 change, it stops and becomes a separate architecture proposal.
 
 ## Outcome
@@ -15,10 +16,10 @@ after edits, saves, and active-buffer entry. The active buffer's unsaved text
 is included in the comparison.
 
 The plugin is `examples/plugins/git-gutter`. It is an independent crate outside
-the root workspace, using the published SDK 0.15.0 contract. Its only direct
-dependency is `similar` 2, with the `wasm32_web_time` feature enabled so its
-deadline is not disabled in the wasm guest. Its manifest name is `git-gutter`,
-and activation runs `init`.
+the root workspace, built against the SDK contract that supplies resolved
+buffer paths. Its only third-party dependency is `similar` 2, with the
+`wasm32_web_time` feature enabled so its deadline is not disabled in the wasm
+guest. Its manifest name is `git-gutter`, and activation runs `init`.
 Stop, restart, and disable are host-owned and remove timers, jobs, autocmds,
 and decorations.
 
@@ -57,6 +58,30 @@ report them in the UI.
 lists only `editor.autocmds`, `editor.schedule`, `editor.read`,
 `editor.decorations`, `process.spawn`, and `fs.read`. The manifest declares
 `editor.buffers` for the subscription. It makes no `editor-buffers.get` calls.
+
+## Resolved path prerequisite
+
+Buffer paths exposed by `kawi:plugin@0.15.0` are the display strings stored
+when the buffer is opened. They can be relative or shortened, so CLI opens
+such as `kawi src/main.rs` cannot be mapped into the repository by the plugin.
+`$WORKSPACE` is the repository root, not the launch working directory, and the
+plugin contract has no working-directory value.
+
+A separate host contract proposal must give plugins a resolved absolute path
+for each file buffer. The contract should satisfy these rules:
+
+- Resolve relative input against the working directory Kawi used to open the
+  buffer.
+- Follow filesystem symlinks and normalize `.` and `..`. For an existing file,
+  resolve the full path. For a missing file, resolve its existing parent and
+  append the file name. Resolve again after a save creates a file.
+- Leave the display path and autocmd matching unchanged.
+- Return no value for buffers without a file path or paths whose existing
+  parent cannot be resolved. Resolve the workspace root the same way so
+  containment compares matching forms.
+
+Git gutter uses only this resolved path for workspace containment and Git
+paths. It never joins the display path to `$WORKSPACE`.
 
 ## Decoration groups and signs
 
@@ -134,16 +159,18 @@ is the cost of keeping scope checks independent of earlier state.
 
 ## Paths
 
-The active buffer path comes from `get-state(false)` as a string. It must be
-lexically absolute under POSIX rules. Relative paths and paths above
-`MAX_PATH_BYTES` are ineligible and clear signs.
+The active buffer path comes from the resolved path field of
+`get-state(false)`, not the display `path`. It must be lexically absolute under
+POSIX rules. A missing, relative, or overlong resolved path is ineligible and
+clears signs.
 
 Normalization is lexical: it collapses repeated separators, removes `.`
 components, resolves `..`, requires the result to stay strictly under the
 root, and produces a root-relative path for Git. Backslashes are ordinary
-filename characters. No filesystem canonicalization is performed, so a
-symlink can make the buffer path appear outside the workspace even when the
-file resolves inside it; that buffer safely shows no signs.
+filename characters. The host resolves symlinks before supplying the path.
+A symlinked path that resolves inside the workspace shares the root's resolved
+form and produces signs; one that resolves outside the workspace stays outside
+and clears them.
 
 The expected relative path must be non-empty and use `/` separators for Git.
 It is compared as raw text with the path Git prints, not through glob or path
@@ -306,12 +333,12 @@ configurable plugin setting.
 A refresh runs entirely within one timer callback:
 
 1. Read active state with `get-state(false)` and capture buffer, revision, and
-   path. Failure here occurs before a revision is available, so signs are left
-   untouched.
-2. Validate path and repository scope, then classify the path through
-   `ls-files` and resolve a tracked baseline from the cache or Git.
-3. Read full text with `get-state(true)`. Its buffer, revision, and path must
-   equal the captured state.
+   resolved path. Failure here occurs before a revision is available, so signs
+   are left untouched.
+2. Validate the resolved path and repository scope, then classify the path
+   through `ls-files` and resolve a tracked baseline from the cache or Git.
+3. Read full text with `get-state(true)`. Its buffer, revision, and resolved
+   path must equal the captured state.
 4. Split lines, check limits, diff, and map signs.
 5. Publish the complete sign list at the captured revision.
 
@@ -377,11 +404,11 @@ A refresh has three outcomes:
   denied, or state could not be captured.
 
 After a revision is captured, every non-denial failure clears that buffer's
-active signs: missing or relative path, repository outside scope, ignored or
-absent file, malformed output, nonzero Git exit, oversized text or output,
-binary baseline, rejected encoding, diff deadline expiry, and host read or
-job-open errors. A partial sign list is never published. Clearing uses an
-empty list at the same captured revision, so a stale clear cannot affect a
+active signs: missing or invalid resolved path, repository outside scope,
+ignored or absent file, malformed output, nonzero Git exit, oversized text or
+output, binary baseline, rejected encoding, diff deadline expiry, and host
+read or job-open errors. A partial sign list is never published. Clearing uses
+an empty list at the same captured revision, so a stale clear cannot affect a
 newer edit.
 
 `CAPABILITY_DENIED` always leaves decorations untouched, including denial from
@@ -494,9 +521,13 @@ repositories:
 - Untracked and non-ignored files show untracked signs; ignored files clear.
 - A buffer switch keeps departing signs, refreshes the entered buffer, and a
   closed buffer loses its signs.
+- A relative display path with a resolved absolute path produces signs; a
+  missing or relative resolved path clears them.
+- A symlinked directory resolving inside the workspace produces signs, while
+  a symlinked path resolving outside the workspace clears them.
 - Nested workspaces, non-repositories, linked worktrees with the common
-  directory outside the root, symlink escapes, directory buffers, binary
-  files, and invalid UTF-8 baselines clear signs.
+  directory outside the root, directory buffers, binary files, and invalid
+  UTF-8 baselines clear signs.
 - A second refresh of the same tracked blob hash starts no `cat-file` jobs;
   changing the index hash loads the new blob.
 - A failed blob load clears signs and leaves the previous cache entry intact;
@@ -564,11 +595,13 @@ out of ordinary tests.
 
 ## Implementation order
 
-1. Land pure path, parser, line-splitting, diff, sign, limit, and state tests
+1. Land the separate host contract that supplies resolved absolute buffer
+   paths.
+2. Land pure path, parser, line-splitting, diff, sign, limit, and state tests
    with the modules they exercise.
-2. Add host-driven timer and event handling, then the process job runner and
+3. Add host-driven timer and event handling, then the process job runner and
    refresh coordinator.
-3. Add app-backed repository, stale-result, failure, cleanup, latency, and
+4. Add app-backed repository, stale-result, failure, cleanup, latency, and
    memory coverage.
-4. Run repository formatting, Clippy, and tests before splitting the work into
+5. Run repository formatting, Clippy, and tests before splitting the work into
    focused commits.
