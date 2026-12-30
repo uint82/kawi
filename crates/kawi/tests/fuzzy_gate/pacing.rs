@@ -26,7 +26,7 @@ impl KeyPacer {
         thread::sleep(self.next_delay());
     }
 
-    fn next_delay(&mut self) -> Duration {
+    pub(crate) fn next_delay(&mut self) -> Duration {
         self.state = self.state.wrapping_mul(MULTIPLIER).wrapping_add(INCREMENT);
         let millis = MIN_PAUSE_MILLIS + (self.state >> 32) % PAUSE_RANGE;
         Duration::from_millis(millis)
