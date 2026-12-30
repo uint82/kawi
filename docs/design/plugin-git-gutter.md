@@ -1,12 +1,12 @@
 # Git gutter plugin plan
 
-Status: implementation in progress for the third slice in
+Status: Implemented, 2026-12-31, for the third slice in
 `docs/design/plugin-forcing-wave.md`. The resolved-path contract and
 background job callbacks are implemented in `kawi:plugin@0.16.0`. The
-remaining forcing-wave departure below needs approval. The plan adds no other
-plugin-specific host function or edit, undo, or event-loop redesign. If
-implementation needs any other interface or host change, it stops and becomes
-a separate architecture proposal.
+read-only Git plumbing departure below was approved on 2026-12-31. The plan
+adds no other plugin-specific host function or edit, undo, or event-loop
+redesign. If implementation needs any other interface or host change, it stops
+and becomes a separate architecture proposal.
 
 ## Outcome
 
@@ -40,12 +40,15 @@ signs.
 ## Departures from forcing-wave
 
 `docs/design/plugin-forcing-wave.md` describes the Git gutter slice as running
-`git diff` asynchronously and cancelling old jobs. One difference needs
-approval:
+`git diff` asynchronously and cancelling old jobs. One difference was approved
+on 2026-12-31:
 
 - It reads the index with `rev-parse`, `ls-files`, and `cat-file` instead of
   running `git diff`. This lets it diff unsaved buffer text against the index
-  and use the same line semantics as built-in Git signs.
+  and use the same line semantics as built-in Git signs. `git diff` compares
+  the index with the file on disk, so including unsaved edits would require
+  writing the buffer or a temporary file. Reading the index blob and diffing
+  it against the buffer keeps both sides in memory.
 
 Git commands run as cancellable background jobs. A new refresh, edit, save,
 buffer entry, or close kills the active job. Callbacks only advance the

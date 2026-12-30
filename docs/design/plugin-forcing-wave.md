@@ -38,9 +38,10 @@ Steps 6 onward assume a go. If it is a no-go, fix what failed first.
 - **Surround.** Add or replace delimiters from normal and visual selections as
   one revision-checked edit, then restore cursor and selection. Exercises
   keymaps, commands, and target selection.
-- **Git gutter.** Run `git diff` asynchronously, debounce buffer and save
-  events, cancel old jobs, and set or clear signs per buffer revision. Covers
-  non-repos, untracked files, and close cleanup.
+- **Git gutter.** Read the index with read-only Git plumbing, diff it against
+  the unsaved buffer asynchronously, debounce buffer and save events, cancel
+  old jobs, and set or clear signs per buffer revision. Covers non-repos,
+  untracked files, and close cleanup.
 
 ## Gates
 
@@ -91,7 +92,7 @@ keys, with and without the plugin.
 | --- | --- | --- |
 | Fuzzy finder | `editor-commands`, `editor-keymaps`, `ui-overlay` open/update/wait/close, `process-jobs` open/stream/kill, `editor-buffers-write.open`, `editor-windows.focus` | `ui-picker` is static, so live filtering needs the overlay loop. No file-walk API exists; enumerate through a job and cancel on each query change. |
 | Surround | normal/visual `editor-keymaps`, `editor-commands`, `editor-read`, `editor-write.apply-edit`, `editor-control` | Keymaps bind complete chords to commands; there is no pending-key-sequence or text-object hook. Prove commands can capture target and delimiter, or stop if this needs a core change. |
-| Git gutter | `editor-autocmds`, `editor-schedule`, `process-jobs`, `editor-read`, `editor-signs.set`, `editor-decorations` | Async diff, debounce, revision-checked sign updates, and cleanup on close or missing repo. Watch stale results and diff size. |
+| Git gutter | `editor-autocmds`, `editor-buffers`, `editor-schedule`, `process-jobs`, `editor-read`, `editor-signs.set`, `editor-decorations` | Async index-blob diff, debounce, revision-checked sign updates, and cleanup on close or missing repo. Watch stale results and diff size. |
 | Markers baseline | `editor-read`, `editor-decorations`, `editor-signs`, `ui-message`, `ui-statusline`, `config-read`, activation events and autocmds | Rebuilt-per-contract behavior and latency/memory regression baseline. Use v0.4.0 only to check clear rejection of incompatible binaries; outside-author compatibility stays open. |
 
 ## Threat notes
