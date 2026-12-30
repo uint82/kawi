@@ -103,6 +103,20 @@ fn resolver_replays_mismatched_prefixes() {
 }
 
 #[test]
+fn resolver_passes_quotes_and_digits_through_in_insert_mode() {
+    let commands = registry();
+    let mut resolver = KeymapResolver::new(&commands);
+    let now = Instant::now();
+    for character in ['"', '1', '"', ')'] {
+        assert_eq!(
+            resolver.feed(plain(KeyCode::Char(character)), KeyContext::Insert, now),
+            ResolveOutcome::Passthrough
+        );
+    }
+    assert!(!resolver.has_modifiers());
+}
+
+#[test]
 fn resolver_passes_through_unbound_keys() {
     let commands = registry();
     let mut resolver = KeymapResolver::new(&commands);
