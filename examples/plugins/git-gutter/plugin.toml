@@ -1,0 +1,36 @@
+name = "git-gutter"
+version = "0.1.0"
+protocol = 1
+runtime = "wasm"
+description = "Show unstaged Git changes in the sign column"
+component = "git-gutter.wasm"
+sha256 = "sha256:f73166dbbb9d264dd3586c9dbea64ad8bcd5b0e4f67af32f042fe0d7da3b3b64"
+timeout_ms = 5000
+
+[capabilities]
+"editor.autocmds" = true
+"editor.schedule" = true
+"editor.read" = true
+"editor.buffers" = true
+"editor.decorations" = true
+"process.spawn" = { commands = ["git"] }
+"fs.read" = { paths = ["$WORKSPACE"] }
+
+[[decorations]]
+id = "added"
+color = "success"
+
+[[decorations]]
+id = "changed"
+color = "info"
+
+[[decorations]]
+id = "deleted"
+color = "error"
+
+[[decorations]]
+id = "untracked"
+color = "success"
+
+[[activation_events]]
+event = "on_startup"
