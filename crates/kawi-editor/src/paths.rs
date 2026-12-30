@@ -123,7 +123,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("file.txt");
         std::fs::write(&file, "text").unwrap();
-        assert_eq!(resolve("real/./file.txt", &root), Some(file));
+        assert_eq!(
+            resolve("real/./file.txt", &root),
+            Some(std::fs::canonicalize(&file).unwrap())
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 
