@@ -608,6 +608,37 @@ combined guest and host peak memory must stay under 64 MB. The gate runs three
 times and records the worst result. Limits are absolute; a baseline result
 never relaxes them. Timing assertions stay out of ordinary tests.
 
+### Verified gate results
+
+Recorded on 2026-12-30 at commit `36f39a50` on the
+[forcing-wave test machine](plugin-forcing-wave.md#test-machine-and-files),
+with normal desktop processes running. The harness ran three times with 1,000
+samples per workload and run:
+
+```sh
+cargo test --release -p kawi --test fuzzy_gate git_gutter_gate_meets_forcing_wave_limits -- --ignored --nocapture --test-threads=1
+```
+
+All limits passed on the worst run. Worst values are selected independently
+per metric, so a plugin reference and its baseline reference can come from
+different runs.
+
+| Metric | Worst of 3 | Limit |
+| --- | ---: | ---: |
+| Editing plugin p99 | 5.066 ms | reference |
+| Editing baseline p99 | 4.656 ms | reference |
+| Added editing p99 | 0.653 ms | <= 5 ms |
+| In-flight plugin p99 | 5.816 ms | reference |
+| In-flight baseline p99 | 5.139 ms | reference |
+| Added in-flight p99 | 0.950 ms | <= 5 ms |
+| Peak plugin memory | 19.90 MiB (20,862,332 bytes) | < 64 MiB |
+
+The peak memory total was 13,172,736 guest bytes, 4,183,708 job bytes,
+3,505,888 event bytes, and 0 overlay bytes. During the in-flight workload, the
+first navigation keys arrived at 5 ms intervals, so a key was committed while
+the host copied the near-limit buffer, and a timed key stalled past 5 ms before
+the visible git-gutter sign appeared.
+
 ## Contract findings to carry forward
 
 - The forcing-wave capability row omits `editor.buffers`, which is required to

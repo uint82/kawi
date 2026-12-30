@@ -2,6 +2,8 @@
 
 #[path = "fuzzy_gate/corpus.rs"]
 mod corpus;
+#[path = "fuzzy_gate/git_gutter.rs"]
+mod git_gutter;
 #[path = "fuzzy_gate/keymap_edit.rs"]
 mod keymap_edit;
 #[path = "fuzzy_gate/keypress.rs"]
@@ -33,6 +35,7 @@ const RUNS: usize = 3;
 const RELEASE_ONLY: &str = "fuzzy gate must run in release mode";
 const KEYMAP_SPIKE_RELEASE_ONLY: &str = "keymap edit spike must run in release mode";
 const SURROUND_GATE_RELEASE_ONLY: &str = "surround gate must run in release mode";
+const GIT_GUTTER_GATE_RELEASE_ONLY: &str = "git gutter gate must run in release mode";
 
 #[test]
 #[ignore]
@@ -64,6 +67,17 @@ fn surround_gate_meets_forcing_wave_limits() {
     }
     if let Err(error) = surround::run_gate() {
         panic!("surround gate failed: {error:#}");
+    }
+}
+
+#[test]
+#[ignore]
+fn git_gutter_gate_meets_forcing_wave_limits() {
+    if cfg!(debug_assertions) {
+        panic!("{GIT_GUTTER_GATE_RELEASE_ONLY}");
+    }
+    if let Err(error) = git_gutter::run_gate() {
+        panic!("git gutter gate failed: {error:#}");
     }
 }
 
