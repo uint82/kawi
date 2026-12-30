@@ -137,6 +137,48 @@ fn get_lines_strips_crlf_endings() {
 }
 
 #[test]
+fn get_lines_reads_an_empty_buffer_as_one_empty_line() {
+    let mut app = App::new(Buffer::from_string(""), Flavor::Vim);
+    let value = app
+        .handle_plugin_request(
+            "test",
+            "editor.get_lines",
+            json!({ "start_line": 0, "line_count": 1 }),
+        )
+        .unwrap();
+    let range: LineRange = serde_json::from_value(value).unwrap();
+    assert_eq!(range.lines, vec![""]);
+}
+
+#[test]
+fn get_lines_keeps_an_empty_trailing_logical_line() {
+    let mut app = App::new(Buffer::from_string("alpha\n\n"), Flavor::Vim);
+    let value = app
+        .handle_plugin_request(
+            "test",
+            "editor.get_lines",
+            json!({ "start_line": 0, "line_count": 2 }),
+        )
+        .unwrap();
+    let range: LineRange = serde_json::from_value(value).unwrap();
+    assert_eq!(range.lines, vec!["alpha", ""]);
+}
+
+#[test]
+fn get_lines_preserves_multibyte_text() {
+    let mut app = App::new(Buffer::from_string("héllo\nwörld"), Flavor::Vim);
+    let value = app
+        .handle_plugin_request(
+            "test",
+            "editor.get_lines",
+            json!({ "start_line": 1, "line_count": 1 }),
+        )
+        .unwrap();
+    let range: LineRange = serde_json::from_value(value).unwrap();
+    assert_eq!(range.lines, vec!["wörld"]);
+}
+
+#[test]
 fn get_lines_past_the_end_returns_no_lines() {
     let mut app = App::new(Buffer::from_string("alpha"), Flavor::Vim);
     let value = app

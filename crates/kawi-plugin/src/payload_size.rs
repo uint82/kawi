@@ -21,11 +21,11 @@ fn string_size(text: &str, limit: usize) -> Option<usize> {
         return None;
     }
     let mut size = 2;
-    for character in text.chars() {
-        size += match character {
-            '"' | '\\' | '\u{08}' | '\u{0c}' | '\n' | '\r' | '\t' => 2,
-            character if character < '\u{20}' => 6,
-            character => character.len_utf8(),
+    for &byte in text.as_bytes() {
+        size += match byte {
+            b'"' | b'\\' | 0x08 | 0x0c | b'\n' | b'\r' | b'\t' => 2,
+            byte if byte < 0x20 => 6,
+            _ => 1,
         };
         if size > limit {
             return None;
@@ -70,7 +70,7 @@ fn add_size(size: usize, amount: usize, limit: usize) -> Option<usize> {
 mod tests {
     use serde_json::{json, Map, Value};
 
-    use super::payload_too_large;
+    use super::{payload_too_large, string_size};
 
     const LIMIT: usize = kawi_jsonrpc::framing::MAX_MESSAGE_BYTES;
 
@@ -82,6 +82,12 @@ mod tests {
     #[test]
     fn rejects_long_strings() {
         assert!(payload_too_large(&json!({"text": "x".repeat(LIMIT + 1)})));
+    }
+
+    #[test]
+    fn counts_multibyte_strings_by_utf8_bytes() {
+        assert_eq!(string_size("é", 3), None);
+        assert_eq!(string_size("é", 4), Some(4));
     }
 
     #[test]
