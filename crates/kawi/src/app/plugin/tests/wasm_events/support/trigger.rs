@@ -33,6 +33,11 @@ pub(super) fn trigger_stage(app: &mut App, root: &Path, event: &str, stage: usiz
             let number = app.editor.buffer_number();
             app.editor.close_buffer(number, true).unwrap();
         }
+        "buffer_changed" => {
+            app.editor.apply(kawi_editor::Action::EnterInsert);
+            app.editor.apply(kawi_editor::Action::InsertChar('x'));
+            app.editor.apply(kawi_editor::Action::ExitInsert);
+        }
         "file_saved" => app.plugins.file_saved(
             1,
             Some(if stage == 0 { "saved.rs" } else { "again.rs" }.to_string()),

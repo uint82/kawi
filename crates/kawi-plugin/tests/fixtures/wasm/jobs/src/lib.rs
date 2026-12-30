@@ -1,7 +1,9 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use kawi_plugin_sdk::exports::kawi::plugin::callback_handler::{Callback, Guest as CallbackGuest};
+use kawi_plugin_sdk::exports::kawi::plugin::callback_handler::{
+    Callback, Guest as CallbackGuest, ProcessJob,
+};
 use kawi_plugin_sdk::exports::kawi::plugin::lifecycle::Guest;
 use kawi_plugin_sdk::process_jobs::{
     self, JobEvent, JobSignal, JobStatus, JobStream, OpenParams, StdinMode,
@@ -17,6 +19,8 @@ const DRAIN: &str = "drain";
 const DROP: &str = "drop";
 const COUNT: &str = "count";
 const WAIT: &str = "wait";
+const BACKGROUND: &str = "background";
+const BACKGROUND_KILL: &str = "background-kill";
 
 struct JobHandle {
     id: u64,
@@ -26,6 +30,8 @@ struct JobHandle {
 
 thread_local! {
     static JOBS: RefCell<HashMap<u64, JobHandle>> = RefCell::new(HashMap::new());
+    static KILL_JOBS: RefCell<BTreeSet<u64>> = const { RefCell::new(BTreeSet::new()) };
+    static BACKGROUND_OUTPUT: RefCell<HashMap<u64, String>> = RefCell::new(HashMap::new());
 }
 
 struct Plugin;
@@ -45,6 +51,8 @@ impl Guest for Plugin {
             DROP => drop_stream().await,
             COUNT => count().await,
             WAIT => wait().await,
+            BACKGROUND => background().await,
+            BACKGROUND_KILL => background_kill().await,
             _ => Err(error("unknown command")),
         }
     }
@@ -140,6 +148,34 @@ async fn wait() -> Result<Argument, Error> {
     Ok(Argument::Null)
 }
 
+async fn background() -> Result<Argument, Error> {
+    let id = process_jobs::open_background(&OpenParams {
+        command: "/bin/sh".to_string(),
+        args: vec![
+            "-c".to_string(),
+            "printf bg; printf err >&2; exit 4".to_string(),
+        ],
+        cwd: None,
+        env: Vec::new(),
+        stdin: StdinMode::Null,
+    })?;
+    message(&id.to_string())?;
+    Ok(Argument::Null)
+}
+
+async fn background_kill() -> Result<Argument, Error> {
+    let id = process_jobs::open_background(&OpenParams {
+        command: "/bin/sh".to_string(),
+        args: vec!["-c".to_string(), "printf started; sleep 5".to_string()],
+        cwd: None,
+        env: Vec::new(),
+        stdin: StdinMode::Null,
+    })?;
+    KILL_JOBS.with(|jobs| jobs.borrow_mut().insert(id));
+    message(&id.to_string())?;
+    Ok(Argument::Null)
+}
+
 async fn open_sleep() -> Result<
     (
         u64,
@@ -221,7 +257,33 @@ fn error(message: &str) -> Error {
 kawi_plugin_sdk::export!(Plugin);
 
 impl CallbackGuest for Plugin {
-    async fn on_callback(_callback: Callback) -> Result<(), Error> {
+    async fn on_callback(callback: Callback) -> Result<(), Error> {
+        let Callback::ProcessJob(ProcessJob { job }) = callback else {
+            return Ok(());
+        };
+        if KILL_JOBS.with(|jobs| jobs.borrow_mut().remove(&job)) {
+            process_jobs::kill(job)?;
+            return Ok(());
+        }
+        let drained = process_jobs::drain(job)?;
+        let mut text = BACKGROUND_OUTPUT
+            .with(|outputs| outputs.borrow_mut().remove(&job))
+            .unwrap_or_else(|| format!("bg:{job}:"));
+        for output in drained.output {
+            text.push_str(channel_name(output.channel));
+            text.push(':');
+            text.push_str(&output.data);
+            text.push(';');
+        }
+        if let Some(status) = drained.status {
+            text.push_str(&format!(
+                "exit:{:?}:{:?}:{:?};",
+                status.state, status.exit_code, status.signal
+            ));
+            message(&text)?;
+        } else {
+            BACKGROUND_OUTPUT.with(|outputs| outputs.borrow_mut().insert(job, text));
+        }
         Ok(())
     }
 }

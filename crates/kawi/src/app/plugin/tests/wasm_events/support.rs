@@ -20,6 +20,7 @@ pub(super) const EVENTS: &[&str] = &[
     "buffer_opened",
     "file_opened",
     "buffer_closed",
+    "buffer_changed",
     "file_saved",
     "buffer_enter",
     "buffer_leave",

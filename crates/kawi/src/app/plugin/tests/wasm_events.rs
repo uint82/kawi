@@ -65,6 +65,7 @@ fn assert_matches_event(event: &str, label: &str) {
             assert!(label.ends_with("/opened.rs"), "{label}");
         }
         "buffer_closed" => assert_eq!(label, "0:buffer_closed:1:"),
+        "buffer_changed" => assert!(label.starts_with("0:buffer_changed:1:"), "{label}"),
         "file_saved" => assert_eq!(label, "0:1:saved.rs"),
         "buffer_enter" => {
             assert!(label.starts_with("0:buffer_enter:2:"), "{label}");
