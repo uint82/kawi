@@ -37,8 +37,8 @@ imports = [
 ]
 
 [package]
-id = "kawi:plugin@0.15.0"
-protocol-minor = 20
+id = "kawi:plugin@0.16.0"
+protocol-minor = 21
 
 [methods]
 "editor-autocmds.clear" = { rpc = "autocmd.clear", since = 15, stability = "stable", capability = "editor.autocmds" }
@@ -77,7 +77,9 @@ protocol-minor = 20
 "options-write.set" = { rpc = "options.set", since = 16, stability = "experimental", capability = "options.write", mutates = true }
 "process-jobs.close-stdin" = { rpc = "process.close_stdin", since = 10, stability = "stable", capability = "process.spawn" }
 "process-jobs.kill" = { rpc = "process.kill", since = 10, stability = "stable", capability = "process.spawn" }
+"process-jobs.drain" = { rpc = "process.poll", since = 21, stability = "experimental", capability = "process.spawn" }
 "process-jobs.open" = { rpc = "process.open", since = 10, stability = "stable", capability = "process.spawn" }
+"process-jobs.open-background" = { rpc = "process.open_background", since = 21, stability = "experimental", capability = "process.spawn" }
 "process-jobs.signal" = { rpc = "process.signal", since = 10, stability = "stable", capability = "process.spawn" }
 "process-jobs.status" = { rpc = "process.status", since = 10, stability = "stable", capability = "process.spawn" }
 "process-jobs.write" = { rpc = "process.write", since = 10, stability = "stable", capability = "process.spawn" }

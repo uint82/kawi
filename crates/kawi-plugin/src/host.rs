@@ -63,6 +63,10 @@ pub enum PluginHostEvent {
         event: String,
         payload: Value,
     },
+    JobReady {
+        plugin: String,
+        job: u64,
+    },
 }
 
 mod disabled;
@@ -83,6 +87,7 @@ pub struct PluginHost {
     wake: Sender<()>,
     pool: ProcessPool,
     memory: HashMap<String, PluginMemory>,
+    pending_job_callbacks: std::sync::Mutex<std::collections::BTreeSet<(String, u64)>>,
 }
 
 impl PluginHost {
@@ -236,6 +241,84 @@ impl PluginHost {
 
     pub fn stop_jobs(&self, plugin: &str) {
         self.jobs.stop_plugin(plugin);
+    }
+
+    pub fn open_background_job(
+        &self,
+        plugin: &str,
+        params: crate::protocol::ProcessOpenParams,
+    ) -> Result<crate::protocol::ProcessOpenResult, crate::protocol::RpcError> {
+        let loaded = self
+            .plugins
+            .get(plugin)
+            .ok_or_else(|| crate::protocol::RpcError::invalid_params("unknown plugin"))?;
+        let memory = self
+            .memory
+            .get(plugin)
+            .cloned()
+            .unwrap_or_else(PluginMemory::new);
+        self.jobs.open_background(loaded, params, memory)
+    }
+
+    pub fn notify_job_ready(&self, plugin: &str, job: u64) -> Result<NotifyOutcome, PluginError> {
+        let worker = self
+            .workers
+            .get(plugin)
+            .ok_or_else(|| PluginError::Spawn(format!("unknown plugin: {plugin}")))?;
+        if !crate::capability::is_job_callback_allowed(&self.capabilities, plugin) {
+            return Ok(NotifyOutcome::Denied);
+        }
+        let outcome = worker.job_callback(job)?;
+        let mut pending = self
+            .pending_job_callbacks
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if matches!(outcome, NotifyOutcome::Overflow) {
+            pending.insert((plugin.to_string(), job));
+        } else {
+            pending.remove(&(plugin.to_string(), job));
+        }
+        Ok(outcome)
+    }
+
+    pub fn retry_job_callbacks(&self) -> usize {
+        let pending = self
+            .pending_job_callbacks
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>();
+        let mut delivered = 0;
+        let mut remaining = Vec::new();
+        for (plugin, job) in pending {
+            let outcome = self
+                .workers
+                .get(&plugin)
+                .map(|worker| worker.job_callback(job))
+                .transpose()
+                .ok()
+                .flatten();
+            match outcome {
+                Some(NotifyOutcome::Overflow) => remaining.push((plugin, job)),
+                Some(NotifyOutcome::Queued) => delivered += 1,
+                _ => {}
+            }
+        }
+        let mut pending = self
+            .pending_job_callbacks
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        pending.clear();
+        pending.extend(remaining);
+        delivered
+    }
+
+    pub fn clear_job_callbacks(&self, plugin: &str) {
+        self.pending_job_callbacks
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .retain(|(name, _)| name != plugin);
     }
 
     pub fn wake(&self, plugin: &str) {

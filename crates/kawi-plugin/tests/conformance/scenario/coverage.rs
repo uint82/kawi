@@ -77,6 +77,10 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires editor statusline state; covered by app plugin visual tests",
     },
     Uncovered {
+        name: "process.open_background",
+        reason: "requires live callback delivery; covered by app WASM background job tests",
+    },
+    Uncovered {
         name: "process.write",
         reason: "requires a live child process; covered by app WASM job tests",
     },

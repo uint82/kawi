@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use wasmtime::component::{Accessor, FutureReader, HasSelf, StreamReader};
 
 use super::bindings::kawi::plugin::process_jobs::{
-    self, JobEvent, JobOutput, JobSignal, JobState, JobStatus, JobStream, OpenParams, StdinMode,
+    self, JobDrain, JobEvent, JobOutput, JobSignal, JobState, JobStatus, JobStream, OpenParams,
+    StdinMode,
 };
 use super::bindings::kawi::plugin::types::Error;
 use super::convert::error_from_rpc;
@@ -17,6 +18,45 @@ use crate::protocol::{
 };
 
 impl process_jobs::Host for WasmState {
+    fn open_background(&mut self, params: OpenParams) -> Result<u64, Error> {
+        let params = open_params(params)?;
+        let value = self
+            .bridge
+            .request("process.open_background", serialize_params(params)?)
+            .map_err(error_from_rpc)?;
+        let result: ProcessOpenResult = decode_json(value)?;
+        Ok(result.job)
+    }
+
+    fn drain(&mut self, job: u64) -> Result<JobDrain, Error> {
+        let params = ProcessJobParams { job };
+        let value = self
+            .bridge
+            .request("process.poll", serialize_params(params)?)
+            .map_err(error_from_rpc)?;
+        let events: Vec<ProcessJobEvent> = decode_json(value)?;
+        let mut output = Vec::new();
+        let mut status = None;
+        for event in events {
+            match event {
+                ProcessJobEvent::Output(event) => output.push(JobOutput {
+                    job: event.job,
+                    channel: job_stream(event.stream),
+                    data: event.data,
+                    truncated: event.truncated,
+                }),
+                ProcessJobEvent::Exited(event) => {
+                    status = Some(job_status(ProcessStatusResult {
+                        state: event.state,
+                        exit_code: event.exit_code,
+                        signal: event.signal,
+                    }));
+                }
+            }
+        }
+        Ok(JobDrain { output, status })
+    }
+
     fn write(&mut self, job: u64, data: String) -> Result<(), Error> {
         let params = ProcessWriteParams { job, data };
         self.bridge

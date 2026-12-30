@@ -311,7 +311,7 @@ impl PluginRuntime {
         self.dispatch_autocmd_callbacks(event, &payload);
     }
 
-    fn dispatch_autocmd_callbacks(&mut self, event: &str, payload: &Value) {
+    pub(super) fn dispatch_autocmd_callbacks(&mut self, event: &str, payload: &Value) {
         let fires = self.dispatch_autocmds(event, payload);
         if fires.is_empty() {
             return;

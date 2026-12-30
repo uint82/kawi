@@ -8,7 +8,8 @@ use super::backoff::Backoff;
 use super::bridge::OperationWakes;
 use super::cancellation::Cancellation;
 use crate::capability::{
-    is_callback_allowed, is_event_allowed, is_timer_callback_allowed, CapabilityRegistry,
+    is_callback_allowed, is_event_allowed, is_job_callback_allowed, is_timer_callback_allowed,
+    CapabilityRegistry,
 };
 use crate::environment::HostEnvironment;
 use crate::error::PluginError;
@@ -165,6 +166,7 @@ impl WasmWorker {
                 WasmCommand::TimerCallback { timer, payload } => {
                     self.handle_timer_callback(timer, payload)
                 }
+                WasmCommand::JobCallback { job } => self.handle_job_callback(job),
             }
         }
         self.shutdown();
@@ -342,6 +344,17 @@ impl WasmWorker {
             return;
         }
         let _ = self.service_call(|session| session.callback(registration, event, payload));
+    }
+
+    fn handle_job_callback(&mut self, job: u64) {
+        if !is_job_callback_allowed(&self.capabilities, &self.plugin.manifest.name) {
+            return;
+        }
+        if let Err(error) = self.backoff.check() {
+            self.log(error.to_string());
+            return;
+        }
+        let _ = self.service_call(|session| session.job_callback(job));
     }
 
     fn restart(&mut self) {

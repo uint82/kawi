@@ -9,6 +9,7 @@ struct QueueState {
     bytes: usize,
     discard: bool,
     closed: bool,
+    notified: bool,
 }
 
 pub(super) struct JobEventQueue {
@@ -25,6 +26,7 @@ impl JobEventQueue {
                 bytes: 0,
                 discard: false,
                 closed: false,
+                notified: false,
             }),
             space: Condvar::new(),
             memory,
@@ -32,6 +34,14 @@ impl JobEventQueue {
     }
 
     pub(super) fn push(&self, event: ProcessJobEvent) -> bool {
+        self.push_event(event, false)
+    }
+
+    pub(super) fn push_background(&self, event: ProcessJobEvent) -> bool {
+        self.push_event(event, true)
+    }
+
+    fn push_event(&self, event: ProcessJobEvent, background: bool) -> bool {
         let size = event.size();
         if size > MAX_JOB_EVENT_QUEUE_BYTES {
             return false;
@@ -54,18 +64,40 @@ impl JobEventQueue {
         state.events.push_back(event);
         state.bytes += size;
         self.memory.set_events(state.bytes);
+        if !background || state.notified {
+            return !background;
+        }
+        state.notified = true;
         true
     }
 
     pub(super) fn drain(&self, limit: usize) -> Vec<ProcessJobEvent> {
+        self.drain_events(limit, false).0
+    }
+
+    pub(super) fn drain_background(&self, limit: usize) -> (Vec<ProcessJobEvent>, bool) {
+        self.drain_events(limit, true)
+    }
+
+    fn drain_events(&self, limit: usize, background: bool) -> (Vec<ProcessJobEvent>, bool) {
         let mut state = lock(&self.state);
         let count = limit.min(state.events.len());
         let events = state.events.drain(..count).collect::<Vec<_>>();
         state.bytes = state.events.iter().map(ProcessJobEvent::size).sum();
         self.memory.set_events(state.bytes);
+        let renotify = background && !state.events.is_empty();
+        if background && !renotify {
+            state.notified = false;
+        }
         drop(state);
         self.space.notify_all();
-        events
+        (events, renotify)
+    }
+
+    pub(super) fn rearm(&self) -> bool {
+        let mut state = lock(&self.state);
+        state.notified = false;
+        !state.events.is_empty()
     }
 
     pub(super) fn discard(&self) {
@@ -84,6 +116,7 @@ impl JobEventQueue {
         state.bytes = 0;
         state.closed = true;
         state.discard = true;
+        state.notified = false;
         self.memory.set_events(0);
         drop(state);
         self.space.notify_all();

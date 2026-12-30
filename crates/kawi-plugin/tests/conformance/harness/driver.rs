@@ -66,7 +66,7 @@ impl Driver {
                     .required
                     .push(capability);
             }
-            PluginHostEvent::JobEvent { .. } => {}
+            PluginHostEvent::JobEvent { .. } | PluginHostEvent::JobReady { .. } => {}
         }
     }
 

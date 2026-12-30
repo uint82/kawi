@@ -59,6 +59,14 @@ impl HostWorker {
         }
     }
 
+    pub(super) fn job_callback(&self, job: u64) -> Result<NotifyOutcome, PluginError> {
+        match self {
+            #[cfg(feature = "wasm")]
+            Self::Wasm(worker) => worker.job_callback(job),
+            Self::Disabled(worker) => worker.job_callback(job),
+        }
+    }
+
     pub(super) fn notify_internal(&self, event: &str, payload: Value) -> NotifyOutcome {
         match self {
             #[cfg(feature = "wasm")]

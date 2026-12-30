@@ -47,6 +47,10 @@ pub fn is_timer_callback_allowed(registry: &CapabilityRegistry, plugin: &str) ->
     registry.has(plugin, Capability::EditorSchedule)
 }
 
+pub fn is_job_callback_allowed(registry: &CapabilityRegistry, plugin: &str) -> bool {
+    registry.has(plugin, Capability::ProcessSpawn)
+}
+
 pub fn missing_event_capability(
     registry: &CapabilityRegistry,
     plugin: &str,

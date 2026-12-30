@@ -36,6 +36,9 @@ pub enum WasmCommand {
         timer: u64,
         payload: Option<String>,
     },
+    JobCallback {
+        job: u64,
+    },
     Restart,
     Shutdown,
 }
@@ -103,6 +106,14 @@ impl WasmWorkerHandle {
             .commands
             .try_send(WasmCommand::TimerCallback { timer, payload })
         {
+            Ok(()) => Ok(NotifyOutcome::Queued),
+            Err(TrySendError::Full(_)) => Ok(NotifyOutcome::Overflow),
+            Err(TrySendError::Disconnected(_)) => Ok(NotifyOutcome::NotRunning),
+        }
+    }
+
+    pub(crate) fn job_callback(&self, job: u64) -> Result<NotifyOutcome, PluginError> {
+        match self.commands.try_send(WasmCommand::JobCallback { job }) {
             Ok(()) => Ok(NotifyOutcome::Queued),
             Err(TrySendError::Full(_)) => Ok(NotifyOutcome::Overflow),
             Err(TrySendError::Disconnected(_)) => Ok(NotifyOutcome::NotRunning),

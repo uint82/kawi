@@ -62,6 +62,7 @@ impl PluginHost {
             wake,
             pool,
             memory,
+            pending_job_callbacks: std::sync::Mutex::new(std::collections::BTreeSet::new()),
         };
         host.activate_startup(catalog, None);
         host
@@ -98,6 +99,10 @@ impl PluginHost {
                     .iter()
                     .map(|plugin| (plugin.manifest.name.clone(), plugin.clone()))
                     .collect();
+                self.pending_job_callbacks
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .clear();
                 self.activate_startup(catalog, None);
                 Ok(())
             }
@@ -131,6 +136,7 @@ impl PluginHost {
 
     pub fn stop(&mut self, plugin: &str) {
         self.stop_jobs(plugin);
+        self.clear_job_callbacks(plugin);
         if let Some(worker) = self.workers.remove(plugin) {
             worker.shutdown();
         }

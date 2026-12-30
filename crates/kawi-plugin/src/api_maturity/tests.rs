@@ -58,6 +58,8 @@ fn method_introduction_minors_follow_the_protocol_history() {
         ("buffer.create", WASM_SCRATCH_BUFFERS_MINOR),
         ("editor.get_lines", WASM_LINE_RANGES_MINOR),
         ("buffer.get_lines", WASM_LINE_RANGES_MINOR),
+        ("process.open_background", WASM_BACKGROUND_JOBS_MINOR),
+        ("process.poll", WASM_BACKGROUND_JOBS_MINOR),
     ] {
         assert_eq!(host_method_since(name), Some(minor), "{name}");
     }

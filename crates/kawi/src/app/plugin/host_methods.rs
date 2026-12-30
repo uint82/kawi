@@ -52,6 +52,7 @@ impl App {
             "config.get" => self.plugin_config_get(plugin, params),
             "config.list" => self.plugin_config_list(plugin, params),
             "process.open" => self.plugin_open_job(plugin, params),
+            "process.open_background" => self.plugin_open_background_job(plugin, params),
             "process.write" => self.plugin_write_job(plugin, params),
             "process.close_stdin" => self.plugin_close_job_stdin(plugin, params),
             "process.signal" => self.plugin_signal_job(plugin, params),
@@ -194,6 +195,14 @@ impl App {
         .map_err(|error| RpcError::new(INTERNAL_ERROR, error.to_string()))
     }
 
+    fn resolved_path(&self, path: Option<&str>) -> Option<String> {
+        let cwd = std::env::current_dir().ok()?;
+        kawi_editor::paths::resolve(path?, &cwd)?
+            .into_os_string()
+            .into_string()
+            .ok()
+    }
+
     fn plugin_state(&self, include_text: bool) -> GetStateResult {
         let snapshot = self.editor.document_snapshot();
         let selection =
@@ -203,14 +212,16 @@ impl App {
                     start: position_at(&snapshot, start_row, start_col),
                     end: position_at(&snapshot, end_row, end_col),
                 });
+        let path = self
+            .editor
+            .has_file()
+            .then(|| self.editor.filename().to_string())
+            .filter(|path| !path.is_empty());
         GetStateResult {
             buffer: self.editor.buffer_number() as u64,
             revision: self.editor.buffer_revision(),
-            path: self
-                .editor
-                .has_file()
-                .then(|| self.editor.filename().to_string())
-                .filter(|path| !path.is_empty()),
+            resolved_path: self.resolved_path(path.as_deref()),
+            path,
             language: self
                 .editor
                 .language_id()

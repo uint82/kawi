@@ -59,6 +59,10 @@ impl DisabledWorker {
         Ok(NotifyOutcome::Denied)
     }
 
+    pub(super) fn job_callback(&self, _job: u64) -> Result<NotifyOutcome, PluginError> {
+        Ok(NotifyOutcome::Denied)
+    }
+
     pub(super) fn notify_internal(&self, _event: &str, _payload: Value) -> NotifyOutcome {
         NotifyOutcome::NotRunning
     }

@@ -19,6 +19,7 @@ pub fn buffer_state_from_json(value: Value) -> Result<wit::BufferState, RpcError
         buffer: state.buffer,
         revision: state.revision,
         path: state.path,
+        resolved_path: state.resolved_path,
         language: state.language,
         modified: state.modified,
         text: state.text,
@@ -86,6 +87,7 @@ fn buffer_info_from_protocol(info: BufferInfo) -> Result<wit::BufferInfo, RpcErr
         buffer: info.buffer,
         revision: info.revision,
         path: info.path,
+        resolved_path: info.resolved_path,
         language: info.language,
         modified: info.modified,
     })

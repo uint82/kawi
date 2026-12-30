@@ -35,6 +35,7 @@ pub fn state_from_json(value: Value) -> Result<State, RpcError> {
         buffer: state.buffer,
         revision: state.revision,
         path: state.path,
+        resolved_path: state.resolved_path,
         language: state.language,
         mode: state.mode,
         cursor: position_from_protocol(state.cursor)?,

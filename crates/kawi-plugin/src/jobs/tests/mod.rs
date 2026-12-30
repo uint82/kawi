@@ -1,3 +1,4 @@
+mod background;
 mod events;
 mod lifecycle;
 mod limits;

@@ -39,6 +39,12 @@ impl PendingBufferEvent {
 impl PluginRuntime {
     pub(super) fn publish_buffer_changes(&mut self, buffers: Vec<BufferChanges>) {
         let now = Instant::now();
+        let autocmd_subscribers = self
+            .autocmds
+            .iter()
+            .filter(|autocmd| autocmd.event == "buffer_changed")
+            .map(|autocmd| autocmd.plugin.as_str())
+            .collect::<BTreeSet<_>>();
         let subscribers = self
             .catalog
             .plugins
@@ -49,6 +55,7 @@ impl PluginRuntime {
                     .subscribes
                     .iter()
                     .any(|event| event == "buffer_changed")
+                    || autocmd_subscribers.contains(plugin.manifest.name.as_str())
             })
             .map(|plugin| {
                 (
@@ -186,11 +193,20 @@ impl PluginRuntime {
                 full_resync: pending.full_resync,
                 changes: pending.changes,
             };
-            let outcome = self.send(
-                &key.0,
-                "buffer_changed",
-                serde_json::to_value(payload).unwrap_or(Value::Null),
-            );
+            let payload = serde_json::to_value(payload).unwrap_or(Value::Null);
+            let subscribes = self.catalog.plugins.iter().any(|plugin| {
+                plugin.manifest.name == key.0
+                    && plugin
+                        .manifest
+                        .subscribes
+                        .iter()
+                        .any(|event| event == "buffer_changed")
+            });
+            let outcome = if subscribes {
+                self.send(&key.0, "buffer_changed", payload.clone())
+            } else {
+                Some(NotifyOutcome::Queued)
+            };
             match outcome {
                 Some(NotifyOutcome::Queued) => {
                     self.last_delivered.insert(key.clone(), pending.revision);
@@ -206,6 +222,7 @@ impl PluginRuntime {
                     self.resync_buffers.insert(key);
                 }
             }
+            self.dispatch_autocmd_callbacks("buffer_changed", &payload);
         }
     }
 

@@ -1,4 +1,4 @@
-package kawi:plugin@0.15.0;
+package kawi:plugin@0.16.0;
 
 interface types {
   record position {
@@ -17,6 +17,7 @@ interface types {
     path: option<string>,
     language: option<string>,
     modified: bool,
+    resolved-path: option<string>,
   }
 
   record buffer-state {
@@ -26,6 +27,7 @@ interface types {
     language: option<string>,
     modified: bool,
     text: option<string>,
+    resolved-path: option<string>,
   }
 
   record line-range {
@@ -83,6 +85,7 @@ interface types {
     cursor: position,
     selection: option<selection>,
     text: option<string>,
+    resolved-path: option<string>,
   }
 
   record edit {
@@ -682,7 +685,14 @@ interface process-jobs {
     output(job-output),
   }
 
+  record job-drain {
+    output: list<job-output>,
+    status: option<job-status>,
+  }
+
   open: async func(params: open-params) -> result<tuple<u64, stream<job-event>, future<result<job-status, error>>>, error>;
+  open-background: func(params: open-params) -> result<u64, error>;
+  drain: func(job: u64) -> result<job-drain, error>;
   write: func(job: u64, data: string) -> result<_, error>;
   close-stdin: func(job: u64) -> result<_, error>;
   signal: func(job: u64, signal: job-signal) -> result<_, error>;
@@ -847,9 +857,14 @@ interface callback-handler {
     event: callback-event,
   }
 
+  record process-job {
+    job: u64,
+  }
+
   variant callback {
     autocmd(autocmd-callback),
     timer(timer-fired),
+    process-job(process-job),
   }
 
   on-callback: async func(callback: callback) -> result<_, error>;
