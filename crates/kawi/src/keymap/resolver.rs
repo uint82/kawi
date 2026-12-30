@@ -123,10 +123,12 @@ impl KeymapResolver {
             self.clear_pending();
         }
         if self.pending.is_empty() && self.pending_context.is_none() {
-            match self.modifiers.consume(key) {
-                ModifierInput::Buffered => return ResolveOutcome::Pending,
-                ModifierInput::Invalid => return ResolveOutcome::Consumed,
-                ModifierInput::Key => {}
+            if context != KeyContext::Insert {
+                match self.modifiers.consume(key) {
+                    ModifierInput::Buffered => return ResolveOutcome::Pending,
+                    ModifierInput::Invalid => return ResolveOutcome::Consumed,
+                    ModifierInput::Key => {}
+                }
             }
             if is_cancel_key(key) && !self.modifiers.is_empty() {
                 self.clear_pending();
