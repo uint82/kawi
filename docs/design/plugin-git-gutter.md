@@ -318,10 +318,18 @@ and lets debounce coalesce edits while an earlier refresh is still pending.
 | `buffer_enter` | set to event buffer | Replace timer with 0 ms refresh |
 | `buffer_changed` for active buffer | unchanged | Replace timer with 150 ms refresh |
 | `file_saved` for active buffer | unchanged | Replace timer with 0 ms refresh |
+| `buffer_changed` or `file_saved` while active is unknown | unchanged | Replace timer with 0 ms refresh |
 | `buffer_closed` for active buffer | clear | Cancel timer, no decoration call |
 | Other event for a different or unknown buffer | unchanged | Ignore |
 | Timer with an old id | unchanged | Ignore |
-| Timer with the pending id | unchanged | Clear pending id and refresh |
+| Timer with the pending id | set to captured buffer after state read | Clear pending id and refresh |
+
+A refresh records the captured buffer as active once its state read succeeds,
+before any Git work. This covers startup, where the host sends no initial
+`buffer_enter`; without it, edits and saves would be ignored as events for an
+unknown buffer. A failed state read leaves the tracked buffer unchanged. An
+edit or save while active is unknown schedules an immediate refresh, so a
+failed first read does not disable the plugin until the next buffer switch.
 
 There is at most one pending timer. Replacing a timer cancels the previous one
 when it still exists and stores the new id. A cancel or schedule failure is
@@ -333,8 +341,9 @@ configurable plugin setting.
 A refresh runs entirely within one timer callback:
 
 1. Read active state with `get-state(false)` and capture buffer, revision, and
-   resolved path. Failure here occurs before a revision is available, so signs
-   are left untouched.
+   resolved path. On success, record that buffer as active. Failure here occurs
+   before a revision is available, so signs and the tracked buffer stay
+   unchanged.
 2. Validate the resolved path and repository scope, then classify the path
    through `ls-files` and resolve a tracked baseline from the cache or Git.
 3. Read full text with `get-state(true)`. Its buffer, revision, and resolved
@@ -507,15 +516,18 @@ Pure tests use small tables and fixtures without a running editor:
   shorter than deletion producing changed-and-deleted, extra additions, zero
   line buffers, duplicate-row overwrite order, untracked lines, and the sign
   cap.
-- Timer and active-buffer transitions: initial scheduling, replacement,
-  stale ids, inactive events, active close, and no decoration calls from event
-  callbacks.
+- Timer and active-buffer transitions: initial scheduling, adopting the
+  buffer from a successful refresh, unknown-state recovery on edits and saves,
+  replacement, stale ids, inactive events, active close, and no decoration
+  calls from event callbacks.
 
 App-backed tests build the plugin and run it against temporary Git
 repositories:
 
 - Tracked unstaged edits produce expected signs after debounce, including
   unsaved edits. Saves schedule an immediate refresh.
+- A file open at startup gets signs from the initial refresh, and later edits
+  and saves refresh without a `buffer_enter` event.
 - Staged-only changes show no signs; staged plus unstaged compares with the
   index, not with unstaged HEAD.
 - Untracked and non-ignored files show untracked signs; ignored files clear.
