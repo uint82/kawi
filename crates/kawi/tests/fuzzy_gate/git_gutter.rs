@@ -4,16 +4,12 @@ mod fixture;
 mod keys;
 #[path = "git_gutter/measure.rs"]
 mod measure;
-#[path = "git_gutter/pacing.rs"]
-mod pacing;
-#[path = "git_gutter/results.rs"]
-mod results;
 #[path = "git_gutter/workload.rs"]
 mod workload;
 
 use anyhow::{Context, Result};
 
-use results::{RunMetrics, WorkloadResult};
+use crate::workload_results::{RunMetrics, WorkloadResult};
 use workload::Workload;
 
 const RUNS: usize = 3;
@@ -28,12 +24,12 @@ pub fn run_gate() -> Result<()> {
         let in_flight = measure_workload(Workload::InFlight, index)
             .with_context(|| format!("in-flight run {}", index + 1))?;
         let run = RunMetrics::new(editing, in_flight);
-        run.print(&format!("run {}", index + 1));
+        run.print("editing", "in-flight", &format!("run {}", index + 1));
         runs.push(run);
     }
     let worst = RunMetrics::worst(&runs);
-    worst.print(&format!("worst of {RUNS}"));
-    worst.assert_limits();
+    worst.print("editing", "in-flight", &format!("worst of {RUNS}"));
+    worst.assert_limits("editing", "in-flight");
     Ok(())
 }
 

@@ -2,8 +2,12 @@
 
 #[path = "fuzzy_gate/corpus.rs"]
 mod corpus;
+#[path = "fuzzy_gate/fixture_text.rs"]
+mod fixture_text;
 #[path = "fuzzy_gate/git_gutter.rs"]
 mod git_gutter;
+#[path = "fuzzy_gate/key_samples.rs"]
+mod key_samples;
 #[path = "fuzzy_gate/keymap_edit.rs"]
 mod keymap_edit;
 #[path = "fuzzy_gate/keypress.rs"]
@@ -14,6 +18,8 @@ mod measure;
 mod metrics;
 #[path = "fuzzy_gate/pacing.rs"]
 mod pacing;
+#[path = "fuzzy_gate/plugin_measure.rs"]
+mod plugin_measure;
 #[path = "fuzzy_gate/screen.rs"]
 mod screen;
 #[path = "fuzzy_gate/session.rs"]
@@ -22,6 +28,8 @@ mod session;
 mod stale;
 #[path = "fuzzy_gate/surround.rs"]
 mod surround;
+#[path = "fuzzy_gate/workload_results.rs"]
+mod workload_results;
 
 use std::time::Duration;
 
