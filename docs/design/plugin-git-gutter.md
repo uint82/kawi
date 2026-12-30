@@ -1,12 +1,12 @@
 # Git gutter plugin plan
 
-Status: proposed implementation plan for the third slice in
-`docs/design/plugin-forcing-wave.md`. Implementation is blocked on a separate
-host contract change that exposes a resolved absolute path for each file
-buffer, and the forcing-wave departures below need approval first. The plan
-adds no other host function, WIT change, or edit, undo, or event-loop
-redesign. If implementation needs any other interface or host change, it stops
-and becomes a separate architecture proposal.
+Status: implementation in progress for the third slice in
+`docs/design/plugin-forcing-wave.md`. The resolved-path contract and
+background job callbacks are implemented in `kawi:plugin@0.16.0`. The
+remaining forcing-wave departure below needs approval. The plan adds no other
+plugin-specific host function or edit, undo, or event-loop redesign. If
+implementation needs any other interface or host change, it stops and becomes
+a separate architecture proposal.
 
 ## Outcome
 
@@ -40,21 +40,18 @@ signs.
 ## Departures from forcing-wave
 
 `docs/design/plugin-forcing-wave.md` describes the Git gutter slice as running
-`git diff` asynchronously and cancelling old jobs. This plan differs in two
-ways that need approval before implementation:
+`git diff` asynchronously and cancelling old jobs. One difference needs
+approval:
 
 - It reads the index with `rev-parse`, `ls-files`, and `cat-file` instead of
   running `git diff`. This lets it diff unsaved buffer text against the index
   and use the same line semantics as built-in Git signs.
-- Git jobs run inside serialized timer callbacks and cannot be preempted. A
-  pending debounce timer is cancelled, but a job that already started finishes
-  or reaches the host timeout. Revision checks keep its result from being
-  published after a newer edit. Prompt cancellation needs detached guest work
-  or callback cancellation in the host contract.
 
-The 5 ms p99 latency and 64 MB memory limits are not part of this departure.
-If the serialized job design cannot pass those gates, stop and propose
-cancellable background Git work instead of relaxing the limits.
+Git commands run as cancellable background jobs. A new refresh, edit, save,
+buffer entry, or close kills the active job. Callbacks only advance the
+refresh state machine and never block on child output. The 5 ms p99 latency
+and 64 MB memory limits remain gates; if this design cannot pass them, stop
+instead of relaxing the limits.
 
 ## Capabilities
 
@@ -79,16 +76,16 @@ lists only `editor.autocmds`, `editor.schedule`, `editor.read`,
 `editor.decorations`, `process.spawn`, and `fs.read`. The manifest declares
 `editor.buffers` for the subscription. It makes no `editor-buffers.get` calls.
 
-## Resolved path prerequisite
+## Resolved path contract
 
-Buffer paths exposed by `kawi:plugin@0.15.0` are the display strings stored
-when the buffer is opened. They can be relative or shortened, so CLI opens
-such as `kawi src/main.rs` cannot be mapped into the repository by the plugin.
+Before `kawi:plugin@0.16.0`, buffer paths were the display strings stored when
+the buffer was opened. They could be relative or shortened, so CLI opens such
+as `kawi src/main.rs` could not be mapped into the repository by a plugin.
 `$WORKSPACE` is the repository root, not the launch working directory, and the
 plugin contract has no working-directory value.
 
-A separate host contract proposal must give plugins a resolved absolute path
-for each file buffer. The contract should satisfy these rules:
+The `kawi:plugin@0.16.0` contract adds a resolved absolute path to buffer
+state and listings. It follows these rules:
 
 - Resolve relative input against the working directory Kawi used to open the
   buffer.
@@ -328,9 +325,10 @@ host owns partial cleanup. The guest keeps only plain data between callbacks:
 the tracked active buffer id, the pending timer id, and at most one cached
 baseline keyed by blob hash.
 
-Callbacks do bookkeeping and timer scheduling, never Git work or full-text
-reads. Timer callbacks perform the refresh. This keeps event delivery short
-and lets debounce coalesce edits while an earlier refresh is still pending.
+Callbacks do bookkeeping, timer scheduling, and cancellation, never blocking
+Git work or full-text reads. Timer callbacks start a refresh; background job
+callbacks advance it. This keeps event delivery short and lets debounce
+coalesce edits while an earlier refresh is still pending.
 
 | Event or timer | Active buffer state | Action |
 | --- | --- | --- |
@@ -339,10 +337,12 @@ and lets debounce coalesce edits while an earlier refresh is still pending.
 | `buffer_changed` for active buffer | unchanged | Replace timer with 150 ms refresh |
 | `file_saved` for active buffer | unchanged | Replace timer with 0 ms refresh |
 | `buffer_changed` or `file_saved` while active is unknown | unchanged | Replace timer with 0 ms refresh |
-| `buffer_closed` for active buffer | clear | Cancel timer, no decoration call |
+| `buffer_closed` for active buffer | clear | Cancel timer and active run for the buffer, no decoration call |
 | Other event for a different or unknown buffer | unchanged | Ignore |
 | Timer with an old id | unchanged | Ignore |
-| Timer with the pending id | set to captured buffer after state read | Clear pending id and refresh |
+| Timer with the pending id | set to captured buffer after state read | Clear pending id and start refresh |
+| `process_job` for the active run | unchanged | Drain and advance the refresh |
+| `process_job` for a stale job | unchanged | Ignore |
 
 A refresh records the captured buffer as active once its state read succeeds,
 before any Git work. This covers startup, where the host sends no initial
@@ -351,30 +351,34 @@ unknown buffer. A failed state read leaves the tracked buffer unchanged. An
 edit or save while active is unknown schedules an immediate refresh, so a
 failed first read does not disable the plugin until the next buffer switch.
 
-There is at most one pending timer. Replacing a timer cancels the previous one
-when it still exists and stores the new id. A cancel or schedule failure is
-returned to the host; no signs are changed. A timer that already fired can
-still deliver a callback after cancellation, so identity is checked by id. The
-150 ms delay matches the editor's built-in sync debounce and is not a
-configurable plugin setting.
+There is at most one pending timer and at most one active run. Scheduling a
+refresh cancels the previous timer and kills the active job. A cancel or
+schedule failure is returned to the host; no signs are changed. A timer that
+already fired can still deliver a callback after cancellation, so identity is
+checked by id. The 150 ms delay matches the editor's built-in sync debounce
+and is not a configurable plugin setting.
 
-A refresh runs entirely within one timer callback:
+A refresh runs as a state machine across callbacks:
 
-1. Read active state with `get-state(false)` and capture buffer, revision, and
-   resolved path. On success, record that buffer as active. Failure here occurs
-   before a revision is available, so signs and the tracked buffer stay
-   unchanged.
-2. Validate the resolved path and repository scope, then classify the path
-   through `ls-files` and resolve a tracked baseline from the cache or Git.
-3. Read full text with `get-state(true)`. Its buffer, revision, and resolved
-   path must equal the captured state.
-4. Split lines, check limits, diff, and map signs.
-5. Publish the complete sign list at the captured revision.
+1. The timer callback reads state with `get-state(false)` and captures buffer,
+   revision, and resolved path. On success, record that buffer as active.
+   Failure before a revision is captured leaves signs and the tracked buffer
+   unchanged. Validate the resolved path and start the repository discovery
+   job through `open-background`.
+2. Each `process_job` callback for the active run drains output and advances
+   one step: classify the path through `ls-files`, resolve a tracked baseline
+   from the cache or Git (`rev-parse`, index lookup, blob size, blob), or mark
+   an untracked file. Each successful step starts the next background job.
+3. When the baseline is ready, read full text with `get-state(true)`. Its
+   buffer, revision, and resolved path must equal the captured state. Split
+   lines, check limits, diff, map signs, and publish the complete sign list at
+   the captured revision.
 
 A mismatch between the two state reads is stale and discarded without
 mutation. A stale `editor-signs.set` reply is also discarded. The queued
-`buffer_changed` event or the next save or entry schedules a fresh refresh;
-the plugin does not retry old signs or run a retry loop.
+`buffer_changed` event or the next save or entry schedules a fresh refresh and
+cancels the active run; the plugin does not retry old signs or run a retry
+loop.
 
 Only the active buffer is refreshed. Leaving a buffer does not clear its
 signs. The host rebases them across edits, and closing a buffer or stopping
@@ -385,25 +389,28 @@ does not read inactive buffers.
 
 ## Git job execution
 
-Each Git command is one job, and only one job runs at a time. The plugin opens
-it through `process_jobs`, then consumes stdout, stderr, and the terminal
-result concurrently until all output streams end and the exit status is known.
-Stdout is accumulated only up to its purpose-specific cap; stderr is drained
-and discarded so it cannot fill the host queue. Treating terminal completion
-as done while stdout is still pending would lose queued output, so both
-completion signals are awaited.
+Each Git command is one background job, and only one job runs at a time. The
+plugin opens it through `open-background`, then drains it from `process_job`
+callbacks. A drain returns queued stdout and stderr chunks and the terminal
+status once the process has exited. Stdout is accumulated only up to its
+purpose-specific cap; stderr is discarded so it cannot fill the host queue. If
+stdout output is still arriving when an exit is observed, the terminal event
+is only delivered after the queue drains, so treating a missing status as
+pending protects queued output.
 
 A command must exit successfully for its stdout to be used. Nonzero exits are
 terminal failures and clear signs. If output exceeds its cap or validation
-rejects it early, the plugin kills the job and drops both handles. A kill that
-reports the job closed or not found is accepted because the process may have
-exited first. Host callback timeout and plugin stop also clean up jobs.
+rejects it early, the plugin kills the job. A kill that reports the job closed
+or not found is accepted because the process may have exited first. Host
+timeout and plugin stop also clean up jobs.
 
 `process_jobs` validates the command allowlist, cwd, argument count, argument
 bytes, and environment size before spawning. The guest checks path and argument
 limits first so malformed or oversized input is not sent to a job, then caps
 stdout while draining it.
 
+The plugin sets `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1` so
+sandboxed Git does not read the host user's or system configuration files.
 Environment entries can only add or override inherited variables. The guest
 cannot remove inherited `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, or
 similar variables. Repository and path validation still bound where Git
@@ -413,11 +420,10 @@ outside the workspace; installing a plugin that spawns `git` relies on the
 user trusting that executable and its environment. A hostile or unusual
 inherited Git environment can always make a refresh fail and clear signs.
 
-Callbacks are serialized, so awaiting a job inside one callback prevents
-queued events from running until the job and callback finish. Revision checks
-keep stale results from being published, pending debounce timers are
-cancelled, and the host owns timeout and stop cleanup. Running-job
-cancellation is one of the forcing-wave departures above.
+Background callbacks keep timers and autocmd delivery responsive while a Git
+command runs. Scheduling a new refresh or closing the active buffer kills the
+active job, and revision checks keep any late result from being published. The
+host owns timeout and stop cleanup.
 
 ## Failure rules
 
@@ -442,10 +448,11 @@ newer edit.
 a revision is captured cannot safely clear signs and also leaves them
 untouched. A failed sign write has nothing further to mutate.
 
-Expected refresh failures are handled in-band and let the timer callback
-return success. They are not logged, displayed, or retried. The next event or
-timer starts a fresh refresh. Only failures to replace or schedule a refresh
-timer are returned to the host from an event callback.
+Expected refresh failures are handled in-band and let the timer or
+`process_job` callback return success. They are not logged, displayed, or
+retried. The next event or timer starts a fresh refresh. Only failures to
+replace or schedule a refresh timer are returned to the host from an event
+callback.
 
 ## Limits
 
@@ -478,16 +485,18 @@ enforce `MAX_DIFF_TIME`; job deadlines remain host-owned.
 
 The crate keeps pure parsing, diffing, and planning separate from host calls:
 
-- `lib.rs`: lifecycle exports, autocmd registration, and event dispatch into
-  timer bookkeeping.
+- `lib.rs`: lifecycle exports, autocmd registration, callback dispatch into
+  timer bookkeeping and active-run cancellation.
 - `state.rs`: active buffer and pending timer state, plus pure transitions and
   stale-id checks.
-- `driver.rs`: the only refresh coordinator: state snapshots, timer
-  replacement, sign writes, and outcome selection.
-- `git/mod.rs`: repository, index, untracked, and blob lookup sequence.
-- `git/command.rs`: command specifications and bounded environment overlays.
-- `git/process.rs`: the only `process_jobs` client: stream polling, kill, and
-  cleanup.
+- `refresh.rs`: pure refresh state machine and command action selection.
+- `driver.rs`: the only refresh coordinator: active run, state snapshots,
+  background job advance, sign writes, cancellation, and outcome selection.
+- `git/mod.rs`: Git module declarations.
+- `git/command.rs`: command specifications, read-only plumbing, and bounded
+  environment overlays.
+- `git/process.rs`: the only `process_jobs` client: background open, drain,
+  bounded stdout, and kill.
 - `git/parse.rs`: pure parsers for repository metadata, index records,
   untracked records, and blob size.
 - `baseline.rs`: single-entry cache of validated baseline lines keyed by blob
@@ -625,13 +634,12 @@ never relaxes them. Timing assertions stay out of ordinary tests.
 
 ## Implementation order
 
-1. Land the separate host contract that supplies resolved absolute buffer
-   paths.
-2. Land pure path, parser, line-splitting, diff, sign, limit, and state tests
-   with the modules they exercise.
-3. Add host-driven timer and event handling, then the process job runner and
-   refresh coordinator.
-4. Add app-backed repository, stale-result, failure, cleanup, latency, and
-   memory coverage.
+1. Land the resolved-path and background-job contract additions in
+   `kawi:plugin@0.16.0`.
+2. Implement pure path, parser, line-splitting, diff, sign, limit, and state
+   modules with tests.
+3. Implement the background refresh state machine and app integration.
+4. Complete app-backed repository, stale-result, failure, cleanup, latency,
+   and memory coverage.
 5. Run repository formatting, Clippy, and tests before splitting the work into
    focused commits.
