@@ -1,0 +1,21 @@
+[package]
+name = "git-gutter"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+kawi-plugin-sdk = "0.16.0"
+similar = "2"
+
+[features]
+wasm32_web_time = ["similar/wasm32_web_time"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+
+[workspace]

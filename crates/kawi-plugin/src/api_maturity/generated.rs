@@ -1,7 +1,7 @@
 use super::{ApiMaturity, Event, HostMethod};
 use crate::capability::Capability;
 
-pub(crate) const METADATA_PROTOCOL_MINOR: u64 = 20;
+pub(crate) const METADATA_PROTOCOL_MINOR: u64 = 21;
 
 #[rustfmt::skip]
 pub(crate) const HOST_METHOD_ENTRIES: &[HostMethod] = &[
@@ -42,6 +42,8 @@ pub(crate) const HOST_METHOD_ENTRIES: &[HostMethod] = &[
     HostMethod { name: "process.close_stdin", maturity: ApiMaturity::stable(10), capability: Some(Capability::ProcessSpawn), interactive: false, mutates: false },
     HostMethod { name: "process.kill", maturity: ApiMaturity::stable(10), capability: Some(Capability::ProcessSpawn), interactive: false, mutates: false },
     HostMethod { name: "process.open", maturity: ApiMaturity::stable(10), capability: Some(Capability::ProcessSpawn), interactive: false, mutates: false },
+    HostMethod { name: "process.open_background", maturity: ApiMaturity::experimental(21), capability: Some(Capability::ProcessSpawn), interactive: false, mutates: false },
+    HostMethod { name: "process.poll", maturity: ApiMaturity::experimental(21), capability: Some(Capability::ProcessSpawn), interactive: false, mutates: false },
     HostMethod { name: "process.signal", maturity: ApiMaturity::stable(10), capability: Some(Capability::ProcessSpawn), interactive: false, mutates: false },
     HostMethod { name: "process.status", maturity: ApiMaturity::stable(10), capability: Some(Capability::ProcessSpawn), interactive: false, mutates: false },
     HostMethod { name: "process.write", maturity: ApiMaturity::stable(10), capability: Some(Capability::ProcessSpawn), interactive: false, mutates: false },
@@ -120,6 +122,8 @@ pub(crate) const HOST_METHOD_NAMES: &[&str] = &[
     "process.close_stdin",
     "process.kill",
     "process.open",
+    "process.open_background",
+    "process.poll",
     "process.signal",
     "process.status",
     "process.write",

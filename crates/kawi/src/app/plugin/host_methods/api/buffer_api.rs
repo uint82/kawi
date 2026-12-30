@@ -22,6 +22,7 @@ impl App {
                 buffer: info.number as u64,
                 revision: info.revision,
                 modified: self.editor.buffer_is_dirty(info.number).unwrap_or(false),
+                resolved_path: self.resolved_path(info.path.as_deref()),
                 path: info.path,
                 language: info.language,
             })
@@ -169,11 +170,13 @@ impl App {
         } else {
             None
         };
+        let resolved_path = self.resolved_path(info.path.as_deref());
         Ok(Some(BufferState {
             buffer,
             revision: info.revision,
             modified,
             text,
+            resolved_path,
             path: info.path,
             language: info.language,
         }))

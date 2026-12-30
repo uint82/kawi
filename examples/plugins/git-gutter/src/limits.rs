@@ -1,0 +1,11 @@
+pub const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_LINE_COUNT: usize = 50_000;
+pub const MAX_SIGN_COUNT: usize = 4_000;
+pub const MAX_DIFF_TIME_MS: u64 = 100;
+pub const MAX_PATH_BYTES: usize = 32 * 1024;
+pub const MAX_METADATA_BYTES: usize = 256 * 1024;
+pub const MAX_CAT_FILE_SIZE_BYTES: usize = 32;
+pub const DEBOUNCE_MS: u32 = 150;
+pub const INITIAL_DELAY_MS: u32 = 0;
+pub const MAX_ARGUMENTS: usize = 16;
+pub const MAX_ARGUMENT_BYTES: usize = 4096;

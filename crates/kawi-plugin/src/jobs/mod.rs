@@ -57,6 +57,8 @@ struct JobHandle {
     output: Arc<OutputBudget>,
     events: Arc<JobEventQueue>,
     slot: Arc<Mutex<Option<kawi_process::ProcessSlot>>>,
+    job: u64,
+    background: bool,
 }
 
 impl JobManager {
@@ -109,6 +111,25 @@ impl JobManager {
         params: ProcessOpenParams,
         memory: PluginMemory,
     ) -> Result<ProcessOpenResult, RpcError> {
+        self.open_job(plugin, params, memory, false)
+    }
+
+    pub(crate) fn open_background(
+        &self,
+        plugin: &LoadedPlugin,
+        params: ProcessOpenParams,
+        memory: PluginMemory,
+    ) -> Result<ProcessOpenResult, RpcError> {
+        self.open_job(plugin, params, memory, true)
+    }
+
+    fn open_job(
+        &self,
+        plugin: &LoadedPlugin,
+        params: ProcessOpenParams,
+        memory: PluginMemory,
+        background: bool,
+    ) -> Result<ProcessOpenResult, RpcError> {
         self.prune();
         let slot = self
             .pool
@@ -118,10 +139,17 @@ impl JobManager {
             .environment
             .clone()
             .with_plugin_data(plugin.data_dir.clone());
-        let (handle, stdout, stderr) =
-            open::spawn(plugin, &self.capabilities, &environment, params, memory)?;
+        let (mut handle, stdout, stderr) = open::spawn(
+            plugin,
+            &self.capabilities,
+            &environment,
+            params,
+            memory,
+            background,
+        )?;
         *lock(&handle.slot) = Some(slot);
         let job = self.next_job.fetch_add(1, Ordering::Relaxed);
+        handle.job = job;
         let tracker = OutputTracker::new(OUTPUT_STREAMS);
         lock(&self.jobs).insert(job, handle.clone());
         spawn_output(
@@ -180,13 +208,28 @@ impl JobManager {
         if params.signal == ProcessSignal::Kill {
             set_state(&handle.status, JobState::Killed);
         }
+        self.rearm_background(&handle);
         Ok(())
     }
 
     pub(crate) fn kill(&self, plugin: &str, params: ProcessJobParams) -> Result<(), RpcError> {
         let handle = self.entry(plugin, params.job)?;
         terminate(&handle);
+        self.rearm_background(&handle);
         Ok(())
+    }
+
+    fn rearm_background(&self, handle: &JobHandle) {
+        if handle.background && handle.events.rearm() {
+            send_event(
+                &self.events,
+                &self.wake,
+                PluginHostEvent::JobReady {
+                    plugin: handle.plugin.clone(),
+                    job: handle.job,
+                },
+            );
+        }
     }
 
     pub(crate) fn cancel(&self, plugin: &str, params: ProcessJobParams) -> Result<(), RpcError> {
@@ -216,7 +259,27 @@ impl JobManager {
         params: ProcessJobParams,
     ) -> Result<Vec<ProcessJobEvent>, RpcError> {
         let handle = self.entry(plugin, params.job)?;
-        Ok(handle.events.drain(crate::protocol::MAX_JOB_POLL_EVENTS))
+        let (events, renotify) = if handle.background {
+            handle
+                .events
+                .drain_background(crate::protocol::MAX_JOB_POLL_EVENTS)
+        } else {
+            (
+                handle.events.drain(crate::protocol::MAX_JOB_POLL_EVENTS),
+                false,
+            )
+        };
+        if renotify {
+            send_event(
+                &self.events,
+                &self.wake,
+                PluginHostEvent::JobReady {
+                    plugin: handle.plugin.clone(),
+                    job: params.job,
+                },
+            );
+        }
+        Ok(events)
     }
 
     pub(crate) fn stop_plugin(&self, plugin: &str) {
@@ -295,7 +358,24 @@ impl JobHandle {
         wake: &std::sync::mpsc::Sender<()>,
         event: ProcessJobEvent,
     ) {
-        let queued = self.events.push(event.clone());
+        let queued = if self.background {
+            self.events.push_background(event.clone())
+        } else {
+            self.events.push(event.clone())
+        };
+        if self.background {
+            if queued {
+                send_event(
+                    events,
+                    wake,
+                    PluginHostEvent::JobReady {
+                        plugin: self.plugin.clone(),
+                        job: self.job,
+                    },
+                );
+            }
+            return;
+        }
         let notify = queued || matches!(event, ProcessJobEvent::Exited(_));
         if notify {
             send_event(

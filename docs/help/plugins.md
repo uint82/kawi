@@ -5,7 +5,7 @@ related = ["plugin-capabilities", "plugin-authoring", "keymaps", "configuration"
 ---
 # Plugins
 
-Plugins are an experimental escape hatch, not part of the stable editor surface. The component contract is `kawi:plugin@0.15.0`, and the plugin API is Experimental. The runtime is built by default; `--no-default-features` builds Kawi without it. Contract changes ship in coordinated revisions that require rebuilding components.
+Plugins are an experimental escape hatch, not part of the stable editor surface. The component contract is `kawi:plugin@0.16.0`, and the plugin API is Experimental. The runtime is built by default; `--no-default-features` builds Kawi without it. Contract changes ship in coordinated revisions that require rebuilding components.
 
 Kawi installs managed plugins from GitHub releases. A managed plugin is a WebAssembly component with a versioned manifest. Kawi verifies the signed release tag, pins the resolved commit, signer, and checksum, and enables the plugin after one confirmation. There is no permission file and no per-capability prompt. Installing or updating a plugin is the trust decision.
 

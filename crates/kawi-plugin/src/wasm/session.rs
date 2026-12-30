@@ -18,7 +18,7 @@ use crate::protocol::PROTOCOL_VERSION;
 use super::async_streams::block_on;
 use super::bindings::kawi::plugin::types::Argument;
 use super::bindings::Host_;
-use super::bindings::{AutocmdCallback, Callback, Callbacks, TimerFired};
+use super::bindings::{AutocmdCallback, Callback, Callbacks, ProcessJob, TimerFired};
 use super::bridge::{CallDeadline, OperationWakes};
 use super::cancellation::Cancellation;
 use super::convert::{
@@ -144,6 +144,10 @@ impl Session {
         payload: Option<String>,
     ) -> Result<(), PluginError> {
         self.call_callback(Callback::Timer(TimerFired { timer, payload }))
+    }
+
+    pub(crate) fn job_callback(&mut self, job: u64) -> Result<(), PluginError> {
+        self.call_callback(Callback::ProcessJob(ProcessJob { job }))
     }
 
     fn call_callback(&mut self, callback: Callback) -> Result<(), PluginError> {

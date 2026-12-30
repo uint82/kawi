@@ -13,6 +13,27 @@ pub fn absolute(path: &str, cwd: &Path) -> PathBuf {
     normalize(&joined)
 }
 
+pub fn resolve(path: &str, cwd: &Path) -> Option<PathBuf> {
+    if path.is_empty() {
+        return None;
+    }
+    let joined = if Path::new(path).is_absolute() {
+        PathBuf::from(path)
+    } else {
+        cwd.join(path)
+    };
+    match std::fs::canonicalize(&joined) {
+        Ok(resolved) => Some(resolved),
+        Err(_) => resolve_missing_file(&joined),
+    }
+}
+
+fn resolve_missing_file(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?;
+    let parent = std::fs::canonicalize(path.parent()?).ok()?;
+    (name != "." && name != "..").then(|| parent.join(name))
+}
+
 pub fn same_file(left: &Path, right: &Path) -> bool {
     if left == right {
         return true;
@@ -93,6 +114,47 @@ mod tests {
             absolute("/etc/./hosts", &cwd()),
             PathBuf::from("/etc/hosts")
         );
+    }
+
+    #[test]
+    fn resolve_canonicalizes_existing_files() {
+        let root = std::env::temp_dir().join(format!("kawi-paths-{}", std::process::id()));
+        let dir = root.join("real");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("file.txt");
+        std::fs::write(&file, "text").unwrap();
+        assert_eq!(
+            resolve("real/./file.txt", &root),
+            Some(std::fs::canonicalize(&file).unwrap())
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn resolve_appends_a_missing_file_to_its_existing_parent() {
+        let root = std::env::temp_dir().join(format!("kawi-paths-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(
+            resolve("missing.txt", &root),
+            Some(std::fs::canonicalize(&root).unwrap().join("missing.txt"))
+        );
+        assert_eq!(resolve("absent/missing.txt", &root), None);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_follows_directory_symlinks() {
+        let root = std::env::temp_dir().join(format!("kawi-paths-link-{}", std::process::id()));
+        let target = root.join("target");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("file.txt"), "text").unwrap();
+        std::os::unix::fs::symlink(&target, root.join("link")).unwrap();
+        assert_eq!(
+            resolve("link/file.txt", &root),
+            Some(std::fs::canonicalize(&target).unwrap().join("file.txt"))
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

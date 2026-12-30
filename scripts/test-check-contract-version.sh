@@ -5,7 +5,7 @@ readonly CHECK_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check-contr
 readonly WIT_PATH='crates/kawi-plugin-sdk/wit/plugin.wit'
 readonly METADATA_PATH='crates/kawi-plugin-sdk/wit/plugin.metadata.toml'
 readonly SDK_MANIFEST_PATH='crates/kawi-plugin-sdk/Cargo.toml'
-readonly RELEASE_TAG='kawi-plugin-sdk-v0.14.0'
+readonly RELEASE_TAG='kawi-plugin-sdk-v0.15.0'
 readonly TMP_ROOT="$(mktemp -d)"
 FAILURES=0
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -46,9 +46,9 @@ commit_all() {
 setup_release_repo() {
     local dir=$1
     init_repo "$dir"
-    write_wit "$dir" 0.14.0
+    write_wit "$dir" 0.15.0
     write_metadata "$dir"
-    write_sdk_manifest "$dir" 0.14.0
+    write_sdk_manifest "$dir" 0.15.0
     commit_all "$dir" release
     git -C "$dir" tag "$RELEASE_TAG"
 }
@@ -93,7 +93,7 @@ sdk_only_patch_passes() {
     local dir=$1 base
     setup_release_repo "$dir"
     base=$(head_sha "$dir")
-    write_sdk_manifest "$dir" 0.14.1
+    write_sdk_manifest "$dir" 0.15.1
     commit_all "$dir" "sdk patch"
     expect_pass "$dir" "$base"
 }
@@ -102,9 +102,9 @@ changed_wit_with_same_version_fails() {
     local dir=$1 base
     setup_release_repo "$dir"
     base=$(head_sha "$dir")
-    write_wit "$dir" 0.14.0 'interface types { changed: func(); }'
+    write_wit "$dir" 0.15.0 'interface types { changed: func(); }'
     commit_all "$dir" "edit wit"
-    expect_fail "$dir" "$base" "WIT package version must be 0.15.0"
+    expect_fail "$dir" "$base" "WIT package version must be 0.16.0"
 }
 
 metadata_edit_without_wit_bump_fails() {
@@ -112,9 +112,9 @@ metadata_edit_without_wit_bump_fails() {
     setup_release_repo "$dir"
     base=$(head_sha "$dir")
     write_metadata "$dir" 'imports = ["changed"]'
-    write_sdk_manifest "$dir" 0.15.0
+    write_sdk_manifest "$dir" 0.16.0
     commit_all "$dir" "edit metadata"
-    expect_fail "$dir" "$base" "WIT package version must be 0.15.0"
+    expect_fail "$dir" "$base" "WIT package version must be 0.16.0"
 }
 
 patch_only_wit_bump_fails() {
@@ -123,50 +123,50 @@ patch_only_wit_bump_fails() {
     base=$(head_sha "$dir")
     write_wit "$dir" 0.14.1
     write_metadata "$dir" 'imports = ["changed"]'
-    write_sdk_manifest "$dir" 0.15.0
+    write_sdk_manifest "$dir" 0.16.0
     commit_all "$dir" "patch wit"
-    expect_fail "$dir" "$base" "WIT package version must be 0.15.0"
+    expect_fail "$dir" "$base" "WIT package version must be 0.16.0"
 }
 
 skipped_wit_minor_bump_fails() {
     local dir=$1 base
     setup_release_repo "$dir"
     base=$(head_sha "$dir")
-    write_wit "$dir" 0.16.0
+    write_wit "$dir" 0.17.0
     write_metadata "$dir" 'imports = ["changed"]'
-    write_sdk_manifest "$dir" 0.15.0
+    write_sdk_manifest "$dir" 0.17.0
     commit_all "$dir" "skip wit minor"
-    expect_fail "$dir" "$base" "WIT package version must be 0.15.0"
+    expect_fail "$dir" "$base" "WIT package version must be 0.16.0"
 }
 
 unchanged_sdk_with_contract_edit_fails() {
     local dir=$1 base
     setup_release_repo "$dir"
     base=$(head_sha "$dir")
-    write_wit "$dir" 0.15.0
+    write_wit "$dir" 0.16.0
     write_metadata "$dir" 'imports = ["changed"]'
     commit_all "$dir" "contract edit"
-    expect_fail "$dir" "$base" "SDK version 0.14.0 must have a higher minor"
+    expect_fail "$dir" "$base" "SDK version 0.15.0 must have a higher minor"
 }
 
 patch_only_sdk_with_contract_edit_fails() {
     local dir=$1 base
     setup_release_repo "$dir"
     base=$(head_sha "$dir")
-    write_wit "$dir" 0.15.0
+    write_wit "$dir" 0.16.0
     write_metadata "$dir" 'imports = ["changed"]'
-    write_sdk_manifest "$dir" 0.14.1
+    write_sdk_manifest "$dir" 0.15.1
     commit_all "$dir" "contract edit"
-    expect_fail "$dir" "$base" "SDK version 0.14.1 must have a higher minor"
+    expect_fail "$dir" "$base" "SDK version 0.15.1 must have a higher minor"
 }
 
 minor_wit_and_sdk_bumps_pass() {
     local dir=$1 base
     setup_release_repo "$dir"
     base=$(head_sha "$dir")
-    write_wit "$dir" 0.15.0
+    write_wit "$dir" 0.16.0
     write_metadata "$dir" 'imports = ["changed"]'
-    write_sdk_manifest "$dir" 0.15.0
+    write_sdk_manifest "$dir" 0.16.0
     commit_all "$dir" "contract revision"
     expect_pass "$dir" "$base"
 }
@@ -175,7 +175,7 @@ major_sdk_bump_with_contract_edit_passes() {
     local dir=$1 base
     setup_release_repo "$dir"
     base=$(head_sha "$dir")
-    write_wit "$dir" 0.15.0
+    write_wit "$dir" 0.16.0
     write_metadata "$dir" 'imports = ["changed"]'
     write_sdk_manifest "$dir" 1.0.0
     commit_all "$dir" "contract revision"
@@ -185,9 +185,9 @@ major_sdk_bump_with_contract_edit_passes() {
 missing_release_tag_fails() {
     local dir=$1 base
     init_repo "$dir"
-    write_wit "$dir" 0.14.0
+    write_wit "$dir" 0.15.0
     write_metadata "$dir"
-    write_sdk_manifest "$dir" 0.14.0
+    write_sdk_manifest "$dir" 0.15.0
     commit_all "$dir" initial
     base=$(head_sha "$dir")
     expect_fail "$dir" "$base" "no reachable kawi-plugin-sdk-v* tag"
@@ -196,8 +196,8 @@ missing_release_tag_fails() {
 missing_baseline_file_fails() {
     local dir=$1 base
     init_repo "$dir"
-    write_wit "$dir" 0.14.0
-    write_sdk_manifest "$dir" 0.14.0
+    write_wit "$dir" 0.15.0
+    write_sdk_manifest "$dir" 0.15.0
     commit_all "$dir" "release without metadata"
     git -C "$dir" tag "$RELEASE_TAG"
     base=$(head_sha "$dir")
@@ -211,7 +211,7 @@ malformed_current_package_version_fails() {
     setup_release_repo "$dir"
     base=$(head_sha "$dir")
     write_wit "$dir" 0.15
-    write_sdk_manifest "$dir" 0.15.0
+    write_sdk_manifest "$dir" 0.16.0
     commit_all "$dir" "bad package version"
     expect_fail "$dir" "$base" "malformed package version '0.15'"
 }
@@ -225,9 +225,9 @@ malformed_baseline_crate_version_fails() {
     commit_all "$dir" release
     git -C "$dir" tag "$RELEASE_TAG"
     base=$(head_sha "$dir")
-    write_wit "$dir" 0.15.0
+    write_wit "$dir" 0.16.0
     write_metadata "$dir" 'imports = ["changed"]'
-    write_sdk_manifest "$dir" 0.15.0
+    write_sdk_manifest "$dir" 0.16.0
     commit_all "$dir" "contract revision"
     expect_fail "$dir" "$base" "malformed crate version '0.14'"
 }
@@ -235,14 +235,14 @@ malformed_baseline_crate_version_fails() {
 unversioned_edit_after_unreleased_bump_fails() {
     local dir=$1 base
     setup_release_repo "$dir"
-    write_wit "$dir" 0.15.0
+    write_wit "$dir" 0.16.0
     write_metadata "$dir" 'imports = ["first"]'
-    write_sdk_manifest "$dir" 0.15.0
+    write_sdk_manifest "$dir" 0.16.0
     commit_all "$dir" "unreleased contract revision"
     base=$(head_sha "$dir")
     write_metadata "$dir" 'imports = ["second"]'
     commit_all "$dir" "unversioned metadata edit"
-    expect_fail "$dir" "$base" "WIT package version 0.15.0 must differ from base"
+    expect_fail "$dir" "$base" "WIT package version 0.16.0 must differ from base"
 }
 
 run_test() {

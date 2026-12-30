@@ -6,6 +6,8 @@ mod extensions;
 mod frame_wait;
 #[cfg(feature = "wasm")]
 mod fuzzy_finder;
+#[cfg(all(feature = "wasm", unix))]
+mod git_gutter;
 mod host_api;
 #[cfg(feature = "wasm")]
 mod host_gate;

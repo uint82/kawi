@@ -69,6 +69,53 @@ fn lists_buffers_and_reads_their_state() {
 }
 
 #[test]
+fn reports_resolved_paths_for_buffer_and_state_reads() {
+    #[cfg(unix)]
+    {
+        let root = temp_dir("resolved-path-host-api");
+        let target = root.join("target.txt");
+        fs::write(&target, "alpha\n").unwrap();
+        let link = root.join("link.txt");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let expected = fs::canonicalize(&target)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let mut app = App::new(Buffer::from_string(""), Flavor::Vim);
+        app.editor.open_file_buffer(link.to_str().unwrap()).unwrap();
+        let buffer = app.editor.buffer_number() as u64;
+
+        let list: Vec<PluginBufferInfo> =
+            serde_json::from_value(request(&mut app, "buffer.list", Value::Null).unwrap()).unwrap();
+        let listed = list.iter().find(|info| info.buffer == buffer).unwrap();
+        assert_eq!(listed.resolved_path.as_deref(), Some(expected.as_str()));
+
+        let state: BufferState = serde_json::from_value(
+            request(
+                &mut app,
+                "buffer.get",
+                json!({ "buffer": buffer, "include_text": false }),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(state.resolved_path.as_deref(), Some(expected.as_str()));
+
+        let state: kawi_plugin::GetStateResult = serde_json::from_value(
+            request(
+                &mut app,
+                "editor.get_state",
+                json!({ "include_text": false }),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(state.resolved_path.as_deref(), Some(expected.as_str()));
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
 fn buffer_get_lines_reads_an_inactive_buffer() {
     let mut app = app();
     let number = app.editor.create_scratch_buffer("one\ntwo\nthree", false);

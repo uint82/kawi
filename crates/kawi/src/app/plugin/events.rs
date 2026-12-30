@@ -21,6 +21,9 @@ impl App {
             redraw |= self.handle_plugin_event(event);
             self.sync_plugin_memory();
         }
+        if self.plugins.retry_job_callbacks() > 0 {
+            redraw = true;
+        }
         self.plugins.flush_activation_events();
         let focus = self
             .is_editor_focused()
@@ -145,6 +148,12 @@ impl App {
             } => {
                 let _ = self.plugins.notify_job(&plugin, &event, payload);
                 false
+            }
+            PluginHostEvent::JobReady { plugin, job } => {
+                matches!(
+                    self.plugins.notify_job_ready(&plugin, job),
+                    Ok(kawi_plugin::NotifyOutcome::Queued)
+                )
             }
             PluginHostEvent::Log { .. } => false,
         }

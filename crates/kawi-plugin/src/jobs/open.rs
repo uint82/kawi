@@ -20,6 +20,7 @@ pub(super) fn spawn(
     environment: &HostEnvironment,
     params: ProcessOpenParams,
     memory: PluginMemory,
+    background: bool,
 ) -> Result<
     (
         JobHandle,
@@ -76,6 +77,8 @@ pub(super) fn spawn(
         output: Arc::new(OutputBudget::new(memory.clone())),
         events: Arc::new(JobEventQueue::new(memory)),
         slot: Arc::new(Mutex::new(None)),
+        job: 0,
+        background,
     };
     Ok((handle, stdout, stderr))
 }

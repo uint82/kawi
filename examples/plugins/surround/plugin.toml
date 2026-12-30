@@ -4,7 +4,7 @@ protocol = 1
 runtime = "wasm"
 description = "Surround, change, and delete delimiter pairs"
 component = "surround.wasm"
-sha256 = "sha256:528e1ddcea1ec2f0e8dd8d3bf673cd4a42866ad23a8fbb8562b95db7370cc200"
+sha256 = "sha256:fc890a2fbbebe488fcc44e116d60cf83f7443ef954fd886ad6670cd29ca31609"
 timeout_ms = 5000
 
 [capabilities]

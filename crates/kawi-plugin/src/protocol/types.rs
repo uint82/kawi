@@ -111,6 +111,8 @@ pub struct GetStateResult {
     pub buffer: u64,
     pub revision: u64,
     pub path: Option<String>,
+    #[serde(default)]
+    pub resolved_path: Option<String>,
     pub language: Option<String>,
     pub mode: String,
     pub cursor: Position,

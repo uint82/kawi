@@ -29,6 +29,17 @@ pub(super) fn lookup(name: &str) -> Option<ApiSignatureMetadata> {
             ],
             "ProcessOpenResult",
         ),
+        "process.poll" => signature(parameters![required("job", "integer")], "ProcessJobEvent[]"),
+        "process.open_background" => signature(
+            parameters![
+                required("command", "string"),
+                optional("args", "string[]"),
+                optional("cwd", "string"),
+                optional("env", "object"),
+                optional("stdin", "string"),
+            ],
+            "ProcessOpenResult",
+        ),
         "process.signal" => signature(
             parameters![required("job", "integer"), required("signal", "string"),],
             "null",

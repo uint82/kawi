@@ -64,6 +64,14 @@ title = "Count job events"
 [[commands]]
 id = "wait"
 title = "Wait for job exit"
+
+[[commands]]
+id = "background"
+title = "Start a background job"
+
+[[commands]]
+id = "background-kill"
+title = "Start and kill a background job"
 "#,
             Sha256::digest(&bytes)
         ),
@@ -257,6 +265,57 @@ fn reloading_plugins_resolves_an_open_job_terminal_future() {
         std::thread::sleep(Duration::from_millis(10));
     }
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn wasm_plugin_drains_a_background_job_through_callbacks() {
+    let root = temp_dir("wasm-job-background");
+    write_plugin(&root);
+    let mut app = app();
+    load_plugins(&mut app, &root);
+    let job = invoke_plugin_args(&mut app, &format!("{PLUGIN}.background"), None)
+        .expect("background job id");
+    std::thread::sleep(Duration::from_millis(1100));
+    let result = wait_for_message_containing(&mut app, &format!("bg:{job}:"));
+    assert!(result.contains("out:bg;"), "{result}");
+    assert!(result.contains("err:err;"), "{result}");
+    assert!(
+        result.contains("exit:JobState::Exited:Some(4):None;"),
+        "{result}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn wasm_plugin_kills_a_background_job_from_its_callback() {
+    let root = temp_dir("wasm-job-background-kill");
+    write_plugin(&root);
+    let mut app = app();
+    load_plugins(&mut app, &root);
+    let job = invoke_plugin_args(&mut app, &format!("{PLUGIN}.background-kill"), None)
+        .expect("background job id");
+    std::thread::sleep(Duration::from_millis(1100));
+    let result = wait_for_message_containing(&mut app, &format!("bg:{job}:"));
+    assert!(result.contains("exit:JobState::Killed:"), "{result}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn wait_for_message_containing(app: &mut App, needle: &str) -> String {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        app.poll_plugins();
+        if let Some(message) = app.message.as_deref() {
+            if message.contains(needle) {
+                return message.to_string();
+            }
+        }
+        assert!(
+            Instant::now() < deadline,
+            "message containing {needle} did not arrive: {:?}",
+            app.plugins.logs(PLUGIN)
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn wait_for_message(app: &mut App, expected: &str) {

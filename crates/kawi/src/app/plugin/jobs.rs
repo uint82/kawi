@@ -93,6 +93,37 @@ impl PluginRuntime {
             .poll_job(plugin, params)
     }
 
+    pub(crate) fn open_background_job(
+        &self,
+        plugin: &str,
+        params: ProcessOpenParams,
+    ) -> Result<kawi_plugin::ProcessOpenResult, RpcError> {
+        self.host
+            .as_ref()
+            .ok_or_else(|| RpcError::unavailable("plugin host is not running"))?
+            .open_background_job(plugin, params)
+    }
+
+    pub(crate) fn notify_job_ready(
+        &self,
+        plugin: &str,
+        job: u64,
+    ) -> Result<kawi_plugin::NotifyOutcome, kawi_plugin::PluginError> {
+        self.host
+            .as_ref()
+            .ok_or_else(|| {
+                kawi_plugin::PluginError::Spawn("plugin host is not running".to_string())
+            })?
+            .notify_job_ready(plugin, job)
+    }
+
+    pub(crate) fn retry_job_callbacks(&self) -> usize {
+        self.host
+            .as_ref()
+            .map(|host| host.retry_job_callbacks())
+            .unwrap_or(0)
+    }
+
     pub(crate) fn stop_jobs(&self, plugin: &str) {
         if let Some(host) = self.host.as_ref() {
             host.stop_jobs(plugin);
@@ -118,6 +149,15 @@ impl App {
     pub(super) fn plugin_open_job(&self, plugin: &str, params: Value) -> Result<Value, RpcError> {
         let params: ProcessOpenParams = serde_json::from_value(params).map_err(invalid_params)?;
         json_result(self.plugins.open_job(plugin, params)?)
+    }
+
+    pub(super) fn plugin_open_background_job(
+        &self,
+        plugin: &str,
+        params: Value,
+    ) -> Result<Value, RpcError> {
+        let params: ProcessOpenParams = serde_json::from_value(params).map_err(invalid_params)?;
+        json_result(self.plugins.open_background_job(plugin, params)?)
     }
 
     pub(super) fn plugin_write_job(&self, plugin: &str, params: Value) -> Result<Value, RpcError> {
