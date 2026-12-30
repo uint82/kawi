@@ -1,6 +1,6 @@
 use kawi_buffer::logical_line_count;
 use kawi_plugin::{LineRange, RpcError, MAX_LINE_RANGE_LINES};
-use ropey::{Rope, RopeSlice};
+use ropey::Rope;
 
 use super::util::ensure_response_text_fits;
 
@@ -20,22 +20,35 @@ pub(super) fn line_range(
     let available = logical_line_count(snapshot)
         .saturating_sub(start)
         .min(count);
-    let mut lines = Vec::with_capacity(available);
-    let mut bytes = 0usize;
-    for row in start..start.saturating_add(available) {
-        let line = line_content(snapshot, row);
-        bytes = bytes
-            .saturating_add(line.len_bytes())
-            .saturating_add(LINE_JSON_OVERHEAD);
-        ensure_response_text_fits(bytes)?;
-        lines.push(line.to_string());
-    }
+    let lines = collect_lines(snapshot, start, available)?;
     Ok(LineRange {
         buffer,
         revision,
         start_line,
         lines,
     })
+}
+
+fn collect_lines(snapshot: &Rope, start: usize, available: usize) -> Result<Vec<String>, RpcError> {
+    if available == 0 {
+        return Ok(Vec::new());
+    }
+    let start_char = snapshot.line_to_char(start);
+    let end_line = start.saturating_add(available).min(snapshot.len_lines());
+    let text = snapshot
+        .slice(start_char..snapshot.line_to_char(end_line))
+        .to_string();
+    let mut lines = Vec::with_capacity(available);
+    let mut bytes = 0usize;
+    for line in text.split('\n').take(available) {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        bytes = bytes
+            .saturating_add(line.len())
+            .saturating_add(LINE_JSON_OVERHEAD);
+        ensure_response_text_fits(bytes)?;
+        lines.push(line.to_string());
+    }
+    Ok(lines)
 }
 
 fn validate_line_count(line_count: u32) -> Result<usize, RpcError> {
@@ -47,22 +60,4 @@ fn validate_line_count(line_count: u32) -> Result<usize, RpcError> {
         )));
     }
     Ok(count)
-}
-
-fn line_content(rope: &Rope, row: usize) -> RopeSlice<'_> {
-    // An empty buffer still has one logical line, but Ropey has no line slice to lend.
-    if rope.len_chars() == 0 {
-        return rope.slice(0..0);
-    }
-    trim_ending(rope.line(row))
-}
-
-fn trim_ending(mut line: RopeSlice<'_>) -> RopeSlice<'_> {
-    if line.len_chars() > 0 && line.char(line.len_chars() - 1) == '\n' {
-        line = line.slice(..line.len_chars() - 1);
-    }
-    if line.len_chars() > 0 && line.char(line.len_chars() - 1) == '\r' {
-        line = line.slice(..line.len_chars() - 1);
-    }
-    line
 }

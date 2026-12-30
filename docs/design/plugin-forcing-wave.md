@@ -65,6 +65,37 @@ keys, with and without the plugin.
   is rejected with a clear error. This is regression testing, not a promise
   that Experimental binaries keep loading.
 
+### Verified markers baseline gate results
+
+Recorded on 2026-12-31 at commit `88f120da` on the
+[forcing-wave test machine](#test-machine-and-files), with normal desktop
+processes running. The rebuilt `markers` source ran three times with 1,000
+samples per workload and run:
+
+```sh
+cargo test --release -p kawi --test fuzzy_gate markers_gate_meets_forcing_wave_limits -- --ignored --nocapture --test-threads=1
+```
+
+All limits passed on the worst run. Worst values are selected independently
+per metric, so a plugin reference and its baseline reference can come from
+different runs.
+
+| Metric | Worst of 3 | Limit |
+| --- | ---: | ---: |
+| Editing plugin p99 | 2.648 ms | reference |
+| Editing baseline p99 | 2.519 ms | reference |
+| Added editing p99 | 0.130 ms | <= 5 ms |
+| Large-buffer plugin p99 | 3.390 ms | reference |
+| Large-buffer baseline p99 | 2.770 ms | reference |
+| Added large-buffer p99 | 0.656 ms | <= 5 ms |
+| Peak plugin memory | 2.19 MiB (2,293,760 bytes) | < 64 MiB |
+
+The peak memory total was 2,293,760 guest bytes with no job, event, or overlay
+bytes. The behavior check also passed against the rebuilt source, and
+`cargo test -p kawi-plugin --features wasm rejects_the_released_markers_binary_with_its_contract_version`
+confirmed the released v0.4.0 binary is rejected with its 0.15.0 contract
+version.
+
 ## Test machine and files
 
 - Machine: AMD Ryzen 3 7320U, 8 threads, 7 GiB RAM, Linux 7.2.14-arch1-1, Rust

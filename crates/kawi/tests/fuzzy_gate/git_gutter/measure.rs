@@ -1,61 +1,84 @@
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
 use anyhow::{ensure, Result};
+use portable_pty::CommandBuilder;
 
 use super::fixture;
-use super::keys::{self, SignEvidence, TimedSamples};
+use super::keys;
 use super::workload::Workload;
 use super::SAMPLES;
 use crate::corpus::IsolatedApp;
+use crate::key_samples::{SignEvidence, TimedSamples};
 use crate::measure;
-use crate::metrics::{self, MemoryStats};
+use crate::metrics::MemoryStats;
+use crate::plugin_measure::{self, PluginGate, PluginMeasurement};
 use crate::session::Session;
 
 const PLUGIN_NAME: &str = "git-gutter";
 const INITIAL_REFRESH_WAIT: Duration = Duration::from_millis(500);
 const SETTLE_QUIET: Duration = Duration::from_millis(80);
 
-pub struct PluginMeasurement {
-    pub p99: Duration,
-    pub memory: MemoryStats,
-}
+struct Gate;
 
 pub fn measure_baseline(workload: Workload, run: usize) -> Result<Duration> {
-    let app = IsolatedApp::new(&format!("git-gutter-{}-baseline-{run}", workload.label()))?;
-    let sample = fixture::prepare(&app, workload)?;
-    let mut session = Session::spawn(fixture::command(&app, &sample, None))?;
-    let TimedSamples {
-        mut latencies,
-        signs,
-    } = execute(workload, &mut session, false)?;
-    measure::quit(&mut session)?;
-    validate_evidence(workload, false, &signs)?;
-    Ok(metrics::p99(&mut latencies))
+    plugin_measure::measure_baseline(&Gate, workload, run)
 }
 
 pub fn measure_plugin(workload: Workload, run: usize) -> Result<PluginMeasurement> {
-    let app = IsolatedApp::new(&format!("git-gutter-{}-plugin-{run}", workload.label()))?;
-    let sample = fixture::prepare(&app, workload)?;
-    app.install_example(PLUGIN_NAME)?;
-    let report_path = app.memory_report_path();
-    let mut session = Session::spawn(fixture::command(&app, &sample, Some(&report_path)))?;
-    let TimedSamples {
-        mut latencies,
-        signs,
-    } = execute(workload, &mut session, true)?;
-    measure::quit(&mut session)?;
-    validate_evidence(workload, true, &signs)?;
-    let memory = metrics::read_memory_report(&report_path, PLUGIN_NAME)?;
-    ensure!(
-        memory.job_bytes > 0,
-        "{PLUGIN_NAME} reported no background job memory during the {} workload",
+    plugin_measure::measure_plugin(&Gate, workload, run)
+}
+
+impl PluginGate for Gate {
+    type Workload = Workload;
+
+    fn plugin_name(&self) -> &'static str {
+        PLUGIN_NAME
+    }
+
+    fn label(&self, workload: Workload) -> &'static str {
         workload.label()
-    );
-    Ok(PluginMeasurement {
-        p99: metrics::p99(&mut latencies),
-        memory,
-    })
+    }
+
+    fn prepare(&self, app: &IsolatedApp, workload: Workload) -> Result<PathBuf> {
+        fixture::prepare(app, workload)
+    }
+
+    fn install_plugin(&self, app: &IsolatedApp) -> Result<()> {
+        app.install_example(PLUGIN_NAME)
+    }
+
+    fn command(&self, app: &IsolatedApp, sample: &Path, report: Option<&Path>) -> CommandBuilder {
+        fixture::command(app, sample, report)
+    }
+
+    fn execute(
+        &self,
+        workload: Workload,
+        session: &mut Session,
+        plugin: bool,
+    ) -> Result<TimedSamples> {
+        execute(workload, session, plugin)
+    }
+
+    fn validate_evidence(
+        &self,
+        workload: Workload,
+        plugin: bool,
+        signs: &SignEvidence,
+    ) -> Result<()> {
+        validate_evidence(workload, plugin, signs)
+    }
+
+    fn check_memory(&self, workload: Workload, memory: MemoryStats) -> Result<()> {
+        ensure!(
+            memory.job_bytes > 0,
+            "{PLUGIN_NAME} reported no background job memory during the {} workload",
+            workload.label()
+        );
+        Ok(())
+    }
 }
 
 fn execute(workload: Workload, session: &mut Session, plugin: bool) -> Result<TimedSamples> {

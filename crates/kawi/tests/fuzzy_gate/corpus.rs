@@ -131,6 +131,10 @@ impl IsolatedApp {
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/plugins")
             .join(expected_name);
+        self.install_source(expected_name, &source)
+    }
+
+    pub fn install_source(&self, expected_name: &str, source: &Path) -> Result<()> {
         let manifest_text = fs::read_to_string(source.join("plugin.toml"))
             .with_context(|| format!("failed to read {expected_name} plugin.toml"))?;
         let manifest: toml::Value = toml::from_str(&manifest_text)

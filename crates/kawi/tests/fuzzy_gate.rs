@@ -2,18 +2,26 @@
 
 #[path = "fuzzy_gate/corpus.rs"]
 mod corpus;
+#[path = "fuzzy_gate/fixture_text.rs"]
+mod fixture_text;
 #[path = "fuzzy_gate/git_gutter.rs"]
 mod git_gutter;
+#[path = "fuzzy_gate/key_samples.rs"]
+mod key_samples;
 #[path = "fuzzy_gate/keymap_edit.rs"]
 mod keymap_edit;
 #[path = "fuzzy_gate/keypress.rs"]
 mod keypress;
+#[path = "fuzzy_gate/markers.rs"]
+mod markers;
 #[path = "fuzzy_gate/measure.rs"]
 mod measure;
 #[path = "fuzzy_gate/metrics.rs"]
 mod metrics;
 #[path = "fuzzy_gate/pacing.rs"]
 mod pacing;
+#[path = "fuzzy_gate/plugin_measure.rs"]
+mod plugin_measure;
 #[path = "fuzzy_gate/screen.rs"]
 mod screen;
 #[path = "fuzzy_gate/session.rs"]
@@ -22,6 +30,8 @@ mod session;
 mod stale;
 #[path = "fuzzy_gate/surround.rs"]
 mod surround;
+#[path = "fuzzy_gate/workload_results.rs"]
+mod workload_results;
 
 use std::time::Duration;
 
@@ -36,6 +46,7 @@ const RELEASE_ONLY: &str = "fuzzy gate must run in release mode";
 const KEYMAP_SPIKE_RELEASE_ONLY: &str = "keymap edit spike must run in release mode";
 const SURROUND_GATE_RELEASE_ONLY: &str = "surround gate must run in release mode";
 const GIT_GUTTER_GATE_RELEASE_ONLY: &str = "git gutter gate must run in release mode";
+const MARKERS_GATE_RELEASE_ONLY: &str = "markers gate must run in release mode";
 
 #[test]
 #[ignore]
@@ -78,6 +89,17 @@ fn git_gutter_gate_meets_forcing_wave_limits() {
     }
     if let Err(error) = git_gutter::run_gate() {
         panic!("git gutter gate failed: {error:#}");
+    }
+}
+
+#[test]
+#[ignore]
+fn markers_gate_meets_forcing_wave_limits() {
+    if cfg!(debug_assertions) {
+        panic!("{MARKERS_GATE_RELEASE_ONLY}");
+    }
+    if let Err(error) = markers::run_gate() {
+        panic!("markers gate failed: {error:#}");
     }
 }
 

@@ -1,4 +1,5 @@
 use crate::corpus::SAMPLE_FIRST_LINE;
+use crate::fixture_text;
 
 const EDITING_LINES: usize = 256;
 const EDITING_COLUMNS: usize = 80;
@@ -29,22 +30,7 @@ impl Workload {
 }
 
 fn build_fixture(lines: usize, columns: usize) -> String {
-    let mut text = String::with_capacity(lines * (columns + 1));
-    push_padded_line(&mut text, SAMPLE_FIRST_LINE, columns);
-    for row in 1..lines {
-        let prefix = format!("line {row:05} ");
-        push_padded_line(&mut text, &prefix, columns);
-    }
-    text
-}
-
-fn push_padded_line(text: &mut String, prefix: &str, columns: usize) {
-    text.push_str(prefix);
-    text.extend(std::iter::repeat_n(
-        'x',
-        columns.saturating_sub(prefix.len()),
-    ));
-    text.push('\n');
+    fixture_text::build_fixture(lines, columns, &[SAMPLE_FIRST_LINE])
 }
 
 #[cfg(test)]

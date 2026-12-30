@@ -88,9 +88,9 @@ impl RunMetrics {
         }
     }
 
-    pub fn print(&self, label: &str) {
+    pub fn print(&self, first: &str, second: &str, label: &str) {
         println!(
-            "{label}: editing_plugin_p99={:.3}ms editing_baseline_p99={:.3}ms editing_added_p99={:.3}ms in_flight_plugin_p99={:.3}ms in_flight_baseline_p99={:.3}ms in_flight_added_p99={:.3}ms memory={} bytes ({:.2} MiB; guest={} job={} event={} overlay={})",
+            "{label}: {first}_plugin_p99={:.3}ms {first}_baseline_p99={:.3}ms {first}_added_p99={:.3}ms {second}_plugin_p99={:.3}ms {second}_baseline_p99={:.3}ms {second}_added_p99={:.3}ms memory={} bytes ({:.2} MiB; guest={} job={} event={} overlay={})",
             metrics::millis(self.editing.plugin_p99),
             metrics::millis(self.editing.baseline_p99),
             metrics::millis(self.editing.added_p99),
@@ -106,9 +106,9 @@ impl RunMetrics {
         );
     }
 
-    pub fn assert_limits(&self) {
-        self.editing.assert_latency("editing");
-        self.in_flight.assert_latency("in-flight");
+    pub fn assert_limits(&self, first: &str, second: &str) {
+        self.editing.assert_latency(first);
+        self.in_flight.assert_latency(second);
         assert!(
             memory_within_limit(self.memory),
             "peak plugin memory was {} bytes ({:.2} MiB), limit under {} bytes ({:.2} MiB)",
