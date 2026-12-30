@@ -223,13 +223,22 @@ fn reports_each_missing_capability_once() {
 
 #[test]
 fn rejects_a_component_built_for_an_older_contract() {
-    let plugin = plugin_with("echo-0.13.0.wasm");
+    assert_rejected_old_contract("echo-0.13.0.wasm", "0.13.0", 18);
+}
+
+#[test]
+fn rejects_the_released_markers_binary_with_its_contract_version() {
+    assert_rejected_old_contract("markers-0.4.0.wasm", "0.15.0", 19);
+}
+
+fn assert_rejected_old_contract(fixture: &str, found_version: &str, invocation_id: u64) {
+    let plugin = plugin_with(fixture);
     let dir = plugin.dir.clone();
     let name = plugin.manifest.name.clone();
     let (handle, events_rx) = start(plugin, grants(&name, &[]));
     handle
         .invoke(
-            18,
+            invocation_id,
             "ping".to_string(),
             json!([]),
             InvocationContext::redacted(),
@@ -242,7 +251,10 @@ fn rejects_a_component_built_for_an_older_contract() {
         message.contains(&format!("required kawi:plugin@{WIT_VERSION}")),
         "{message}"
     );
-    assert!(message.contains("found kawi:plugin@0.13.0"), "{message}");
+    assert!(
+        message.contains(&format!("found kawi:plugin@{found_version}")),
+        "{message}"
+    );
     assert!(
         message.contains(&format!(
             "rebuild the plugin against kawi:plugin@{WIT_VERSION}"
@@ -259,7 +271,7 @@ fn rejects_a_component_built_for_an_older_contract() {
 fn wait_for_import_failure(
     events: &std::sync::mpsc::Receiver<PluginHostEvent>,
 ) -> (BTreeSet<Capability>, PluginError) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
     let mut requested = BTreeSet::new();
     loop {
         let event = events

@@ -12,6 +12,8 @@ mod key_samples;
 mod keymap_edit;
 #[path = "fuzzy_gate/keypress.rs"]
 mod keypress;
+#[path = "fuzzy_gate/markers.rs"]
+mod markers;
 #[path = "fuzzy_gate/measure.rs"]
 mod measure;
 #[path = "fuzzy_gate/metrics.rs"]
@@ -44,6 +46,7 @@ const RELEASE_ONLY: &str = "fuzzy gate must run in release mode";
 const KEYMAP_SPIKE_RELEASE_ONLY: &str = "keymap edit spike must run in release mode";
 const SURROUND_GATE_RELEASE_ONLY: &str = "surround gate must run in release mode";
 const GIT_GUTTER_GATE_RELEASE_ONLY: &str = "git gutter gate must run in release mode";
+const MARKERS_GATE_RELEASE_ONLY: &str = "markers gate must run in release mode";
 
 #[test]
 #[ignore]
@@ -86,6 +89,17 @@ fn git_gutter_gate_meets_forcing_wave_limits() {
     }
     if let Err(error) = git_gutter::run_gate() {
         panic!("git gutter gate failed: {error:#}");
+    }
+}
+
+#[test]
+#[ignore]
+fn markers_gate_meets_forcing_wave_limits() {
+    if cfg!(debug_assertions) {
+        panic!("{MARKERS_GATE_RELEASE_ONLY}");
+    }
+    if let Err(error) = markers::run_gate() {
+        panic!("markers gate failed: {error:#}");
     }
 }
 
