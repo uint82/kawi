@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use kawi_plugin::PluginStatus;
 #[cfg(feature = "wasm")]
-use kawi_plugin::{advertised_host_methods, host_method_capability, Capability, MethodCapability};
+use kawi_plugin::{host_method_capability, Capability, MethodCapability};
 
 use super::host::ConformanceHost;
 use super::model::Observation;
@@ -13,7 +13,7 @@ use super::{START_TIMEOUT, STATUS_POLL};
 
 impl ConformanceHost {
     pub(crate) fn status(&self) -> Option<PluginStatus> {
-        self.host.status(super::PLUGIN_NAME)
+        self.core.status()
     }
 
     pub(crate) fn wait_backoff(&self) {
@@ -90,10 +90,23 @@ impl ConformanceHost {
     }
 
     pub(crate) fn observation(&self) -> Observation {
-        self.observation
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone()
+        let observed = self.core.observation();
+        let applied_edits = observed
+            .host_requests
+            .iter()
+            .filter(|request| {
+                request.method == "editor.apply_edit"
+                    && request.responded
+                    && !request.denied
+                    && !request.failed
+            })
+            .count();
+        Observation {
+            host_requests: observed.host_requests,
+            logs: observed.logs,
+            buffer: "é\n".to_string(),
+            applied_edits,
+        }
     }
 
     pub(crate) fn host_request_count(&self) -> usize {
@@ -111,7 +124,8 @@ impl ConformanceHost {
 
     #[cfg(feature = "wasm")]
     pub(crate) fn advertised_capabilities(&self) -> BTreeSet<Capability> {
-        advertised_host_methods(&self.registry, super::PLUGIN_NAME)
+        self.core
+            .advertised_host_methods()
             .into_iter()
             .filter_map(|method| match host_method_capability(method) {
                 MethodCapability::Required(capability) => Some(capability),

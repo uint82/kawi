@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use serde_json::{json, Value};
 
-use kawi_plugin::{JobState, RpcError, OVERLAY_NOT_FOUND, UI_BUSY, WINDOW_NOT_FOUND};
+use kawi_plugin::{RpcError, ScriptReply, OVERLAY_NOT_FOUND, UI_BUSY, WINDOW_NOT_FOUND};
 
 const JOB_ID: u64 = 1;
 #[cfg(feature = "wasm")]
@@ -15,40 +15,10 @@ const OVERLAY_HEIGHT: u32 = 12;
 const WINDOW_WIDTH: u32 = 80;
 const WINDOW_HEIGHT: u32 = 24;
 
-#[derive(Clone)]
-pub(crate) struct PendingCall {
-    pub(crate) plugin: String,
-    pub(crate) id: Value,
-    pub(crate) index: usize,
-}
-
-pub(crate) enum ScriptReply {
-    Respond(Result<Value, RpcError>),
-    Hold,
-}
-
-enum PollReply {
-    Batch(Vec<Value>),
-    Error(RpcError),
-}
-
-impl PollReply {
-    fn into_result(self) -> Result<Value, RpcError> {
-        match self {
-            Self::Batch(batch) => Ok(Value::Array(batch)),
-            Self::Error(error) => Err(error),
-        }
-    }
-}
-
 pub(crate) struct FuzzyScript {
     overlay_open: bool,
-    pending_polls: Vec<PendingCall>,
-    pending_waits: Vec<PendingCall>,
-    poll_replies: VecDeque<PollReply>,
+    waiting: bool,
     overlay_events: VecDeque<Value>,
-    job_state: JobState,
-    exit_code: Option<i32>,
     fail_focus: bool,
     last_buffer: u64,
 }
@@ -58,12 +28,8 @@ impl FuzzyScript {
     pub(crate) fn new() -> Self {
         Self {
             overlay_open: false,
-            pending_polls: Vec::new(),
-            pending_waits: Vec::new(),
-            poll_replies: VecDeque::new(),
+            waiting: false,
             overlay_events: VecDeque::new(),
-            job_state: JobState::Running,
-            exit_code: None,
             fail_focus: false,
             last_buffer: INITIAL_BUFFER_ID,
         }
@@ -73,29 +39,12 @@ impl FuzzyScript {
         self.fail_focus = fail;
     }
 
-    pub(crate) fn reply(
-        &mut self,
-        method: &str,
-        params: &Value,
-        call: PendingCall,
-    ) -> Option<ScriptReply> {
+    pub(crate) fn reply(&mut self, method: &str, params: &Value) -> Option<ScriptReply> {
         Some(match method {
             "command.register" => ScriptReply::Respond(self.register_command(params)),
             "keymap.set" => ScriptReply::Respond(self.set_keymap(params)),
             "ui.message" => ScriptReply::Respond(Ok(Value::Null)),
             "process.open" => ScriptReply::Respond(Ok(json!({ "job": JOB_ID }))),
-            "process.poll" => return Some(self.poll(call)),
-            "process.status" => ScriptReply::Respond(Ok(json!({
-                "state": self.job_state,
-                "exit_code": self.exit_code,
-                "signal": null,
-            }))),
-            "process.kill" => {
-                self.job_state = JobState::Killed;
-                self.pending_polls.clear();
-                self.poll_replies.clear();
-                ScriptReply::Respond(Ok(Value::Null))
-            }
             "ui.overlay_open" => {
                 self.overlay_open = true;
                 ScriptReply::Respond(Ok(json!({
@@ -106,7 +55,7 @@ impl FuzzyScript {
             }
             "ui.overlay_update" => ScriptReply::Respond(self.update(params)),
             "ui.overlay_close" => ScriptReply::Respond(self.close()),
-            "ui.overlay_wait" => return Some(self.wait(call)),
+            "ui.overlay_wait" => self.wait(),
             "buffer.open" => ScriptReply::Respond(self.open_buffer(params)),
             "window.list" => ScriptReply::Respond(self.list_windows()),
             "window.focus" => ScriptReply::Respond(self.focus(params)),
@@ -134,14 +83,6 @@ impl FuzzyScript {
         }))
     }
 
-    fn poll(&mut self, call: PendingCall) -> ScriptReply {
-        if let Some(reply) = self.poll_replies.pop_front() {
-            return ScriptReply::Respond(reply.into_result());
-        }
-        self.pending_polls.push(call);
-        ScriptReply::Hold
-    }
-
     fn update(&self, params: &Value) -> Result<Value, RpcError> {
         if !self.overlay_open || params["overlay"].as_u64() != Some(OVERLAY_ID) {
             return Err(RpcError::new(OVERLAY_NOT_FOUND, "overlay is closed"));
@@ -154,18 +95,18 @@ impl FuzzyScript {
             return Err(RpcError::new(OVERLAY_NOT_FOUND, "overlay is closed"));
         }
         self.overlay_open = false;
-        self.pending_waits.clear();
+        self.waiting = false;
         Ok(Value::Null)
     }
 
-    fn wait(&mut self, call: PendingCall) -> ScriptReply {
+    fn wait(&mut self) -> ScriptReply {
         if !self.overlay_open {
             return ScriptReply::Respond(Err(RpcError::new(
                 OVERLAY_NOT_FOUND,
                 "overlay is closed",
             )));
         }
-        if !self.pending_waits.is_empty() {
+        if self.waiting {
             return ScriptReply::Respond(Err(RpcError::new(
                 UI_BUSY,
                 "overlay already has a waiting request",
@@ -174,7 +115,7 @@ impl FuzzyScript {
         if let Some(event) = self.overlay_events.pop_front() {
             return ScriptReply::Respond(Ok(event));
         }
-        self.pending_waits.push(call);
+        self.waiting = true;
         ScriptReply::Hold
     }
 
@@ -214,63 +155,16 @@ impl FuzzyScript {
         }))
     }
 
-    pub(crate) fn push_batch(
-        &mut self,
-        batch: Vec<Value>,
-    ) -> Option<(PendingCall, Result<Value, RpcError>)> {
-        self.note_exit(&batch);
-        self.deliver_poll(PollReply::Batch(batch))
-    }
-
-    pub(crate) fn push_poll_error(
-        &mut self,
-        error: RpcError,
-    ) -> Option<(PendingCall, Result<Value, RpcError>)> {
-        self.deliver_poll(PollReply::Error(error))
-    }
-
-    fn deliver_poll(&mut self, reply: PollReply) -> Option<(PendingCall, Result<Value, RpcError>)> {
-        match self.pending_polls.first().cloned() {
-            Some(call) => {
-                self.pending_polls.remove(0);
-                Some((call, reply.into_result()))
-            }
-            None => {
-                self.poll_replies.push_back(reply);
-                None
-            }
-        }
-    }
-
-    pub(crate) fn push_event(
-        &mut self,
-        event: Value,
-    ) -> Option<(PendingCall, Result<Value, RpcError>)> {
+    pub(crate) fn push_event(&mut self, event: Value) -> bool {
         if event["kind"].as_str() == Some("closed") {
             self.overlay_open = false;
         }
-        match self.pending_waits.first().cloned() {
-            Some(call) => {
-                self.pending_waits.remove(0);
-                Some((call, Ok(event)))
-            }
-            None => {
-                self.overlay_events.push_back(event);
-                None
-            }
-        }
-    }
-
-    fn note_exit(&mut self, batch: &[Value]) {
-        for event in batch {
-            if event["event"].as_str() != Some("job_exited") {
-                continue;
-            }
-            let payload = &event["payload"];
-            if let Ok(state) = serde_json::from_value::<JobState>(payload["state"].clone()) {
-                self.job_state = state;
-            }
-            self.exit_code = payload["exit_code"].as_i64().map(|code| code as i32);
+        if self.waiting {
+            self.waiting = false;
+            true
+        } else {
+            self.overlay_events.push_back(event);
+            false
         }
     }
 }

@@ -1,6 +1,4 @@
-use serde_json::Value;
-
-use kawi_plugin::{PluginError, PluginStatus, RpcError};
+pub(crate) use kawi_plugin::HostRequestRecord;
 
 use super::fuzzy::FuzzyScript;
 use super::surround::SurroundScript;
@@ -19,41 +17,11 @@ impl Runtime {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct HostRequestRecord {
-    pub(crate) method: String,
-    pub(crate) params: Value,
-    pub(crate) denied: bool,
-    pub(crate) deferred: bool,
-    pub(crate) responded: bool,
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct Observation {
     pub(crate) host_requests: Vec<HostRequestRecord>,
     pub(crate) logs: Vec<String>,
-    pub(crate) statuses: Vec<PluginStatus>,
-    pub(crate) required: Vec<kawi_plugin::Capability>,
     pub(crate) buffer: String,
     pub(crate) applied_edits: usize,
-}
-
-impl Default for Observation {
-    fn default() -> Self {
-        Self {
-            host_requests: Vec::new(),
-            logs: Vec::new(),
-            statuses: Vec::new(),
-            required: Vec::new(),
-            buffer: "é\n".to_string(),
-            applied_edits: 0,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct Finished {
-    pub(crate) request: u64,
-    pub(crate) result: Result<Value, PluginError>,
 }
 
 pub(crate) struct Policy {
@@ -66,7 +34,6 @@ pub(crate) struct Policy {
     pub(crate) state_buffer: u64,
     pub(crate) state_buffer_after_stale: Option<u64>,
     pub(crate) state_text: Option<String>,
-    pub(crate) deferred: Vec<DeferredResponse>,
     pub(crate) fuzzy: Option<FuzzyScript>,
     pub(crate) surround: Option<SurroundScript>,
 }
@@ -81,13 +48,6 @@ pub(crate) struct HostPolicy {
     pub(crate) state_text: Option<String>,
 }
 
-pub(crate) struct DeferredResponse {
-    pub(crate) plugin: String,
-    pub(crate) id: Value,
-    pub(crate) result: Result<Value, RpcError>,
-    pub(crate) index: usize,
-}
-
 impl Policy {
     pub(crate) fn new() -> Self {
         Self {
@@ -100,7 +60,6 @@ impl Policy {
             state_buffer: 1,
             state_buffer_after_stale: None,
             state_text: None,
-            deferred: Vec::new(),
             fuzzy: None,
             surround: None,
         }
