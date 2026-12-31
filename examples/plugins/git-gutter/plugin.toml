@@ -4,7 +4,7 @@ protocol = 1
 runtime = "wasm"
 description = "Show unstaged Git changes in the sign column"
 component = "git-gutter.wasm"
-sha256 = "sha256:f73166dbbb9d264dd3586c9dbea64ad8bcd5b0e4f67af32f042fe0d7da3b3b64"
+sha256 = "sha256:b8e4cbcc4bff803edcef54d090623cc542c1af24fe0f177cb5ad244f8fa02db2"
 timeout_ms = 5000
 
 [capabilities]
