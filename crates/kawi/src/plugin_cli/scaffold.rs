@@ -68,11 +68,16 @@ fn parse_args(args: &[String]) -> Result<Options> {
 
 fn write_project(directory: &Path, options: &Options) -> Result<()> {
     fs::create_dir(directory.join("src"))?;
+    fs::create_dir(directory.join("tests"))?;
     write_file(&directory.join("Cargo.toml"), &cargo_manifest(options))?;
     write_file(&directory.join("src/lib.rs"), &source(&options.name))?;
     write_file(
         &directory.join("plugin.toml"),
         &plugin_manifest(&options.name),
+    )?;
+    write_file(
+        &directory.join("tests/hello.json"),
+        &smoke_case(&options.name),
     )?;
     write_file(&directory.join("build.sh"), BUILD_SCRIPT)?;
     write_file(&directory.join(".gitignore"), "/target\n")?;
@@ -126,6 +131,21 @@ fn plugin_manifest(name: &str) -> String {
     )
 }
 
+fn smoke_case(name: &str) -> String {
+    format!(
+        r#"{{
+  "name": "hello command returns a greeting",
+  "steps": [
+    {{
+      "invoke": "hello",
+      "expect": {{ "ok": "hello from {name}" }}
+    }}
+  ]
+}}
+"#
+    )
+}
+
 fn source(name: &str) -> String {
     format!(
         "use kawi_plugin_sdk::exports::kawi::plugin::callback_handler::{{\n    Callback, Guest as CallbackGuest,\n}};\nuse kawi_plugin_sdk::exports::kawi::plugin::lifecycle::Guest;\nuse kawi_plugin_sdk::types::{{Argument, Error, Event}};\nuse kawi_plugin_sdk::INVALID_PARAMS;\n\nconst COMMAND_ID: &str = \"hello\";\nconst MESSAGE: &str = \"hello from {name}\";\n\nstruct Plugin;\n\nimpl Guest for Plugin {{\n    async fn init(_host_protocol: u32) -> Result<(), Error> {{\n        Ok(())\n    }}\n\n    async fn invoke_command(id: String, _args: Vec<Argument>) -> Result<Argument, Error> {{\n        if id != COMMAND_ID {{\n            return Err(Error {{\n                code: INVALID_PARAMS,\n                message: \"unknown command\".to_string(),\n                capability: None,\n            }});\n        }}\n        Ok(Argument::Text(MESSAGE.to_string()))\n    }}\n\n    async fn on_event(_event: Event) {{}}\n}}\n\nimpl CallbackGuest for Plugin {{\n    async fn on_callback(_callback: Callback) -> Result<(), Error> {{\n        Ok(())\n    }}\n}}\n\nkawi_plugin_sdk::export!(Plugin);\n"
@@ -165,6 +185,13 @@ mod tests {
         let manifest = plugin_manifest("demo");
         assert!(manifest.contains("component = \"demo.wasm\""));
         assert!(manifest.contains("name = \"demo\""));
+    }
+
+    #[test]
+    fn smoke_case_invokes_the_generated_command() {
+        let case: serde_json::Value = serde_json::from_str(&smoke_case("demo")).unwrap();
+        assert_eq!(case["steps"][0]["invoke"], "hello");
+        assert_eq!(case["steps"][0]["expect"]["ok"], "hello from demo");
     }
 
     #[test]

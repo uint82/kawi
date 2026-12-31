@@ -5,7 +5,7 @@ related = ["plugins", "plugin-capabilities"]
 ---
 # Writing a WASM plugin
 
-WASM plugins run in a WebAssembly component with a versioned manifest. This guide covers creating, building, publishing, installing, running, and inspecting a Rust plugin. Plugins are experimental and the runtime is built by default.
+WASM plugins run in a WebAssembly component with a versioned manifest. This guide covers creating, building, testing, publishing, installing, running, and inspecting a Rust plugin. Plugins are experimental and the runtime is built by default.
 
 The `kawi-plugin-sdk` crate re-exports the versioned WIT bindings and a small set of helpers. The current SDK crate version is 0.16.0, and it targets contract `kawi:plugin@0.16.0`. The crate and contract versions are separate: the SDK version tracks the Rust package release, while the contract version changes only with a WIT revision. The release workflow publishes the SDK on crates.io. It pins `wit-bindgen` 0.63.0. Components implement the async lifecycle exports and the exported `callback-handler.on-callback` function. The trim example and conformance suite build with the current SDK and contract and load the component under Wasmtime 50.0.5. A component built for a different WIT version fails before activation with an error naming the required and found versions and the rebuild step. Other languages work if they target the component model, but only Rust has an SDK and tested template today.
 
@@ -23,7 +23,7 @@ Install the component linker required by the WASM build:
 cargo install wasm-component-ld --version 0.5.31 --locked
 ```
 
-The runtime is built by default, so a normal build can run, inspect, and develop plugins:
+The runtime is built by default, so a normal build can run, test, inspect, and develop plugins:
 
 ```sh
 cargo install --path crates/kawi
@@ -44,10 +44,11 @@ The command writes a crate with:
 - `Cargo.toml` using `kawi-plugin-sdk`
 - `src/lib.rs` implementing the plugin lifecycle
 - `plugin.toml` declaring runtime, component, timeout, activation events, and commands
+- `tests/hello.json` with a case for the generated command
 - `build.sh` wrapping the build and hash step
 - `.gitignore` for the local target directory
 
-The generated plugin exposes a `hello` command and declares no host APIs.
+The generated plugin exposes a `hello` command and declares no host APIs. Its smoke case invokes `hello` and checks the returned greeting.
 
 ## Build
 
@@ -64,6 +65,230 @@ cargo build --release --target wasm32-wasip2
 It copies the component to the path in `plugin.toml`, computes SHA-256 over the component bytes, and rewrites `sha256`. Do not copy the hash by hand. A hand-copied hash is the most common authoring error.
 
 `build.sh` is a thin wrapper around the same command.
+
+## Test
+
+`kawi plugin test` builds a plugin, loads its real manifest and component into a headless host, and runs every `tests/*.json` case.
+
+```sh
+kawi plugin test hello-plugin
+kawi plugin test hello-plugin --no-build
+```
+
+With no directory it tests the current directory. The command builds by default. Use `--no-build` to test the manifest and component already on disk, including failure cases such as a bad hash or invalid component. Cases run once in file-name order, each in a separate plugin instance. The command stops at the first failure and exits nonzero. A failure prints the file, case, step, expected and actual values, plugin status, and recent logs.
+
+Each case gets fresh temporary `$WORKSPACE`, `$CONFIG`, `$HOME`, and `$PLUGIN_DATA` directories. `$PLUGIN_DIR` points at the plugin project. Those variables resolve in arguments, payloads, replies, expectations, and request assertions.
+
+Declared capabilities are granted at their manifest scopes, except `net.connect`, which is always denied. Each case is isolated; nothing from one case reaches another. The harness does not run the editor, supply editor state, start real processes, or open network connections. Scripted replies and job events stand in for those boundaries. The real loader, capability registry, component runtime, and invocation limits still run.
+
+### Case files
+
+A case is one JSON object in `tests/*.json`:
+
+```json
+{
+  "name": "hello returns the plugin greeting",
+  "steps": [
+    {
+      "invoke": "hello",
+      "expect": { "ok": "hello from hello-plugin" }
+    }
+  ]
+}
+```
+
+`steps` is required. `name`, `revoke`, and `replies` are optional. Without `name`, the file stem is used. Unknown fields are rejected before the plugin starts.
+
+JSON values in commands, host calls, replies, and expectations use the host JSON encoding. For example, an `Argument::Text` value is `"("` and `Argument::Null` is `null`; structured WIT variants keep their tagged object shape. `kawi plugin api` lists host methods, events, and error codes.
+
+`invoke` runs a command and waits for its result. `args` is optional and defaults to `null`. `expect` must contain exactly one of `ok` or `error`:
+
+- `{ "ok": ... }` compares the result exactly.
+- `{ "error": { "code": "CAPABILITY_DENIED" } }` checks the error code. A message or data field, when present, must match exactly.
+- `{ "error": "PLUGIN_ERROR" }` and `{ "error": -32603 }` accept a code name or numeric code with any message and data.
+
+A host request not covered by `replies` fails the step and returns `INTERNAL_ERROR` to the plugin. Leftover replies, unreleased holds, active handles, and unconsumed job events fail at the end of the case, which catches typos and stale scripts.
+
+Use `start` with a `handle`, then `finish` to run a command that may wait for more input:
+
+```json
+{
+  "replies": {
+    "ui.message": [{ "hold": "send", "ok": null }]
+  },
+  "steps": [
+    { "start": "notice", "handle": "notice" },
+    { "release": "send" },
+    { "finish": "notice", "expect": { "ok": null } }
+  ]
+}
+```
+
+A `replies` entry is a FIFO queue for one host method. Each reply has exactly one of `ok` or `error`. The optional `hold` key delays the reply until a `release` step names it. A command that reaches a held reply stays active; `release` completes the call and lets the command continue. Use `start` and `finish` for any flow that can wait. `invoke` fails if the command reaches a held reply. Releasing an unknown or already released hold fails, and `finish` fails while a hold is still pending.
+
+Held and immediate replies share the same error shape:
+
+```json
+{
+  "error": {
+    "code": "PLUGIN_ERROR",
+    "message": "greeting failed",
+    "data": null
+  }
+}
+```
+
+An error with only a code uses the code's default message. Omitting `message` or `data` in an expected error skips that check.
+
+### Requests
+
+Add `requests` to any step to assert the host calls made during that step. The first step also includes activation calls.
+
+```json
+{
+  "requests": [
+    "ui.message",
+    {
+      "method": "ui.message",
+      "params": { "message": "hello" },
+      "denied": false
+    }
+  ]
+}
+```
+
+An array asserts exact order and count. `{ "unordered": [...] }` asserts the same calls in any order. A string matches the method with any parameters. An object can add `params`, which matches only the listed fields, and `denied`, which checks whether the capability registry rejected the call. Arrays, scalars, and nested values must match exactly.
+
+Unscripted calls are not asserted: they fail the step immediately and return `INTERNAL_ERROR`. Denied calls are recorded without consuming a scripted reply, so `denied: true` distinguishes "asked and was denied" from "never asked". Runtime `process.poll`, `process.status`, and `process.cancel` calls are served from job state and omitted from `requests`; `process.kill` is recorded like any other visible call.
+
+### Capability denials
+
+Revoke a declared capability to test the real denial path:
+
+```json
+{
+  "name": "denied write is recorded",
+  "revoke": ["editor.write"],
+  "steps": [
+    {
+      "invoke": "replace",
+      "expect": { "error": { "code": "CAPABILITY_DENIED" } },
+      "requests": [{ "method": "editor.apply_edit", "denied": true }]
+    }
+  ]
+}
+```
+
+`revoke` fails before startup if it names an undeclared capability. The host returns `CAPABILITY_DENIED` (`-32012`) and records the rejected request. Declared capabilities are otherwise granted at their manifest scopes. `net.connect` is always denied.
+
+### Scripted jobs
+
+A successful `process.open` or `process.open_background` reply registers a job. Reply with a job id as usual, then drive output and exit through `job` steps instead of scripting poll calls:
+
+```json
+{
+  "replies": {
+    "process.open_background": [{ "ok": { "job": 7 } }]
+  },
+  "steps": [
+    {
+      "invoke": "watch",
+      "expect": { "ok": null },
+      "requests": ["process.open_background"]
+    },
+    {
+      "job": 7,
+      "output": {
+        "stream": "stdout",
+        "data": "built\n",
+        "truncated": false
+      }
+    },
+    {
+      "job": 7,
+      "exit": { "state": "exited", "exit_code": 0, "signal": null }
+    },
+    {
+      "callback": { "process-job": { "job": 7 } },
+      "expect": "Queued"
+    }
+  ]
+}
+```
+
+`output` accepts `stdout` or `stderr` and any string data. `exit` accepts `exited`, `killed`, or `failed`, with an integer or `null` exit code and signal. A running job's `process.kill` is handled from job state: it records the request, marks the job killed, and queues a killed exit event without a reply entry. The job's status and poll replies come from this state.
+
+Job events are queued until the plugin polls or cancels them. Background jobs normally need a `process-job` callback so the plugin runs and drains them. Any job events left unconsumed at the end of the case fail the case.
+
+### Events and callbacks
+
+An `event` step delivers a lifecycle event to `on_event`:
+
+```json
+{
+  "replies": { "ui.message": [{ "ok": null }] },
+  "steps": [
+    {
+      "event": "buffer_changed",
+      "payload": {
+        "buffer": 1,
+        "revision": 2,
+        "previous_revision": 1,
+        "origin": "user",
+        "full_resync": false,
+        "changes": []
+      },
+      "expect": "Queued",
+      "requests": ["ui.message"]
+    }
+  ]
+}
+```
+
+`payload` is optional and defaults to `null`. `expect` is the delivery outcome: `Queued`, `NotRunning`, `NotSubscribed`, `Denied`, or `Overflow`.
+
+Use `callback` for autocmd, timer, and process-job callbacks:
+
+```json
+{
+  "steps": [
+    {
+      "callback": {
+        "autocmd": {
+          "registration": 42,
+          "event": "user",
+          "payload": { "name": "custom", "payload": "data" }
+        }
+      },
+      "expect": "Queued"
+    },
+    {
+      "callback": {
+        "timer": { "timer": 5, "payload": "tick" }
+      },
+      "expect": "Queued"
+    }
+  ]
+}
+```
+
+The autocmd event must be valid for autocmds. `window_created`, `window_closed`, `language_changed`, and `user` are callback-only events and cannot be sent with `event`. Events and callbacks run only when no `start` invocation is active. Finish or release the invocation first; delivering one while an invocation handle is active fails the step.
+
+### Limitations
+
+- The harness tests WASM plugins only.
+- It does not run the editor or create buffers, windows, keymaps, UI layout, editor state, or seeded workspace files. Tests supply the host replies the plugin depends on.
+- It does not run real child processes or use the network. Scripted replies and job events replace those boundaries.
+- It has no loops, general scripting, snapshots, property testing, or parallel case execution. Cases run sequentially and stop at the first failure.
+- Events and callbacks cannot be delivered during an active invocation.
+- A step that cannot settle within 10 seconds fails the case. Load failures, timeouts, and traps are reported as harness failures, not values matched by `expect.error`.
+- The repository conformance suite remains responsible for runtime enforcement of real processes, network, memory, stack, and isolation limits.
+
+### Unit tests and contract tests
+
+Keep pure logic in regular Rust functions and test it with `cargo test`. Parsing, formatting, path math, candidate filtering, retry decisions, and similar calculations do not need a headless host. Unit tests run faster and fail with normal Rust assertions.
+
+Use `kawi plugin test` at the contract boundary: manifest and component loading, activation, command exports, JSON argument and result encoding, capability declarations and denials, host request shapes, held interactive flows, job output and exit, events, callbacks, and plugin error mapping. Start with the generated smoke case and add focused cases for behavior the plugin owns. Do not use the harness to reimplement the editor or every host method; Kawi's conformance tests cover the host implementation and sandbox.
 
 ## Publish a release
 

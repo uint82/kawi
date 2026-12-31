@@ -1,8 +1,7 @@
 # Headless plugin test harness
 
-Status: Proposed, 2026-12-31. Design proposal for the test harness in R3 of
-`docs/design/rust-sdk-roadmap.md`. It changes no WIT or SDK and is reviewed at
-the forcing-wave go/no-go; implementation starts with R3 after a go.
+Status: Implemented, 2027-01-01. Design for the test harness in R3 of
+`docs/design/rust-sdk-roadmap.md`. It changes no WIT or SDK.
 
 ## Context and Problem Statement
 

@@ -17,7 +17,8 @@ Usage:
   kawi plugin test [directory] [--no-build]
   kawi plugin api [--json]
 
-The build and inspect commands require a wasm plugin directory.
+The build, inspect, and test commands require the wasm feature and a wasm plugin directory.
+`kawi plugin test` builds the plugin and runs every tests/*.json case.
 The default SDK is fetched from crates.io. Use --sdk-path for an unreleased checkout.";
 
 pub(crate) fn run(args: &[String]) -> Result<()> {
