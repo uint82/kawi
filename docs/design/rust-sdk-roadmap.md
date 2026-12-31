@@ -9,7 +9,7 @@ Amended 2026-12-27: the plugin forcing wave in
 1. Fuzzy finder, building the harness along with it.
 2. Surround.
 3. Git gutter.
-4. Go/no-go four weeks after the start.
+4. Go/no-go once the forcing-wave gates pass.
 5. Add Lua with `mlua`.
 6. Finish R3: template test, error message pass, and authoring docs.
 7. Formatter, project search, and task panel, as needed.

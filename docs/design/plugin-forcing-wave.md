@@ -20,7 +20,7 @@ Order:
 1. Fuzzy finder, building the test harness along with it.
 2. Surround.
 3. Git gutter.
-4. Go/no-go four weeks after the start.
+4. Go/no-go once the gates below pass.
 5. Add Lua with `mlua`.
 6. Finish R3: template test, error message pass, and authoring docs.
 7. Formatter, project search, and task panel, as needed.
