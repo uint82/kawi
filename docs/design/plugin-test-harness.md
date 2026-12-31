@@ -254,13 +254,14 @@ is additive to the plugin CLI and its generated project.
 
 Each slice is one branch from `main`, merged before the next slice starts.
 
-1. **Shared scripted host core.** Add settle observation, held replies,
-   scripted jobs and stream transport, single-plugin loading, temporary
-   environment, request log, and lifecycle to the `kawi-plugin` module. Test
-   concurrent hold and release, job output and exit, denial, unexpected
-   requests, and shutdown. Wrap conformance around it unchanged, and add a
-   mutation check that weakens a capability denial and confirms conformance
-   fails.
+1. **Shared scripted host core.** Prototype settle detection first: filter a
+   fuzzy finder candidate list over several polls, ending the step only after
+   the last one. If runtime-observed waiting is unreliable, stop and revise
+   before the rest of slice 1. Then add settle observation, held replies,
+   scripted jobs and streams, single-plugin loading, temporary environment,
+   request log, and lifecycle to `kawi-plugin`. Test hold and release, job
+   output, kill, exit, denial, unexpected requests, and shutdown. Wrap
+   conformance unchanged; confirm a weakened denial fails it.
 2. **Headless test command.** Add the JSON case model and strict parser, default
    build and `--no-build`, case isolation, `start`, `finish`, `invoke`,
    `release`, `job`, `event`, and `callback`, ordered and unordered per-step
