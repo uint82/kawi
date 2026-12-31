@@ -235,7 +235,8 @@ type EchoInstance = super::super::bindings::Host_;
 
 fn block_on_call<F: std::future::Future>(future: F) -> F::Output {
     let deadline = crate::wasm::bridge::CallDeadline::new(std::time::Duration::from_secs(10));
-    crate::wasm::async_streams::block_on(future, &deadline)
+    let wait = crate::wasm::wait::InvocationWait::default();
+    crate::wasm::async_streams::block_on(future, &deadline, &wait)
 }
 
 fn start_echo(

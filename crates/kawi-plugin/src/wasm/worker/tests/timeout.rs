@@ -102,6 +102,7 @@ fn rejects_a_session_that_finishes_after_its_startup_deadline() {
             pool: kawi_process::ProcessPool::new(crate::protocol::MAX_CHILD_PROCESSES_PER_PLUGIN),
             operation_wakes: OperationWakes::default(),
             memory: crate::memory::PluginMemory::new(),
+            wait: InvocationWait::default(),
         },
     );
     assert_eq!(result.err(), Some(PluginError::Timeout));

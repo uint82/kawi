@@ -22,6 +22,7 @@ use self::handle::WasmCommand;
 pub(crate) use self::handle::WasmWorkerHandle;
 use super::session::{Session, SessionInit};
 use super::state::{fail_pending, pending_calls, PendingCalls};
+use super::wait::InvocationWait;
 
 const COMMAND_QUEUE: usize = 64;
 const SESSION_NOT_READY: &str = "wasm session is not ready";
@@ -63,7 +64,7 @@ pub(crate) fn start_wasm_worker_with_pool(
     let pending = pending_calls();
     let cancellation = Cancellation::new();
     let operation_wakes = OperationWakes::default();
-    let wake_thread = Arc::new(Mutex::new(None));
+    let wait = InvocationWait::default();
     let handle = WasmWorkerHandle {
         commands,
         status: Arc::clone(&status),
@@ -71,8 +72,9 @@ pub(crate) fn start_wasm_worker_with_pool(
         pending: Arc::clone(&pending),
         cancellation: cancellation.clone(),
         requirements: Arc::new(plugin.command_requirements()),
-        wake_thread: Arc::clone(&wake_thread),
         operation_wakes: operation_wakes.clone(),
+        #[cfg(test)]
+        wait: wait.clone(),
     };
     let name = plugin.manifest.name.clone();
     let worker = WasmWorker {
@@ -82,7 +84,7 @@ pub(crate) fn start_wasm_worker_with_pool(
         events: events.clone(),
         wake: wake.clone(),
         operation_wakes,
-        wake_thread,
+        wait,
         status,
         pending,
         cancellation,
@@ -116,7 +118,7 @@ struct WasmWorker {
     events: mpsc::Sender<PluginHostEvent>,
     wake: mpsc::Sender<()>,
     operation_wakes: OperationWakes,
-    wake_thread: Arc<Mutex<Option<thread::Thread>>>,
+    wait: InvocationWait,
     status: Arc<Mutex<PluginStatus>>,
     pending: PendingCalls,
     cancellation: Cancellation,
@@ -141,10 +143,6 @@ fn next_command(
 
 impl WasmWorker {
     fn run(mut self, commands: Receiver<WasmCommand>) {
-        *self
-            .wake_thread
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(thread::current());
         while let Some(command) = next_command(&commands, &self.cancellation) {
             match command {
                 WasmCommand::Restart => self.restart(),
@@ -219,6 +217,7 @@ impl WasmWorker {
                 pool: self.pool.clone(),
                 operation_wakes: self.operation_wakes.clone(),
                 memory: self.memory.clone(),
+                wait: self.wait.clone(),
             },
         )
     }
@@ -255,6 +254,7 @@ impl WasmWorker {
             );
             return;
         }
+        self.wait.begin(request);
         let result = match self.backoff.check() {
             Ok(()) => self.service_call(|session| session.invoke(&command, args)),
             Err(error) => {
@@ -266,6 +266,7 @@ impl WasmWorker {
     }
 
     fn finish_request(&self, request: u64, result: Result<Value, PluginError>) {
+        self.wait.finish(request);
         send_event(
             &self.events,
             &self.wake,

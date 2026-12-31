@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
-use std::thread::Thread;
 
 use serde_json::Value;
 
@@ -14,6 +13,8 @@ use crate::NotifyOutcome;
 use super::super::bridge::OperationWakes;
 use super::super::cancellation::Cancellation;
 use super::super::state::{fail_pending, PendingCalls};
+#[cfg(test)]
+use super::super::wait::InvocationWait;
 
 pub enum WasmCommand {
     Activate,
@@ -50,8 +51,9 @@ pub(crate) struct WasmWorkerHandle {
     pub(super) pending: PendingCalls,
     pub(super) cancellation: Cancellation,
     pub(super) requirements: Arc<BTreeMap<String, Vec<Capability>>>,
-    pub(super) wake_thread: Arc<Mutex<Option<Thread>>>,
     pub(super) operation_wakes: OperationWakes,
+    #[cfg(test)]
+    pub(super) wait: InvocationWait,
 }
 
 impl WasmWorkerHandle {
@@ -141,24 +143,11 @@ impl WasmWorkerHandle {
         if let Some(waker) = waker {
             waker.wake();
         }
-        self.unpark();
         Ok(())
     }
 
     pub(crate) fn wake_operations(&self) {
         self.operation_wakes.wake_all();
-        self.unpark();
-    }
-
-    fn unpark(&self) {
-        if let Some(thread) = self
-            .wake_thread
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .as_ref()
-        {
-            thread.unpark();
-        }
     }
 
     pub(crate) fn status(&self) -> PluginStatus {
@@ -170,6 +159,11 @@ impl WasmWorkerHandle {
 
     pub(crate) fn requirements(&self, command: &str) -> Option<&[Capability]> {
         self.requirements.get(command).map(Vec::as_slice)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_until_settled(&self, request: u64, timeout: std::time::Duration) -> bool {
+        self.wait.wait_until_settled(request, timeout)
     }
 
     pub(crate) fn restart(&self) -> Result<(), PluginError> {
@@ -194,7 +188,6 @@ impl WasmWorkerHandle {
             &self.pending,
             RpcError::new(crate::protocol::PLUGIN_UNAVAILABLE, reason),
         );
-        self.unpark();
     }
 
     pub(crate) fn invoke(
