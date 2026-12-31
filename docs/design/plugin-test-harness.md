@@ -8,20 +8,17 @@ the forcing-wave go/no-go; implementation starts with R3 after a go.
 
 A plugin author can run Rust unit tests with `cargo test`, build with
 `kawi plugin build`, and inspect imports with `kawi plugin inspect`. Testing
-the component against Kawi still means starting Kawi, installing the plugin in
-the development directory, and triggering it by hand.
+against Kawi still means starting the editor, installing the plugin, and
+triggering it by hand.
 
-Scripted hosts already exist in `crates/kawi-plugin/tests/conformance/harness/`
-and `crates/kawi/src/app/plugin/tests/`. The first drives fixed conformance
-scenarios; the second starts the real editor. Neither loads an arbitrary plugin
-project through a small public workflow or ships in the authoring path.
+Scripted hosts exist in `crates/kawi-plugin/tests/conformance/harness/` and
+`crates/kawi/src/app/plugin/tests/`: one drives fixed scenarios, one starts the
+real editor. Neither gives authors a small workflow for any plugin project.
 
-Only `kawi-plugin-sdk` is published. `kawi-plugin` and its internal
-dependencies are workspace crates, so a harness crate cannot reuse the real
-runtime from a crates.io plugin unless those crates are published too. A
-reimplemented host would drift from Kawi's capability, limit, and protocol
-behavior. The runtime must stay inside Kawi, outside the SDK, with a small
-surface for plugin authors.
+Only `kawi-plugin-sdk` is published. `kawi-plugin` and its dependencies are
+workspace crates, so a harness crate cannot reuse the runtime from crates.io
+unless they are published too, and a reimplemented host would drift. The
+runtime must stay inside Kawi with a small author-facing surface.
 
 ## Goals
 
@@ -114,11 +111,13 @@ request must be answered by scripted replies or, when denied, by the real
 and parameters and gets an internal error so the plugin unwinds. Leftover
 replies fail the case, catching stale scripts and misspelled methods.
 
-A successful scripted process open registers a job. The runtime's
-`process.poll`, `process.status`, and cancellation calls for that job are then
-served from scripted job state, not from replies or request assertions. A job
-step feeds stdout or stderr and ends the job with an existing job state without
-making authors script process polling.
+A successful scripted process open registers a job. Runtime `process.poll`,
+`process.status`, and `process.cancel` calls are served from job state and are
+not request assertions. A plugin's `process.kill` for a running job is also
+automatic: it marks the job killed, settles its stream and result, and is
+recorded as a case-visible request instead of using `replies`. A job step feeds
+stdout or stderr and ends the job with an existing state, so authors do not
+script polling or a running job's kill reply.
 
 ## Test file shape
 
@@ -211,11 +210,14 @@ without simulating editor state.
 ## Determinism and failures
 
 No step uses sleeps. After each step the harness lets the guest run until it
-settles: the invocation finishes or is blocked waiting for scripted input, with
-no immediately answerable host request left. The runtime reports this blocked
-state to the harness. A worker command barrier alone cannot do this because an
-interactive invocation owns the worker until it returns. Events and callbacks
-keep the worker's queued delivery behavior when no invocation is active.
+settles: the invocation finishes or waits for scripted input with no
+immediately answerable host request. A pending future is not enough: the
+finder's deferred filter wakes itself and returns pending while it still has
+work, so settling needs a runtime-observed wait on the harness. A worker
+barrier cannot serve as settle because an interactive invocation owns the
+worker until it returns. Events and callbacks run only without an active
+invocation; an `event` or `callback` step between `start` and `finish` fails,
+not queues.
 
 A case fails cleanly on malformed input, unknown field, capability or error
 name, load or activation failure, unscripted request, unknown release, leftover
