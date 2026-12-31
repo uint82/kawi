@@ -1,0 +1,127 @@
+{
+  "name": "add parens reports a stale revision instead of retrying",
+  "replies": {
+    "command.register": [
+      { "ok": { "id": "add", "name": "surround.add", "title": "Surround Add", "description": "Surround the target with a delimiter argument", "aliases": [] } },
+      { "ok": { "id": "change", "name": "surround.change", "title": "Surround Change", "description": "Change surrounding delimiters to a delimiter argument", "aliases": [] } },
+      { "ok": { "id": "add-parens", "name": "surround.add-parens", "title": "Surround Add Parentheses", "description": "Surround the target with parentheses", "aliases": [] } },
+      { "ok": { "id": "change-parens", "name": "surround.change-parens", "title": "Surround Change Parentheses", "description": "Change surrounding delimiters to parentheses", "aliases": [] } },
+      { "ok": { "id": "add-brackets", "name": "surround.add-brackets", "title": "Surround Add Brackets", "description": "Surround the target with brackets", "aliases": [] } },
+      { "ok": { "id": "change-brackets", "name": "surround.change-brackets", "title": "Surround Change Brackets", "description": "Change surrounding delimiters to brackets", "aliases": [] } },
+      { "ok": { "id": "add-braces", "name": "surround.add-braces", "title": "Surround Add Braces", "description": "Surround the target with braces", "aliases": [] } },
+      { "ok": { "id": "change-braces", "name": "surround.change-braces", "title": "Surround Change Braces", "description": "Change surrounding delimiters to braces", "aliases": [] } },
+      { "ok": { "id": "add-angles", "name": "surround.add-angles", "title": "Surround Add Angles", "description": "Surround the target with angles", "aliases": [] } },
+      { "ok": { "id": "change-angles", "name": "surround.change-angles", "title": "Surround Change Angles", "description": "Change surrounding delimiters to angles", "aliases": [] } },
+      { "ok": { "id": "add-double-quotes", "name": "surround.add-double-quotes", "title": "Surround Add Double Quotes", "description": "Surround the target with double quotes", "aliases": [] } },
+      { "ok": { "id": "change-double-quotes", "name": "surround.change-double-quotes", "title": "Surround Change Double Quotes", "description": "Change surrounding delimiters to double quotes", "aliases": [] } },
+      { "ok": { "id": "add-single-quotes", "name": "surround.add-single-quotes", "title": "Surround Add Single Quotes", "description": "Surround the target with single quotes", "aliases": [] } },
+      { "ok": { "id": "change-single-quotes", "name": "surround.change-single-quotes", "title": "Surround Change Single Quotes", "description": "Change surrounding delimiters to single quotes", "aliases": [] } },
+      { "ok": { "id": "add-backticks", "name": "surround.add-backticks", "title": "Surround Add Backticks", "description": "Surround the target with backticks", "aliases": [] } },
+      { "ok": { "id": "change-backticks", "name": "surround.change-backticks", "title": "Surround Change Backticks", "description": "Change surrounding delimiters to backticks", "aliases": [] } },
+      { "ok": { "id": "delete", "name": "surround.delete", "title": "Surround Delete", "description": "Delete the surrounding delimiter pair", "aliases": [] } }
+    ],
+    "keymap.set": [
+      { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null },
+      { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null },
+      { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null },
+      { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null },
+      { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null },
+      { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null }, { "ok": null }
+    ],
+    "editor.get_state": [
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 7,
+          "path": "/tmp/conformance.rs",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": { "line": 0, "byte_column": 0 },
+          "selection": null,
+          "text": null
+        }
+      }
+    ],
+    "editor.get_lines": [
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 7,
+          "start_line": 0,
+          "lines": ["foo"]
+        }
+      }
+    ],
+    "editor.set_cursor": [
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 7,
+          "path": "/tmp/conformance.rs",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": { "line": 0, "byte_column": 0 },
+          "selection": null,
+          "text": null
+        }
+      }
+    ],
+    "editor.apply_edit": [{ "error": { "code": "STALE_REVISION" } }]
+  },
+  "steps": [
+    {
+      "invoke": "unknown",
+      "expect": {
+        "error": {
+          "code": "INVALID_PARAMS",
+          "message": "Surround: unknown command"
+        }
+      }
+    },
+    {
+      "invoke": "add-parens",
+      "expect": {
+        "error": {
+          "code": "STALE_REVISION",
+          "message": "Surround: buffer changed before the edit"
+        }
+      },
+      "requests": [
+        {
+          "method": "editor.get_state",
+          "params": { "include_text": false }
+        },
+        {
+          "method": "editor.get_lines",
+          "params": { "start_line": 0, "line_count": 1 }
+        },
+        {
+          "method": "editor.set_cursor",
+          "params": {
+            "buffer": 1,
+            "cursor": { "line": 0, "byte_column": 0 }
+          }
+        },
+        {
+          "method": "editor.apply_edit",
+          "params": {
+            "buffer": 1,
+            "revision": 7,
+            "edits": [
+              {
+                "start": { "line": 0, "byte_column": 0 },
+                "end": { "line": 0, "byte_column": 0 },
+                "text": "("
+              },
+              {
+                "start": { "line": 0, "byte_column": 3 },
+                "end": { "line": 0, "byte_column": 3 },
+                "text": ")"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
