@@ -464,8 +464,9 @@ plugin-specific host functions:
 - There is no pending-key-sequence, text-object, or target-prompt API. Complete
   fixed-modifier chords and command-line delimiter arguments are the available
   capture surfaces. Motion and text-object targets need a generic
-  operator-pending API. Write that proposal before go/no-go; do not build it in
-  this slice.
+  operator-pending API. The proposal is in
+  `docs/design/plugin-operator-pending.md`, reviewed at go/no-go. Do not build
+  it in this slice.
 - There is no atomic edit-plus-restore operation. One write and ordinary undo
   grouping are available, but cursor or selection restoration is a separate
   control call that can fail after the edit succeeds.
