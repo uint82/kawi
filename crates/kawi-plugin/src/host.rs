@@ -23,6 +23,14 @@ use crate::protocol::{
 use crate::NotifyOutcome;
 use kawi_process::ProcessPool;
 
+#[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InvocationSettle {
+    Settled,
+    Finished,
+    TimedOut,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginStatus {
     Stopped,
@@ -324,6 +332,30 @@ impl PluginHost {
     pub fn wake(&self, plugin: &str) {
         if let Some(worker) = self.workers.get(plugin) {
             worker.wake();
+        }
+    }
+
+    pub(crate) fn settle_invocation(
+        &self,
+        plugin: &str,
+        request: u64,
+        timeout: std::time::Duration,
+    ) -> InvocationSettle {
+        self.workers
+            .get(plugin)
+            .map(|worker| worker.settle_invocation(request, timeout))
+            .unwrap_or(InvocationSettle::Finished)
+    }
+
+    pub(crate) fn hold_host_request(&self, plugin: &str, id: &Value) {
+        if let (Some(worker), Some(id)) = (self.workers.get(plugin), id.as_u64()) {
+            worker.hold_request(id);
+        }
+    }
+
+    pub(crate) fn release_host_request(&self, plugin: &str, id: &Value) {
+        if let (Some(worker), Some(id)) = (self.workers.get(plugin), id.as_u64()) {
+            worker.release_request(id);
         }
     }
 

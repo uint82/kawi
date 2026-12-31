@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 use kawi_plugin::{PluginError, PluginStatus};
 
-use super::super::super::harness::{ConformanceHost, Runtime, PLUGIN_NAME};
+use super::super::super::harness::{ConformanceHost, Runtime};
 use super::super::super::scenario::{network_case, Scenario};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
@@ -138,7 +138,7 @@ pub(super) fn assert_received(received: u64, expected: u64) -> Result<(), Plugin
 }
 
 pub(super) fn assert_plugin_ready(host: &ConformanceHost) -> Result<(), PluginError> {
-    let status = host.host.status(PLUGIN_NAME);
+    let status = host.status();
     if status == Some(PluginStatus::Ready) {
         return Ok(());
     }

@@ -23,7 +23,7 @@ pub fn load_catalog(dir: &Path) -> PluginCatalog {
     };
     let mut names = HashSet::new();
     for entry in entries {
-        let Some(plugin) = load_plugin(&entry, &mut catalog.warnings) else {
+        let Some(plugin) = load_entry(&entry, &mut catalog.warnings) else {
             continue;
         };
         if !names.insert(plugin.manifest.name.clone()) {
@@ -48,7 +48,15 @@ fn read_entries(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(entries)
 }
 
-fn load_plugin(dir: &Path, warnings: &mut Vec<PluginWarning>) -> Option<LoadedPlugin> {
+pub fn load_plugin(dir: &Path) -> PluginCatalog {
+    let mut catalog = PluginCatalog::default();
+    if let Some(plugin) = load_entry(dir, &mut catalog.warnings) {
+        catalog.plugins.push(plugin);
+    }
+    catalog
+}
+
+fn load_entry(dir: &Path, warnings: &mut Vec<PluginWarning>) -> Option<LoadedPlugin> {
     let path = dir.join(MANIFEST_FILE);
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,

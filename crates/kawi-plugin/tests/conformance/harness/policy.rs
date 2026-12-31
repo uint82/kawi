@@ -1,4 +1,3 @@
-use super::fuzzy::PendingCall;
 use super::host::ConformanceHost;
 
 impl ConformanceHost {
@@ -52,41 +51,13 @@ impl ConformanceHost {
     }
 
     pub(crate) fn release_host_responses(&self) {
-        let deferred = {
-            let mut policy = self
-                .policy
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            policy.withhold = false;
-            policy.withhold_method = None;
-            std::mem::take(&mut policy.deferred)
-        };
-        for response in deferred {
-            let _ = self
-                .host
-                .respond(&response.plugin, response.id, response.result);
-            self.mark_responded(response.index);
-        }
-    }
-
-    pub(crate) fn respond_pending(
-        &self,
-        pending: PendingCall,
-        result: Result<serde_json::Value, kawi_plugin::RpcError>,
-    ) {
-        let _ = self.host.respond(&pending.plugin, pending.id, result);
-        self.mark_responded(pending.index);
-    }
-
-    fn mark_responded(&self, index: usize) {
-        if let Some(request) = self
-            .observation
+        let mut policy = self
+            .policy
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .host_requests
-            .get_mut(index)
-        {
-            request.responded = true;
-        }
+            .unwrap_or_else(|error| error.into_inner());
+        policy.withhold = false;
+        policy.withhold_method = None;
+        drop(policy);
+        self.core.release_ready_pending();
     }
 }

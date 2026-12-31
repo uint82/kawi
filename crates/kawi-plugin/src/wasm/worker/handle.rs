@@ -6,14 +6,13 @@ use serde_json::Value;
 
 use crate::capability::Capability;
 use crate::error::PluginError;
-use crate::host::PluginStatus;
+use crate::host::{InvocationSettle, PluginStatus};
 use crate::protocol::{InvocationContext, RpcError};
 use crate::NotifyOutcome;
 
 use super::super::bridge::OperationWakes;
 use super::super::cancellation::Cancellation;
 use super::super::state::{fail_pending, PendingCalls};
-#[cfg(test)]
 use super::super::wait::InvocationWait;
 
 pub enum WasmCommand {
@@ -52,7 +51,6 @@ pub(crate) struct WasmWorkerHandle {
     pub(super) cancellation: Cancellation,
     pub(super) requirements: Arc<BTreeMap<String, Vec<Capability>>>,
     pub(super) operation_wakes: OperationWakes,
-    #[cfg(test)]
     pub(super) wait: InvocationWait,
 }
 
@@ -159,6 +157,22 @@ impl WasmWorkerHandle {
 
     pub(crate) fn requirements(&self, command: &str) -> Option<&[Capability]> {
         self.requirements.get(command).map(Vec::as_slice)
+    }
+
+    pub(crate) fn settle_invocation(
+        &self,
+        request: u64,
+        timeout: std::time::Duration,
+    ) -> InvocationSettle {
+        self.wait.settle(request, timeout)
+    }
+
+    pub(crate) fn hold_request(&self, id: u64) {
+        self.wait.hold_request(id);
+    }
+
+    pub(crate) fn release_request(&self, id: u64) {
+        self.wait.release_request(id);
     }
 
     #[cfg(test)]

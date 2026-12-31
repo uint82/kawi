@@ -17,6 +17,7 @@ mod notify;
 mod outcome;
 mod payload_size;
 mod protocol;
+pub mod scripted_host;
 mod wasm;
 
 #[cfg(feature = "fuzz")]
@@ -47,9 +48,9 @@ pub use error::PluginError;
 pub use host::{PluginHost, PluginHostEvent, PluginStatus};
 pub use lockfile::{load_managed_catalog, LockedPlugin, PluginLock};
 pub use manifest::{
-    load_catalog, validate_component_path, validate_plugin_name, ActivationEvent, LoadedPlugin,
-    PluginCatalog, PluginCommand, PluginDecorationGroup, PluginManifest, PluginRuntime,
-    PluginSetting, PluginSettingKind, PluginWarning,
+    load_catalog, load_plugin, validate_component_path, validate_plugin_name, ActivationEvent,
+    LoadedPlugin, PluginCatalog, PluginCommand, PluginDecorationGroup, PluginManifest,
+    PluginRuntime, PluginSetting, PluginSettingKind, PluginWarning,
 };
 pub use memory::PluginMemoryStats;
 pub use notify::NotifyOutcome;
@@ -124,4 +125,8 @@ pub use protocol::{
     MAX_TASK_FINDING_MESSAGE_BYTES, MAX_TASK_FINDING_PATH_BYTES, MAX_TASK_LINE_BYTES,
     MAX_TASK_NAME_BYTES, MAX_TASK_POLL_EVENTS, TASK_EXITED_EVENT, TASK_FINDING_EVENT, TASK_LIMIT,
     TASK_NOT_FOUND, TASK_OUTPUT_EVENT, TASK_RETENTION_SECS, TASK_START_FAILED,
+};
+pub use scripted_host::{
+    HostObservation, HostRequestRecord, HostResponder, ScriptReply, ScriptedHost,
+    ScriptedHostBuilder, ScriptedHostError, SettleOutcome,
 };

@@ -19,7 +19,7 @@ use super::async_streams::block_on;
 use super::bindings::kawi::plugin::types::Argument;
 use super::bindings::Host_;
 use super::bindings::{AutocmdCallback, Callback, Callbacks, ProcessJob, TimerFired};
-use super::bridge::{CallDeadline, OperationWakes};
+use super::bridge::{CallDeadline, HostBridgeConfig, OperationWakes};
 use super::cancellation::Cancellation;
 use super::convert::{
     argument_from_json, argument_to_json, callback_event_from_json, event_from_json,
@@ -350,15 +350,16 @@ impl Session {
             pool,
             cancellation.clone(),
         );
-        let bridge = HostBridge::new(
-            plugin.manifest.name.clone(),
+        let bridge = HostBridge::new(HostBridgeConfig {
+            plugin: plugin.manifest.name.clone(),
             events,
             wake,
             pending,
             cancellation,
             timeout,
             operation_wakes,
-        );
+            wait: wait.clone(),
+        });
         let state = WasmState::new(wasi, network, bridge, process, stdout, stderr, memory);
         let mut store = Store::new(runtime.engine(), state);
         store.limiter(|state| &mut state.limits);

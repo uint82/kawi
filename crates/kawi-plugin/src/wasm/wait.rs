@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-#[cfg(test)]
 use std::time::{Duration, Instant};
+
+use crate::host::InvocationSettle;
 
 #[derive(Clone, Default)]
 pub(crate) struct InvocationWait {
@@ -19,6 +21,15 @@ struct Inner {
     active: Option<u64>,
     last_finished: Option<u64>,
     waiting: bool,
+    sync_request: Option<u64>,
+    held: BTreeSet<u64>,
+}
+
+fn is_settled(inner: &Inner, request: u64) -> bool {
+    inner.waiting
+        || inner
+            .sync_request
+            .is_some_and(|id| inner.held.contains(&id) && inner.active == Some(request))
 }
 
 impl InvocationWait {
@@ -26,6 +37,8 @@ impl InvocationWait {
         let mut inner = self.lock();
         inner.active = Some(request);
         inner.waiting = false;
+        inner.sync_request = None;
+        inner.held.clear();
         inner.generation = inner.generation.wrapping_add(1);
         self.shared.changed.notify_all();
     }
@@ -35,29 +48,62 @@ impl InvocationWait {
         if inner.active == Some(request) {
             inner.active = None;
             inner.waiting = false;
+            inner.sync_request = None;
+            inner.held.clear();
         }
         inner.last_finished = Some(request);
         inner.generation = inner.generation.wrapping_add(1);
         self.shared.changed.notify_all();
     }
 
-    #[cfg(test)]
-    pub(crate) fn wait_until_settled(&self, request: u64, timeout: Duration) -> bool {
+    pub(crate) fn settle(&self, request: u64, timeout: Duration) -> InvocationSettle {
         let deadline = Instant::now() + timeout;
         let mut inner = self.lock();
         loop {
             if inner.active == Some(request) {
-                if inner.waiting {
-                    return true;
+                if is_settled(&inner, request) {
+                    return InvocationSettle::Settled;
                 }
             } else if inner.last_finished == Some(request) {
-                return false;
+                return InvocationSettle::Finished;
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                return false;
+                return InvocationSettle::TimedOut;
             }
             inner = self.wait_timeout(inner, remaining);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_until_settled(&self, request: u64, timeout: Duration) -> bool {
+        self.settle(request, timeout) == InvocationSettle::Settled
+    }
+
+    pub(crate) fn begin_sync_request(&self, id: u64) {
+        let mut inner = self.lock();
+        inner.sync_request = Some(id);
+        self.shared.changed.notify_all();
+    }
+
+    pub(crate) fn end_sync_request(&self, id: u64) {
+        let mut inner = self.lock();
+        if inner.sync_request == Some(id) {
+            inner.sync_request = None;
+            self.shared.changed.notify_all();
+        }
+    }
+
+    pub(crate) fn hold_request(&self, id: u64) {
+        let mut inner = self.lock();
+        inner.held.insert(id);
+        self.shared.changed.notify_all();
+    }
+
+    pub(crate) fn release_request(&self, id: u64) {
+        let mut inner = self.lock();
+        if inner.held.remove(&id) {
+            self.shared.changed.notify_all();
         }
     }
 
@@ -92,7 +138,6 @@ impl InvocationWait {
             .unwrap_or_else(|error| error.into_inner())
     }
 
-    #[cfg(test)]
     fn wait_timeout<'a>(
         &'a self,
         inner: MutexGuard<'a, Inner>,
@@ -140,6 +185,19 @@ mod tests {
         wait.wake();
         thread.join().unwrap();
         assert!(!wait.wait_until_settled(8, Duration::ZERO));
+    }
+
+    #[test]
+    fn a_held_sync_request_settles_until_released() {
+        let wait = InvocationWait::default();
+        wait.begin(10);
+        wait.begin_sync_request(3);
+        assert!(!wait.wait_until_settled(10, Duration::ZERO));
+        wait.hold_request(3);
+        assert!(wait.wait_until_settled(10, Duration::ZERO));
+        wait.release_request(3);
+        assert!(!wait.wait_until_settled(10, Duration::ZERO));
+        wait.end_sync_request(3);
     }
 
     #[test]

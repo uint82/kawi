@@ -73,7 +73,6 @@ pub(crate) fn start_wasm_worker_with_pool(
         cancellation: cancellation.clone(),
         requirements: Arc::new(plugin.command_requirements()),
         operation_wakes: operation_wakes.clone(),
-        #[cfg(test)]
         wait: wait.clone(),
     };
     let name = plugin.manifest.name.clone();

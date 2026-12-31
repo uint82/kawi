@@ -16,7 +16,7 @@ mod settings_tests;
 mod test_support;
 mod validation;
 
-pub use load::load_catalog;
+pub use load::{load_catalog, load_plugin};
 pub use runtime::{validate_component_path, PluginRuntime};
 pub use settings::{PluginSetting, PluginSettingKind};
 
