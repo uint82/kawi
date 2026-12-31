@@ -112,6 +112,16 @@ impl HostWorker {
         }
     }
 
+    pub(super) fn wait_until_idle(&self, timeout: std::time::Duration) -> Result<(), PluginError> {
+        #[cfg(not(feature = "wasm"))]
+        let _ = timeout;
+        match self {
+            #[cfg(feature = "wasm")]
+            Self::Wasm(worker) => worker.wait_until_idle(timeout),
+            Self::Disabled(_) => Ok(()),
+        }
+    }
+
     pub(super) fn wake(&self) {
         match self {
             #[cfg(feature = "wasm")]

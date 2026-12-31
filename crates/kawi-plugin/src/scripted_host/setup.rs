@@ -16,7 +16,7 @@ use crate::error::PluginError;
 use crate::host::{InvocationSettle, PluginHost};
 use crate::manifest::{load_plugin, LoadedPlugin, PluginCatalog, PluginWarning};
 
-use super::driver::{Driver, HostResponder};
+use super::driver::{Driver, HostPaths, HostResponder};
 use super::state::CoreShared;
 use super::{ScriptedHost, ScriptedHostError, SettleOutcome};
 
@@ -25,6 +25,7 @@ static NEXT_ROOT: AtomicU64 = AtomicU64::new(1);
 pub struct ScriptedHostBuilder {
     plugin_dir: PathBuf,
     responder: Option<Box<dyn HostResponder>>,
+    revoked: Vec<Capability>,
 }
 
 impl ScriptedHostBuilder {
@@ -32,6 +33,7 @@ impl ScriptedHostBuilder {
         Self {
             plugin_dir,
             responder: None,
+            revoked: Vec::new(),
         }
     }
 
@@ -40,15 +42,21 @@ impl ScriptedHostBuilder {
         self
     }
 
+    pub fn revoke(mut self, capabilities: &[Capability]) -> Self {
+        self.revoked.extend_from_slice(capabilities);
+        self
+    }
+
     pub fn start(self) -> Result<ScriptedHost, ScriptedHostError> {
-        ScriptedHost::start(self.plugin_dir, self.responder)
+        ScriptedHost::start(self.plugin_dir, self.responder, &self.revoked)
     }
 }
 
 impl ScriptedHost {
     fn start(
         plugin_dir: PathBuf,
-        responder: Option<Box<dyn HostResponder>>,
+        mut responder: Option<Box<dyn HostResponder>>,
+        revoked: &[Capability],
     ) -> Result<Self, ScriptedHostError> {
         let selected = select_plugin(load_plugin(&plugin_dir))?;
         let SelectedPlugin {
@@ -56,7 +64,9 @@ impl ScriptedHost {
             declared,
             warnings,
         } = selected;
+        validate_revoked(&declared, revoked)?;
         let plugin_name = plugin.manifest.name.clone();
+        let plugin_dir = plugin.dir.clone();
         let root = create_root()?;
         let workspace = root.join("workspace");
         let config = root.join("config");
@@ -69,13 +79,24 @@ impl ScriptedHost {
                 return Err(error.into());
             }
         };
-        plugin.data_dir = Some(plugin_data.join(&plugin_name));
+        let plugin_data_dir = plugin_data.join(&plugin_name);
+        plugin.data_dir = Some(plugin_data_dir.clone());
+        let paths = HostPaths {
+            plugin_dir: plugin_dir.clone(),
+            workspace: workspace.clone(),
+            config: config.clone(),
+            home: home.clone(),
+            plugin_data: plugin_data_dir,
+        };
+        if let Some(responder) = responder.as_mut() {
+            responder.configure(&paths);
+        }
         let catalog = PluginCatalog {
             plugins: vec![plugin],
             warnings: Vec::new(),
         };
         let registry = CapabilityRegistry::default();
-        registry.replace(default_grants(&plugin_name, &declared));
+        registry.replace(default_grants(&plugin_name, &declared, revoked));
         let (event_tx, events) = mpsc::channel();
         let (wake, wake_rx) = mpsc::channel();
         let host = Arc::new(PluginHost::start(
@@ -109,6 +130,7 @@ impl ScriptedHost {
         Ok(Self {
             plugin: plugin_name,
             root,
+            plugin_dir,
             workspace,
             config,
             home,
@@ -149,6 +171,10 @@ impl ScriptedHost {
                 .settle_invocation(&self.plugin, request, remaining)
             {
                 InvocationSettle::Settled => {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if self.host.flush_events(remaining).is_err() {
+                        return SettleOutcome::TimedOut;
+                    }
                     return match self.shared.finished(request) {
                         Some(result) => SettleOutcome::Finished(result),
                         None => SettleOutcome::Waiting,
@@ -179,7 +205,7 @@ struct SelectedPlugin {
 
 fn select_plugin(catalog: PluginCatalog) -> Result<SelectedPlugin, ScriptedHostError> {
     match catalog.plugins.len() {
-        0 => Err(ScriptedHostError::NoPlugin),
+        0 => Err(load_failure(&catalog.warnings)),
         1 => {
             let plugin = catalog.plugins.into_iter().next().expect("one plugin");
             let declared = plugin.manifest.capability_requests.clone();
@@ -193,13 +219,41 @@ fn select_plugin(catalog: PluginCatalog) -> Result<SelectedPlugin, ScriptedHostE
     }
 }
 
+fn load_failure(warnings: &[PluginWarning]) -> ScriptedHostError {
+    if warnings.is_empty() {
+        return ScriptedHostError::NoPlugin;
+    }
+    let messages = warnings
+        .iter()
+        .map(|warning| warning.message.as_str())
+        .collect::<Vec<_>>()
+        .join("; ");
+    ScriptedHostError::LoadFailure(messages)
+}
+
+fn validate_revoked(
+    declared: &CapabilityRequests,
+    revoked: &[Capability],
+) -> Result<(), ScriptedHostError> {
+    if let Some(capability) = revoked
+        .iter()
+        .find(|capability| !declared.contains(**capability))
+    {
+        return Err(ScriptedHostError::UndeclaredCapability(*capability));
+    }
+    Ok(())
+}
+
 fn default_grants(
     plugin: &str,
     declared: &CapabilityRequests,
+    revoked: &[Capability],
 ) -> BTreeMap<String, EffectiveCapabilities> {
     let granted = declared
         .iter()
-        .filter(|(capability, _)| *capability != Capability::NetConnect)
+        .filter(|(capability, _)| {
+            *capability != Capability::NetConnect && !revoked.contains(capability)
+        })
         .map(|(capability, scope)| (capability, scope.clone()))
         .collect();
     BTreeMap::from([(plugin.to_string(), EffectiveCapabilities { granted })])

@@ -127,6 +127,6 @@ pub use protocol::{
     TASK_NOT_FOUND, TASK_OUTPUT_EVENT, TASK_RETENTION_SECS, TASK_START_FAILED,
 };
 pub use scripted_host::{
-    HostObservation, HostRequestRecord, HostResponder, ScriptReply, ScriptedHost,
+    HostObservation, HostPaths, HostRequestRecord, HostResponder, ScriptReply, ScriptedHost,
     ScriptedHostBuilder, ScriptedHostError, SettleOutcome,
 };

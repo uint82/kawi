@@ -146,6 +146,9 @@ impl WasmWorker {
             match command {
                 WasmCommand::Restart => self.restart(),
                 WasmCommand::Shutdown => break,
+                WasmCommand::Barrier(done) => {
+                    let _ = done.try_send(());
+                }
                 command if self.cancellation.is_requested() => self.discard_queued_command(command),
                 WasmCommand::Activate => self.activate(),
                 WasmCommand::Invoke {

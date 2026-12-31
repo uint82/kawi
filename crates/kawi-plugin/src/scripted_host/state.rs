@@ -34,6 +34,7 @@ pub(crate) struct PendingReply {
     pub(crate) index: usize,
     pub(crate) id: Value,
     pub(crate) method: String,
+    pub(crate) name: Option<String>,
     pub(crate) result: Option<Result<Value, RpcError>>,
 }
 
@@ -89,6 +90,7 @@ impl CoreState {
         index: usize,
         id: Value,
         method: &str,
+        name: Option<String>,
         result: Option<Result<Value, RpcError>>,
     ) {
         if let Some(request) = self.requests.get_mut(index) {
@@ -98,6 +100,7 @@ impl CoreState {
             index,
             id,
             method: method.to_string(),
+            name,
             result,
         });
     }
@@ -140,6 +143,21 @@ impl CoreState {
         }
         self.pending = remaining;
         ready
+    }
+
+    pub(crate) fn take_named_pending(&mut self, name: &str) -> Option<PendingCompletion> {
+        let position = self
+            .pending
+            .iter()
+            .position(|entry| entry.name.as_deref() == Some(name) && entry.result.is_some())?;
+        let entry = self.pending.remove(position);
+        let result = entry.result?;
+        Some(PendingCompletion {
+            index: entry.index,
+            id: entry.id,
+            method: entry.method,
+            result,
+        })
     }
 }
 
@@ -193,6 +211,10 @@ impl CoreShared {
                 .unwrap_or_else(|error| error.into_inner())
                 .0;
         }
+    }
+
+    pub(crate) fn take_named_pending(&self, name: &str) -> Option<PendingCompletion> {
+        self.lock().take_named_pending(name)
     }
 
     pub(crate) fn finish_record(&self, index: usize, failed: bool) {

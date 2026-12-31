@@ -22,11 +22,16 @@ struct Inner {
     last_finished: Option<u64>,
     waiting: bool,
     sync_request: Option<u64>,
+    async_requests: BTreeSet<u64>,
     held: BTreeSet<u64>,
 }
 
 fn is_settled(inner: &Inner, request: u64) -> bool {
-    inner.waiting
+    (inner.waiting
+        && inner
+            .async_requests
+            .iter()
+            .all(|id| inner.held.contains(id)))
         || inner
             .sync_request
             .is_some_and(|id| inner.held.contains(&id) && inner.active == Some(request))
@@ -38,6 +43,7 @@ impl InvocationWait {
         inner.active = Some(request);
         inner.waiting = false;
         inner.sync_request = None;
+        inner.async_requests.clear();
         inner.held.clear();
         inner.generation = inner.generation.wrapping_add(1);
         self.shared.changed.notify_all();
@@ -49,6 +55,7 @@ impl InvocationWait {
             inner.active = None;
             inner.waiting = false;
             inner.sync_request = None;
+            inner.async_requests.clear();
             inner.held.clear();
         }
         inner.last_finished = Some(request);
@@ -90,6 +97,18 @@ impl InvocationWait {
         let mut inner = self.lock();
         if inner.sync_request == Some(id) {
             inner.sync_request = None;
+            self.shared.changed.notify_all();
+        }
+    }
+
+    pub(crate) fn begin_async_request(&self, id: u64) {
+        self.lock().async_requests.insert(id);
+    }
+
+    pub(crate) fn end_async_request(&self, id: u64) {
+        let mut inner = self.lock();
+        if inner.async_requests.remove(&id) {
+            inner.held.remove(&id);
             self.shared.changed.notify_all();
         }
     }
@@ -198,6 +217,25 @@ mod tests {
         wait.release_request(3);
         assert!(!wait.wait_until_settled(10, Duration::ZERO));
         wait.end_sync_request(3);
+    }
+
+    #[test]
+    fn an_unheld_async_request_keeps_the_invocation_unsettled() {
+        let wait = InvocationWait::default();
+        wait.begin(11);
+        wait.begin_async_request(4);
+        let seen = wait.generation();
+        let parking = wait.clone();
+        let thread = thread::spawn(move || parking.park(seen));
+        assert!(!wait.wait_until_settled(11, Duration::from_millis(30)));
+        wait.hold_request(4);
+        assert!(wait.wait_until_settled(11, Duration::from_secs(1)));
+        wait.release_request(4);
+        assert!(!wait.wait_until_settled(11, Duration::ZERO));
+        wait.end_async_request(4);
+        assert!(wait.wait_until_settled(11, Duration::from_secs(1)));
+        wait.wake();
+        thread.join().unwrap();
     }
 
     #[test]

@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,63 +19,22 @@ use crate::protocol::{InvocationContext, RpcError};
 use crate::NotifyOutcome;
 
 mod driver;
+mod error;
 mod jobs;
 mod setup;
 mod state;
 
-pub use driver::{HostResponder, ScriptReply};
+pub use driver::{HostPaths, HostResponder, ScriptReply};
+pub use error::{ScriptedHostError, SettleOutcome};
 pub use setup::ScriptedHostBuilder;
 use state::{complete_pending, CoreShared, PendingCompletion};
 
 pub use state::{HostObservation, HostRequestRecord};
 
-#[derive(Debug)]
-pub enum ScriptedHostError {
-    Io(std::io::Error),
-    NoPlugin,
-    MultiplePlugins(usize),
-    Plugin(PluginError),
-    TimedOut,
-}
-
-impl fmt::Display for ScriptedHostError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => write!(formatter, "{error}"),
-            Self::NoPlugin => write!(formatter, "no plugin found in directory"),
-            Self::MultiplePlugins(count) => {
-                write!(formatter, "expected one plugin, found {count}")
-            }
-            Self::Plugin(error) => write!(formatter, "{error}"),
-            Self::TimedOut => write!(formatter, "invocation timed out"),
-        }
-    }
-}
-
-impl std::error::Error for ScriptedHostError {}
-
-impl From<std::io::Error> for ScriptedHostError {
-    fn from(error: std::io::Error) -> Self {
-        Self::Io(error)
-    }
-}
-
-impl From<PluginError> for ScriptedHostError {
-    fn from(error: PluginError) -> Self {
-        Self::Plugin(error)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum SettleOutcome {
-    Waiting,
-    Finished(Result<Value, PluginError>),
-    TimedOut,
-}
-
 pub struct ScriptedHost {
     plugin: String,
     root: PathBuf,
+    plugin_dir: PathBuf,
     workspace: PathBuf,
     config: PathBuf,
     home: PathBuf,
@@ -102,6 +60,16 @@ impl ScriptedHost {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn paths(&self) -> HostPaths {
+        HostPaths {
+            plugin_dir: self.plugin_dir.clone(),
+            workspace: self.workspace.clone(),
+            config: self.config.clone(),
+            home: self.home.clone(),
+            plugin_data: self.plugin_data.join(&self.plugin),
+        }
     }
 
     pub fn workspace(&self) -> &Path {
@@ -140,6 +108,28 @@ impl ScriptedHost {
         self.host.notify(&self.plugin, event, payload)
     }
 
+    pub fn callback(
+        &self,
+        registration: u64,
+        event: &str,
+        payload: Value,
+    ) -> Result<NotifyOutcome, PluginError> {
+        self.host
+            .callback(&self.plugin, registration, event, payload)
+    }
+
+    pub fn timer_callback(
+        &self,
+        timer: u64,
+        payload: Option<String>,
+    ) -> Result<NotifyOutcome, PluginError> {
+        self.host.timer_callback(&self.plugin, timer, payload)
+    }
+
+    pub fn notify_job_ready(&self, job: u64) -> Result<NotifyOutcome, PluginError> {
+        self.host.notify_job_ready(&self.plugin, job)
+    }
+
     pub fn start_invocation(
         &self,
         command: &str,
@@ -151,6 +141,17 @@ impl ScriptedHost {
 
     pub fn observation(&self) -> HostObservation {
         self.shared.observation()
+    }
+
+    pub fn wait_until_idle(&self, timeout: std::time::Duration) -> Result<(), PluginError> {
+        let deadline = std::time::Instant::now() + timeout;
+        self.host.wait_until_idle(&self.plugin, timeout)?;
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        self.host.flush_events(remaining)
+    }
+
+    pub fn leftover_job_events(&self) -> Vec<u64> {
+        self.shared.lock().jobs.jobs_with_events()
     }
 
     pub fn advertised_host_methods(&self) -> Vec<&'static str> {
@@ -197,6 +198,14 @@ impl ScriptedHost {
                 method: entry.method,
                 result,
             }
+        };
+        complete_pending(&self.host, &self.plugin, &self.shared, completion);
+        true
+    }
+
+    pub fn release_named_pending(&self, name: &str) -> bool {
+        let Some(completion) = self.shared.take_named_pending(name) else {
+            return false;
         };
         complete_pending(&self.host, &self.plugin, &self.shared, completion);
         true

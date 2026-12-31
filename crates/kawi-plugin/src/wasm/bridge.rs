@@ -142,6 +142,7 @@ impl PendingRequest {
         if result.is_ready() {
             map.remove(&self.id);
             self.done = true;
+            self.bridge.wait.end_async_request(self.id);
         }
         result
     }
@@ -155,6 +156,7 @@ impl Drop for PendingRequest {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .remove(&self.id);
+            self.bridge.wait.end_async_request(self.id);
         }
     }
 }
@@ -353,6 +355,7 @@ impl HostBridge {
                 .remove(&id);
             return Err(RpcError::new(PLUGIN_UNAVAILABLE, "plugin restarting"));
         }
+        self.wait.begin_async_request(id);
         send_event(
             &self.events,
             &self.wake,

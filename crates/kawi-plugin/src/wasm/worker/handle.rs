@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::mpsc::{SyncSender, TrySendError};
+use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
@@ -39,6 +39,7 @@ pub enum WasmCommand {
     JobCallback {
         job: u64,
     },
+    Barrier(SyncSender<()>),
     Restart,
     Shutdown,
 }
@@ -142,6 +143,18 @@ impl WasmWorkerHandle {
             waker.wake();
         }
         Ok(())
+    }
+
+    pub(crate) fn wait_until_idle(&self, timeout: std::time::Duration) -> Result<(), PluginError> {
+        let (done, idle) = sync_channel(1);
+        self.commands
+            .send(WasmCommand::Barrier(done))
+            .map_err(|_| PluginError::WorkerStopped)?;
+        match idle.recv_timeout(timeout) {
+            Ok(()) => Ok(()),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(PluginError::Timeout),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(PluginError::WorkerStopped),
+        }
     }
 
     pub(crate) fn wake_operations(&self) {
