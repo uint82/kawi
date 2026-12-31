@@ -178,7 +178,7 @@ fn respond(handle: &WasmWorkerHandle, shared: &Shared, id: Value, method: &str, 
         "keymap.set" => keymap(&params),
         "ui.message" => Ok(json!(null)),
         "process.open" => Ok(json!({ "job": JOB_ID })),
-        "process.poll" => return hold_poll(shared, id),
+        "process.poll" => return hold_poll(handle, shared, id),
         "process.status" => Ok(json!({
             "state": "exited",
             "exit_code": 0,
@@ -194,7 +194,7 @@ fn respond(handle: &WasmWorkerHandle, shared: &Shared, id: Value, method: &str, 
             lock(shared).updates.push(params);
             Ok(json!(null))
         }
-        "ui.overlay_wait" => return hold_wait(shared, id),
+        "ui.overlay_wait" => return hold_wait(handle, shared, id),
         other => panic!("unexpected host method: {other}"),
     };
     handle.respond(id, result).unwrap();
@@ -220,14 +220,16 @@ fn keymap(params: &Value) -> Result<Value, RpcError> {
     }))
 }
 
-fn hold_poll(shared: &Shared, id: Value) {
+fn hold_poll(handle: &WasmWorkerHandle, shared: &Shared, id: Value) {
+    handle.hold_request(id.as_u64().expect("poll id"));
     let mut script = lock(shared);
     assert!(script.pending_poll.is_none(), "duplicate process.poll");
     script.pending_poll = Some(id);
     shared.1.notify_all();
 }
 
-fn hold_wait(shared: &Shared, id: Value) {
+fn hold_wait(handle: &WasmWorkerHandle, shared: &Shared, id: Value) {
+    handle.hold_request(id.as_u64().expect("wait id"));
     let mut script = lock(shared);
     assert!(script.pending_wait.is_none(), "duplicate ui.overlay_wait");
     script.pending_wait = Some(id);

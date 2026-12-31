@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
@@ -13,8 +14,19 @@ use super::state::{complete_pending, CoreShared};
 
 const DRIVER_POLL: std::time::Duration = std::time::Duration::from_millis(25);
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostPaths {
+    pub plugin_dir: PathBuf,
+    pub workspace: PathBuf,
+    pub config: PathBuf,
+    pub home: PathBuf,
+    pub plugin_data: PathBuf,
+}
+
 pub trait HostResponder: Send + 'static {
     fn reply(&mut self, method: &str, params: &Value) -> Option<ScriptReply>;
+
+    fn configure(&mut self, _paths: &HostPaths) {}
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -22,6 +34,10 @@ pub enum ScriptReply {
     Respond(Result<Value, RpcError>),
     Hold,
     HoldResult(Result<Value, RpcError>),
+    HoldNamed {
+        name: String,
+        result: Result<Value, RpcError>,
+    },
 }
 
 pub(crate) struct Driver {
@@ -71,6 +87,9 @@ impl Driver {
                 self.shared.notify();
             }
             PluginHostEvent::JobEvent { .. } | PluginHostEvent::JobReady { .. } => {}
+            PluginHostEvent::Flush(done) => {
+                let _ = done.try_send(());
+            }
         }
     }
 
@@ -116,7 +135,7 @@ impl Driver {
                 Some(job) => match state.jobs.poll(job) {
                     PollDecision::Reply(result) => (index, PollOutcome::Reply(result)),
                     PollDecision::Hold if state.jobs.hold_poll(job, index) => {
-                        state.add_pending(index, id.clone(), method, None);
+                        state.add_pending(index, id.clone(), method, None, None);
                         (index, PollOutcome::Hold)
                     }
                     PollDecision::Hold => (index, PollOutcome::Reply(Err(invalid_job()))),
@@ -194,14 +213,21 @@ impl Driver {
                     .shared
                     .lock()
                     .record(method, &params, false, automatic, false);
-                self.defer(index, plugin, id, method, None);
+                self.defer(index, plugin, id, method, None, None);
             }
             Some(ScriptReply::HoldResult(result)) => {
                 let index = self
                     .shared
                     .lock()
                     .record(method, &params, false, automatic, false);
-                self.defer(index, plugin, id, method, Some(result));
+                self.defer(index, plugin, id, method, None, Some(result));
+            }
+            Some(ScriptReply::HoldNamed { name, result }) => {
+                let index = self
+                    .shared
+                    .lock()
+                    .record(method, &params, false, automatic, false);
+                self.defer(index, plugin, id, method, Some(name), Some(result));
             }
             None => {
                 let index = self
@@ -221,11 +247,12 @@ impl Driver {
         plugin: &str,
         id: Value,
         method: &str,
+        name: Option<String>,
         result: Option<Result<Value, RpcError>>,
     ) {
         self.shared
             .lock()
-            .add_pending(index, id.clone(), method, result);
+            .add_pending(index, id.clone(), method, name, result);
         self.host.hold_host_request(plugin, &id);
     }
 

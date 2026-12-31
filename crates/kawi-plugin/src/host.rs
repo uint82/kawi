@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{sync_channel, Sender, SyncSender};
 #[cfg(feature = "wasm")]
 use std::sync::{Arc, Mutex};
 
@@ -75,6 +75,7 @@ pub enum PluginHostEvent {
         plugin: String,
         job: u64,
     },
+    Flush(SyncSender<()>),
 }
 
 mod disabled;
@@ -327,6 +328,30 @@ impl PluginHost {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .retain(|(name, _)| name != plugin);
+    }
+
+    pub(crate) fn wait_until_idle(
+        &self,
+        plugin: &str,
+        timeout: std::time::Duration,
+    ) -> Result<(), PluginError> {
+        let worker = self
+            .workers
+            .get(plugin)
+            .ok_or_else(|| PluginError::Spawn(format!("unknown plugin: {plugin}")))?;
+        worker.wait_until_idle(timeout)
+    }
+
+    pub(crate) fn flush_events(&self, timeout: std::time::Duration) -> Result<(), PluginError> {
+        let (done, flushed) = sync_channel(1);
+        self.events
+            .send(PluginHostEvent::Flush(done))
+            .map_err(|_| PluginError::WorkerStopped)?;
+        match flushed.recv_timeout(timeout) {
+            Ok(()) => Ok(()),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(PluginError::Timeout),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(PluginError::WorkerStopped),
+        }
     }
 
     pub fn wake(&self, plugin: &str) {

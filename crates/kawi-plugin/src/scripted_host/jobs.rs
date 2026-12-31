@@ -57,6 +57,14 @@ impl ScriptedJobs {
         self.jobs.entry(job).or_insert_with(ScriptedJob::running);
     }
 
+    pub(crate) fn jobs_with_events(&self) -> Vec<u64> {
+        self.jobs
+            .iter()
+            .filter(|(_, record)| !record.events.is_empty())
+            .map(|(job, _)| *job)
+            .collect()
+    }
+
     pub(crate) fn queue_poll_error(&mut self, job: u64, error: RpcError) {
         self.poll_errors.entry(job).or_default().push_back(error);
     }

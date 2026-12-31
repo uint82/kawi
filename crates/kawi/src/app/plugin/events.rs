@@ -155,7 +155,7 @@ impl App {
                     Ok(kawi_plugin::NotifyOutcome::Queued)
                 )
             }
-            PluginHostEvent::Log { .. } => false,
+            PluginHostEvent::Log { .. } | PluginHostEvent::Flush(_) => false,
         }
     }
 

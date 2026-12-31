@@ -2,6 +2,7 @@ mod api;
 mod build;
 mod inspect;
 mod scaffold;
+mod test;
 
 #[cfg(all(test, feature = "wasm"))]
 mod tests;
@@ -13,6 +14,7 @@ Usage:
   kawi plugin new <name> [--sdk-path <path>]
   kawi plugin build [directory]
   kawi plugin inspect [directory]
+  kawi plugin test [directory] [--no-build]
   kawi plugin api [--json]
 
 The build and inspect commands require a wasm plugin directory.
@@ -24,6 +26,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         Some("new") => scaffold::run(&args[1..]),
         Some("build") => build::run(&args[1..]),
         Some("inspect") => inspect::run(&args[1..]),
+        Some("test") => test::run(&args[1..]),
         Some("-h" | "--help") => {
             println!("{USAGE}");
             Ok(())
