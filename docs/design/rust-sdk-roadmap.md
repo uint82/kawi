@@ -159,7 +159,8 @@ fixed.
 Several pieces already exist: `kawi plugin new`, `build`, `inspect`, and `api`,
 a generated template, `examples/wasm-trim`, the development plugin directory,
 and the authoring guide. The main missing piece is testing a plugin without
-launching Kawi.
+launching Kawi. Plan and slices for the harness:
+`docs/design/plugin-test-harness.md`.
 
 Work:
 
