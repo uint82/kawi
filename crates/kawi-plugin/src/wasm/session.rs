@@ -31,6 +31,7 @@ use super::output::output_sinks;
 use super::policy::missing_import_capabilities;
 use super::process::ProcessRunner;
 use super::state::{HostBridge, PendingCalls, WasmState};
+use super::wait::InvocationWait;
 use super::wasi_setup::{build_wasi, WasiSetup};
 use super::WasmRuntime;
 
@@ -47,6 +48,7 @@ pub(crate) struct Session {
     pub(crate) instance: Host_,
     raw_instance: wasmtime::component::Instance,
     deadline: CallDeadline,
+    wait: InvocationWait,
 }
 
 pub(crate) struct SessionInit {
@@ -57,6 +59,7 @@ pub(crate) struct SessionInit {
     pub(crate) pool: ProcessPool,
     pub(crate) operation_wakes: OperationWakes,
     pub(crate) memory: PluginMemory,
+    pub(crate) wait: InvocationWait,
 }
 
 impl Session {
@@ -75,6 +78,7 @@ impl Session {
                     .await
             }),
             &deadline,
+            &self.wait,
         ));
         match self.finish_call(result) {
             Err(error @ (PluginError::Timeout | PluginError::Restart | PluginError::Shutdown)) => {
@@ -100,6 +104,7 @@ impl Session {
                     .await
             }),
             &deadline,
+            &self.wait,
         ));
         let result = self.finish_call(result)?;
         match result {
@@ -121,6 +126,7 @@ impl Session {
                     .await
             }),
             &deadline,
+            &self.wait,
         ));
         self.finish_call(result)
     }
@@ -163,6 +169,7 @@ impl Session {
                     .await
             }),
             &deadline,
+            &self.wait,
         ));
         self.finish_call(result)?.map_err(rpc_from_wit_error)
     }
@@ -245,6 +252,7 @@ impl Session {
             pool,
             operation_wakes,
             memory,
+            wait,
         } = init;
         ensure_plugin_data(plugin, environment)?;
         let path = plugin
@@ -367,10 +375,11 @@ impl Session {
             .instantiate_pre(&component)
             .map_err(|error| PluginError::Initialize(format!("wasm instantiate: {error}")))?;
         let deadline = store.data().bridge.deadline();
-        let result =
-            block_on(pre.instantiate_async(&mut store), &deadline).and_then(|raw_instance| {
+        let result = block_on(pre.instantiate_async(&mut store), &deadline, &wait).and_then(
+            |raw_instance| {
                 Host_::new(&mut store, &raw_instance).map(|instance| (raw_instance, instance))
-            });
+            },
+        );
         let failure = store.data().call_failure();
         store.data_mut().clear_call();
         if let Some(error) = failure {
@@ -383,6 +392,7 @@ impl Session {
             instance,
             raw_instance,
             deadline,
+            wait,
         })
     }
 }

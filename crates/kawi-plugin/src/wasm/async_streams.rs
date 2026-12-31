@@ -2,38 +2,45 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
-use std::thread;
 
 use serde_json::Value;
 
 use super::bridge::{CallDeadline, HostBridge, PendingRequest};
+use super::wait::InvocationWait;
 use crate::protocol::RpcError;
 
-pub(crate) fn block_on<F: Future>(future: F, deadline: &CallDeadline) -> F::Output {
+pub(crate) fn block_on<F: Future>(
+    future: F,
+    deadline: &CallDeadline,
+    wait: &InvocationWait,
+) -> F::Output {
     let mut future = std::pin::pin!(future);
-    let waker = Waker::from(Arc::new(ThreadWaker(thread::current())));
+    let waker = Waker::from(Arc::new(ThreadWaker { wait: wait.clone() }));
     let mut context = Context::from_waker(&waker);
     loop {
+        let seen = wait.generation();
         match future.as_mut().poll(&mut context) {
             Poll::Ready(value) => return value,
             Poll::Pending => {
                 let paused = deadline.pause();
-                thread::park();
+                wait.park(seen);
                 deadline.resume(paused);
             }
         }
     }
 }
 
-struct ThreadWaker(thread::Thread);
+struct ThreadWaker {
+    wait: InvocationWait,
+}
 
 impl Wake for ThreadWaker {
     fn wake(self: Arc<Self>) {
-        self.0.unpark();
+        self.wake_by_ref();
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        self.0.unpark();
+        self.wait.wake();
     }
 }
 

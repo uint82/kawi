@@ -276,6 +276,7 @@ mod events;
 #[cfg(unix)]
 mod fs;
 mod imports;
+mod settle;
 mod shutdown;
 mod timeout;
 mod wasi;

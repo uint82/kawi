@@ -62,6 +62,8 @@ mod test_streams;
 #[cfg(feature = "wasm")]
 mod ui_host;
 #[cfg(feature = "wasm")]
+mod wait;
+#[cfg(feature = "wasm")]
 mod wasi;
 #[cfg(feature = "wasm")]
 mod wasi_setup;

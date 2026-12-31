@@ -1,0 +1,152 @@
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+#[cfg(test)]
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Default)]
+pub(crate) struct InvocationWait {
+    shared: Arc<Shared>,
+}
+
+#[derive(Default)]
+struct Shared {
+    inner: Mutex<Inner>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct Inner {
+    generation: u64,
+    active: Option<u64>,
+    last_finished: Option<u64>,
+    waiting: bool,
+}
+
+impl InvocationWait {
+    pub(crate) fn begin(&self, request: u64) {
+        let mut inner = self.lock();
+        inner.active = Some(request);
+        inner.waiting = false;
+        inner.generation = inner.generation.wrapping_add(1);
+        self.shared.changed.notify_all();
+    }
+
+    pub(crate) fn finish(&self, request: u64) {
+        let mut inner = self.lock();
+        if inner.active == Some(request) {
+            inner.active = None;
+            inner.waiting = false;
+        }
+        inner.last_finished = Some(request);
+        inner.generation = inner.generation.wrapping_add(1);
+        self.shared.changed.notify_all();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_until_settled(&self, request: u64, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut inner = self.lock();
+        loop {
+            if inner.active == Some(request) {
+                if inner.waiting {
+                    return true;
+                }
+            } else if inner.last_finished == Some(request) {
+                return false;
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return false;
+            }
+            inner = self.wait_timeout(inner, remaining);
+        }
+    }
+
+    pub(crate) fn generation(&self) -> u64 {
+        self.lock().generation
+    }
+
+    pub(crate) fn park(&self, seen: u64) {
+        let mut inner = self.lock();
+        if inner.generation != seen {
+            return;
+        }
+        inner.waiting = true;
+        self.shared.changed.notify_all();
+        while inner.generation == seen {
+            inner = self.wait(inner);
+        }
+        inner.waiting = false;
+    }
+
+    pub(crate) fn wake(&self) {
+        let mut inner = self.lock();
+        inner.generation = inner.generation.wrapping_add(1);
+        inner.waiting = false;
+        self.shared.changed.notify_all();
+    }
+
+    fn wait<'a>(&'a self, inner: MutexGuard<'a, Inner>) -> MutexGuard<'a, Inner> {
+        self.shared
+            .changed
+            .wait(inner)
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    #[cfg(test)]
+    fn wait_timeout<'a>(
+        &'a self,
+        inner: MutexGuard<'a, Inner>,
+        timeout: Duration,
+    ) -> MutexGuard<'a, Inner> {
+        self.shared
+            .changed
+            .wait_timeout(inner, timeout)
+            .unwrap_or_else(|error| error.into_inner())
+            .0
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.shared
+            .inner
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::thread;
+
+    use super::*;
+
+    #[test]
+    fn a_self_wake_does_not_mark_the_invocation_waiting() {
+        let wait = InvocationWait::default();
+        wait.begin(7);
+        let seen = wait.generation();
+        wait.wake();
+        wait.park(seen);
+        assert!(!wait.wait_until_settled(7, Duration::ZERO));
+    }
+
+    #[test]
+    fn a_wake_clears_a_recorded_wait() {
+        let wait = InvocationWait::default();
+        wait.begin(8);
+        let seen = wait.generation();
+        let parking = wait.clone();
+        let thread = thread::spawn(move || parking.park(seen));
+        assert!(wait.wait_until_settled(8, Duration::from_secs(1)));
+        wait.wake();
+        thread.join().unwrap();
+        assert!(!wait.wait_until_settled(8, Duration::ZERO));
+    }
+
+    #[test]
+    fn a_finished_request_is_not_settled() {
+        let wait = InvocationWait::default();
+        wait.begin(9);
+        wait.finish(9);
+        assert!(!wait.wait_until_settled(9, Duration::ZERO));
+    }
+}
