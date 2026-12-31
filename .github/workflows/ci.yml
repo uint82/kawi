@@ -88,6 +88,8 @@ jobs:
         run: sh examples/plugins/fuzzy-finder/build.sh
       - name: Check fuzzy finder example is current
         run: git diff --exit-code -- examples/plugins/fuzzy-finder
+      - name: Test fuzzy finder plugin cases
+        run: target/debug/kawi plugin test examples/plugins/fuzzy-finder --no-build
       - name: Format surround example
         run: cargo fmt --manifest-path examples/plugins/surround/Cargo.toml -- --check
       - name: Test surround example
@@ -96,6 +98,18 @@ jobs:
         run: sh examples/plugins/surround/build.sh
       - name: Check surround example is current
         run: git diff --exit-code -- examples/plugins/surround
+      - name: Test surround plugin cases
+        run: target/debug/kawi plugin test examples/plugins/surround --no-build
+      - name: Format git gutter example
+        run: cargo fmt --manifest-path examples/plugins/git-gutter/Cargo.toml -- --check
+      - name: Test git gutter example
+        run: cargo test --manifest-path examples/plugins/git-gutter/Cargo.toml
+      - name: Build git gutter example
+        run: sh examples/plugins/git-gutter/build.sh
+      - name: Check git gutter example is current
+        run: git diff --exit-code -- examples/plugins/git-gutter
+      - name: Test git gutter plugin cases
+        run: target/debug/kawi plugin test examples/plugins/git-gutter --no-build
       - name: Conformance
         run: cargo test -p kawi-plugin --test conformance -- --nocapture
       - name: Conformance WASM feature
@@ -133,6 +147,8 @@ jobs:
         run: cargo clippy --manifest-path examples/plugins/fuzzy-finder/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint surround example
         run: cargo clippy --manifest-path examples/plugins/surround/Cargo.toml --target wasm32-wasip2 -- -D warnings
+      - name: Lint git gutter example
+        run: cargo clippy --manifest-path examples/plugins/git-gutter/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint jobs fixture
         run: cargo clippy --manifest-path crates/kawi-plugin/tests/fixtures/wasm/jobs/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint panels fixture
