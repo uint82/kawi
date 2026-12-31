@@ -1,0 +1,112 @@
+{
+  "name": "only the active buffer reschedules its refresh timer",
+  "replies": {
+    "autocmd.register": [
+      { "ok": { "id": 1, "event": "buffer_changed", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 2, "event": "file_saved", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 3, "event": "buffer_enter", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 4, "event": "buffer_closed", "pattern": null, "buffer": null, "once": false } }
+    ],
+    "timer.after": [{ "ok": 1 }, { "ok": 2 }, { "ok": 3 }],
+    "timer.cancel": [{ "ok": true }, { "ok": true }]
+  },
+  "steps": [
+    {
+      "callback": {
+        "autocmd": {
+          "registration": 3,
+          "event": "buffer_enter",
+          "payload": {
+            "buffer": 1,
+            "path": "/repo/notes.txt",
+            "language": "rust",
+            "revision": 1
+          }
+        }
+      },
+      "expect": "queued",
+      "requests": [
+        {
+          "method": "autocmd.register",
+          "params": { "event": "buffer_changed", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "file_saved", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "buffer_enter", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "buffer_closed", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "timer.after",
+          "params": { "delay_ms": 0, "payload": "refresh" }
+        },
+        {
+          "method": "timer.cancel",
+          "params": { "timer": 1 }
+        },
+        {
+          "method": "timer.after",
+          "params": { "delay_ms": 0, "payload": "refresh" }
+        }
+      ]
+    },
+    {
+      "callback": {
+        "autocmd": {
+          "registration": 1,
+          "event": "buffer_changed",
+          "payload": {
+            "buffer": 1,
+            "revision": 2,
+            "previous_revision": 1,
+            "origin": "user",
+            "full_resync": false,
+            "changes": []
+          }
+        }
+      },
+      "expect": "queued",
+      "requests": [
+        {
+          "method": "timer.cancel",
+          "params": { "timer": 2 }
+        },
+        {
+          "method": "timer.after",
+          "params": { "delay_ms": 150, "payload": "refresh" }
+        }
+      ]
+    },
+    {
+      "callback": {
+        "autocmd": {
+          "registration": 1,
+          "event": "buffer_changed",
+          "payload": {
+            "buffer": 2,
+            "revision": 2,
+            "previous_revision": 1,
+            "origin": "user",
+            "full_resync": false,
+            "changes": []
+          }
+        }
+      },
+      "expect": "queued",
+      "requests": []
+    },
+    {
+      "callback": {
+        "timer": { "timer": 2, "payload": "refresh" }
+      },
+      "expect": "queued",
+      "requests": []
+    }
+  ]
+}

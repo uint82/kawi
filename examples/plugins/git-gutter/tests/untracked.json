@@ -1,0 +1,233 @@
+{
+  "name": "an untracked file is signed on every line",
+  "replies": {
+    "autocmd.register": [
+      { "ok": { "id": 1, "event": "buffer_changed", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 2, "event": "file_saved", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 3, "event": "buffer_enter", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 4, "event": "buffer_closed", "pattern": null, "buffer": null, "once": false } }
+    ],
+    "timer.after": [{ "ok": 1 }],
+    "editor.get_state": [
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 1,
+          "path": "/repo/notes.txt",
+          "resolved_path": "/repo/notes.txt",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": { "line": 0, "byte_column": 0 },
+          "selection": null,
+          "text": null
+        }
+      },
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 1,
+          "path": "/repo/notes.txt",
+          "resolved_path": "/repo/notes.txt",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": { "line": 0, "byte_column": 0 },
+          "selection": null,
+          "text": "first\nsecond\n"
+        }
+      }
+    ],
+    "process.open_background": [
+      { "ok": { "job": 7 } },
+      { "ok": { "job": 8 } },
+      { "ok": { "job": 9 } }
+    ],
+    "editor.set_decorations": [{ "ok": null }]
+  },
+  "steps": [
+    {
+      "callback": {
+        "timer": { "timer": 1, "payload": "refresh" }
+      },
+      "expect": "queued",
+      "requests": [
+        {
+          "method": "autocmd.register",
+          "params": { "event": "buffer_changed", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "file_saved", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "buffer_enter", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "buffer_closed", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "timer.after",
+          "params": { "delay_ms": 0, "payload": "refresh" }
+        },
+        {
+          "method": "editor.get_state",
+          "params": { "include_text": false }
+        },
+        {
+          "method": "process.open_background",
+          "params": {
+            "command": "git",
+            "args": [
+              "--no-optional-locks",
+              "--literal-pathspecs",
+              "rev-parse",
+              "--show-toplevel",
+              "--show-prefix",
+              "--absolute-git-dir",
+              "--git-common-dir"
+            ],
+            "cwd": "$WORKSPACE",
+            "env": {
+              "LC_ALL": "C",
+              "LANG": "C",
+              "GIT_OPTIONAL_LOCKS": "0",
+              "GIT_TERMINAL_PROMPT": "0",
+              "GIT_NO_LAZY_FETCH": "1",
+              "GIT_CONFIG_GLOBAL": "/dev/null",
+              "GIT_CONFIG_NOSYSTEM": "1"
+            },
+            "stdin": "null"
+          }
+        }
+      ]
+    },
+    {
+      "job": 7,
+      "output": {
+        "stream": "stdout",
+        "data": "/repo\n\n/repo/.git\n.git\n",
+        "truncated": false
+      }
+    },
+    {
+      "job": 7,
+      "exit": { "state": "exited", "exit_code": 0, "signal": null }
+    },
+    {
+      "callback": { "process-job": { "job": 7 } },
+      "expect": "queued",
+      "requests": [
+        {
+          "method": "process.open_background",
+          "params": {
+            "command": "git",
+            "args": [
+              "--no-optional-locks",
+              "--literal-pathspecs",
+              "ls-files",
+              "-s",
+              "-z",
+              "--full-name",
+              "--",
+              "notes.txt"
+            ],
+            "cwd": "$WORKSPACE",
+            "env": {
+              "LC_ALL": "C",
+              "LANG": "C",
+              "GIT_OPTIONAL_LOCKS": "0",
+              "GIT_TERMINAL_PROMPT": "0",
+              "GIT_NO_LAZY_FETCH": "1",
+              "GIT_CONFIG_GLOBAL": "/dev/null",
+              "GIT_CONFIG_NOSYSTEM": "1"
+            },
+            "stdin": "null"
+          }
+        }
+      ]
+    },
+    {
+      "job": 8,
+      "exit": { "state": "exited", "exit_code": 0, "signal": null }
+    },
+    {
+      "callback": { "process-job": { "job": 8 } },
+      "expect": "queued",
+      "requests": [
+        {
+          "method": "process.open_background",
+          "params": {
+            "command": "git",
+            "args": [
+              "--no-optional-locks",
+              "--literal-pathspecs",
+              "ls-files",
+              "--others",
+              "--exclude-standard",
+              "--full-name",
+              "-z",
+              "--",
+              "notes.txt"
+            ],
+            "cwd": "$WORKSPACE",
+            "env": {
+              "LC_ALL": "C",
+              "LANG": "C",
+              "GIT_OPTIONAL_LOCKS": "0",
+              "GIT_TERMINAL_PROMPT": "0",
+              "GIT_NO_LAZY_FETCH": "1",
+              "GIT_CONFIG_GLOBAL": "/dev/null",
+              "GIT_CONFIG_NOSYSTEM": "1"
+            },
+            "stdin": "null"
+          }
+        }
+      ]
+    },
+    {
+      "job": 9,
+      "output": {
+        "stream": "stdout",
+        "data": "notes.txt\u0000",
+        "truncated": false
+      }
+    },
+    {
+      "job": 9,
+      "exit": { "state": "exited", "exit_code": 0, "signal": null }
+    },
+    {
+      "callback": { "process-job": { "job": 9 } },
+      "expect": "queued",
+      "requests": [
+        {
+          "method": "editor.get_state",
+          "params": { "include_text": true }
+        },
+        {
+          "method": "editor.set_decorations",
+          "params": {
+            "buffer": 1,
+            "revision": 1,
+            "scope": "signs",
+            "decorations": [
+              {
+                "kind": "sign",
+                "line": 0,
+                "text": "┆",
+                "group": "untracked"
+              },
+              {
+                "kind": "sign",
+                "line": 1,
+                "text": "┆",
+                "group": "untracked"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
