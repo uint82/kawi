@@ -11,6 +11,7 @@ use crate::host::{send_event, PluginHostEvent};
 use crate::protocol::{RpcError, PLUGIN_UNAVAILABLE};
 
 use super::cancellation::Cancellation;
+use super::wait::InvocationWait;
 
 const HOST_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -224,27 +225,32 @@ pub struct HostBridge {
     deadline: CallDeadline,
     cancellation: Cancellation,
     operation_wakes: OperationWakes,
+    wait: InvocationWait,
+}
+
+pub(crate) struct HostBridgeConfig {
+    pub(crate) plugin: String,
+    pub(crate) events: Sender<PluginHostEvent>,
+    pub(crate) wake: Sender<()>,
+    pub(crate) pending: PendingCalls,
+    pub(crate) cancellation: Cancellation,
+    pub(crate) timeout: Duration,
+    pub(crate) operation_wakes: OperationWakes,
+    pub(crate) wait: InvocationWait,
 }
 
 impl HostBridge {
-    pub fn new(
-        plugin: String,
-        events: Sender<PluginHostEvent>,
-        wake: Sender<()>,
-        pending: PendingCalls,
-        cancellation: Cancellation,
-        timeout: Duration,
-        operation_wakes: OperationWakes,
-    ) -> Self {
+    pub fn new(config: HostBridgeConfig) -> Self {
         Self {
-            plugin,
-            events,
-            wake,
+            plugin: config.plugin,
+            events: config.events,
+            wake: config.wake,
             next_id: Arc::new(AtomicU64::new(1)),
-            pending,
-            deadline: CallDeadline::new(timeout),
-            cancellation,
-            operation_wakes,
+            pending: config.pending,
+            deadline: CallDeadline::new(config.timeout),
+            cancellation: config.cancellation,
+            operation_wakes: config.operation_wakes,
+            wait: config.wait,
         }
     }
 
@@ -293,6 +299,7 @@ impl HostBridge {
                 .remove(&id);
             return Err(RpcError::new(PLUGIN_UNAVAILABLE, "plugin restarting"));
         }
+        self.wait.begin_sync_request(id);
         send_event(
             &self.events,
             &self.wake,
@@ -306,6 +313,7 @@ impl HostBridge {
         let result = response_rx
             .recv_timeout(timeout.min(HOST_REQUEST_TIMEOUT))
             .ok();
+        self.wait.end_sync_request(id);
         self.pending
             .lock()
             .unwrap_or_else(|error| error.into_inner())

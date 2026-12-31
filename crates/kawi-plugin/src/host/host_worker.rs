@@ -2,7 +2,7 @@ use serde_json::Value;
 
 use crate::capability::Capability;
 use crate::error::PluginError;
-use crate::host::PluginStatus;
+use crate::host::{InvocationSettle, PluginStatus};
 use crate::protocol::{InvocationContext, RpcError};
 use crate::NotifyOutcome;
 
@@ -134,6 +134,38 @@ impl HostWorker {
             Self::Wasm(worker) => worker.requirements(command),
             Self::Disabled(worker) => worker.requirements(command),
         }
+    }
+
+    pub(super) fn settle_invocation(
+        &self,
+        request: u64,
+        timeout: std::time::Duration,
+    ) -> InvocationSettle {
+        #[cfg(not(feature = "wasm"))]
+        let _ = (request, timeout);
+        match self {
+            #[cfg(feature = "wasm")]
+            Self::Wasm(worker) => worker.settle_invocation(request, timeout),
+            Self::Disabled(_) => InvocationSettle::Finished,
+        }
+    }
+
+    pub(super) fn hold_request(&self, id: u64) {
+        #[cfg(feature = "wasm")]
+        if let Self::Wasm(worker) = self {
+            worker.hold_request(id);
+        }
+        #[cfg(not(feature = "wasm"))]
+        let _ = id;
+    }
+
+    pub(super) fn release_request(&self, id: u64) {
+        #[cfg(feature = "wasm")]
+        if let Self::Wasm(worker) = self {
+            worker.release_request(id);
+        }
+        #[cfg(not(feature = "wasm"))]
+        let _ = id;
     }
 
     pub(super) fn shutdown(&self) {
