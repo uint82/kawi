@@ -40,6 +40,7 @@ Usage:
   kawi plugin new <name> [--sdk-path <path>]
   kawi plugin build [directory]
   kawi plugin inspect [directory]
+  kawi plugin test [directory] [--no-build]
   kawi plugin api [--json]
   kawi --version
   kawi --help
