@@ -6,17 +6,19 @@ postponed while this plan runs.
 Amended 2026-12-27: the plugin forcing wave in
 `docs/design/plugin-forcing-wave.md` runs first and sets the order below.
 
+Amended 2026-12-31: WASM remains the only plugin runtime; the Lua scripting
+tier is dropped.
+
 1. Fuzzy finder, building the harness along with it.
 2. Surround.
 3. Git gutter.
 4. Go/no-go once the forcing-wave gates pass.
-5. Add Lua with `mlua`.
-6. Finish R3: template test, error message pass, and authoring docs.
-7. Formatter, project search, and task panel, as needed.
-8. Have someone else write a plugin from the docs alone.
-9. Release API 1.0.
+5. Finish R3: template test, error message pass, and authoring docs.
+6. Formatter, project search, and task panel, as needed.
+7. Have someone else write a plugin from the docs alone.
+8. Release API 1.0.
 
-Steps 6 onward assume a go. If it is a no-go, fix what failed first.
+Steps 5 onward assume a go. If it is a no-go, fix what failed first.
 
 ## Context and Problem Statement
 
