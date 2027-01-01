@@ -80,7 +80,7 @@ fn assert_denied_task_run(app: &App, before: &[String], redraw: bool) {
     let mut expected = before.to_vec();
     expected.extend([
         "denied task.run".to_string(),
-        "task.run is not declared by the plugin manifest".to_string(),
+        "task.run is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call".to_string(),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected);
 }

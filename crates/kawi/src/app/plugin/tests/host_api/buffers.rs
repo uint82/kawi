@@ -24,7 +24,7 @@ fn assert_denied_buffer_read(app: &mut App, method: &str, params: Value) {
     let mut expected = before;
     expected.extend([
         format!("denied {capability}"),
-        format!("{capability} is not declared by the plugin manifest"),
+        format!("{capability} is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call"),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected);
 }

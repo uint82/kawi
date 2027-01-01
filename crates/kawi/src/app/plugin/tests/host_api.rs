@@ -296,7 +296,7 @@ fn denied_editor_get_lines_through_the_host_gate_logs_only_the_denial() {
         app.plugins.logs(PLUGIN),
         vec![
             "denied editor.read".to_string(),
-            "editor.read is not declared by the plugin manifest".to_string(),
+            "editor.read is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call".to_string(),
         ]
     );
     assert_eq!(app.editor.text_lines(), vec!["alpha"]);

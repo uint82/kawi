@@ -230,7 +230,7 @@ impl App {
 fn plugin_command_error(plugin: &str, command: &str, error: &PluginError) -> String {
     if let Some(capability) = capability_from_error(error) {
         return format!(
-            "{}: capability denied: {}",
+            "{}: capability denied: {}; add it under [capabilities]",
             sanitize(plugin),
             capability.name()
         );
@@ -241,4 +241,25 @@ fn plugin_command_error(plugin: &str, command: &str, error: &PluginError) -> Str
         format!("{plugin}.{command}")
     };
     format!("{}: {}", sanitize(&label), sanitize(&error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use kawi_plugin::{RpcError, CAPABILITY_DENIED};
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn plugin_command_error_points_to_the_manifest() {
+        let error = PluginError::Rpc(RpcError {
+            code: CAPABILITY_DENIED,
+            message: "capability denied: editor.write".to_string(),
+            data: Some(json!({ "capability": "editor.write" })),
+        });
+        assert_eq!(
+            plugin_command_error("probe", "replace", &error),
+            "probe: capability denied: editor.write; add it under [capabilities]"
+        );
+    }
 }
