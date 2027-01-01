@@ -82,6 +82,22 @@
           "selection": null,
           "text": "fn two() {}\n"
         }
+      },
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 1,
+          "path": "$WORKSPACE",
+          "resolved_path": "$WORKSPACE",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": {
+            "line": 0,
+            "byte_column": 0
+          },
+          "selection": null,
+          "text": null
+        }
       }
     ],
     "config.get": [
@@ -376,6 +392,14 @@
     },
     {
       "job": 8,
+      "output": {
+        "stream": "stdout",
+        "data": "fn two() {}\n",
+        "truncated": false
+      }
+    },
+    {
+      "job": 8,
       "exit": {
         "state": "exited",
         "exit_code": 0,
@@ -394,6 +418,12 @@
           "method": "timer.cancel",
           "params": {
             "timer": 2
+          }
+        },
+        {
+          "method": "editor.get_state",
+          "params": {
+            "include_text": false
           }
         }
       ]
