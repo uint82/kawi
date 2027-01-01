@@ -1,10 +1,13 @@
 use kawi_plugin_sdk::config_read;
+use kawi_plugin_sdk::process_jobs::{OpenParams, StdinMode};
 use kawi_plugin_sdk::types::{Error, SettingValue};
 use kawi_plugin_sdk::INVALID_PARAMS;
 
 const FORMAT_AFTER_SAVE: &str = "format_after_save";
 const EDITION: &str = "edition";
 const TIMEOUT_MS: &str = "timeout_ms";
+const RUSTFMT: &str = "rustfmt";
+const WORKSPACE: &str = "$WORKSPACE";
 
 pub struct Settings {
     pub format_after_save: bool,
@@ -52,5 +55,21 @@ fn invalid_setting(key: &str) -> Error {
         code: INVALID_PARAMS,
         message: format!("Formatter: invalid setting {key}"),
         capability: None,
+    }
+}
+
+pub fn build_invocation(settings: &Settings) -> OpenParams {
+    OpenParams {
+        command: RUSTFMT.to_string(),
+        args: vec![
+            "--emit".to_string(),
+            "stdout".to_string(),
+            "--edition".to_string(),
+            settings.edition.clone(),
+            "--quiet".to_string(),
+        ],
+        cwd: Some(WORKSPACE.to_string()),
+        env: Vec::new(),
+        stdin: StdinMode::Pipe,
     }
 }

@@ -1,6 +1,11 @@
 use kawi_plugin_sdk::types::{Position, State};
 
-use crate::eligibility::{check, Rejection};
+use crate::eligibility::{capture, check, Rejection};
+
+mod config_tests;
+mod job_tests;
+mod report_tests;
+mod state_tests;
 
 const MAX_BUFFER_BYTES: usize = 1024 * 1024;
 
@@ -127,4 +132,11 @@ fn rejection_messages_name_the_failed_condition() {
     ] {
         assert_eq!(rejection.message(), message);
     }
+}
+
+#[test]
+fn captures_the_buffer_and_its_text_for_a_request() {
+    let snapshot = capture(buffer(), |_| true).expect("eligible buffer");
+    assert_eq!(snapshot.buffer, 1);
+    assert_eq!(snapshot.text, "fn main() {}");
 }
