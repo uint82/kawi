@@ -1,7 +1,7 @@
 use crate::config::Settings;
 use crate::eligibility::BufferSnapshot;
 use crate::job::ActiveJob;
-use crate::state::RuntimeState;
+use crate::state::{FormatRequest, Origin, RuntimeState};
 
 fn snapshot(buffer: u64) -> BufferSnapshot {
     BufferSnapshot {
@@ -20,13 +20,8 @@ fn settings(timeout_ms: u32) -> Settings {
 }
 
 fn attach(runtime: &mut RuntimeState, buffer: u64, job: u64, timer: u64, timeout_ms: u32) {
-    runtime.attach(
-        snapshot(buffer),
-        ActiveJob::for_test(job),
-        timer,
-        settings(timeout_ms),
-        0,
-    );
+    let request = FormatRequest::new(snapshot(buffer), settings(timeout_ms), Origin::Manual);
+    runtime.attach(request, ActiveJob::for_test(job), timer);
 }
 
 #[test]
@@ -39,6 +34,7 @@ fn returns_the_active_session_for_its_job() {
     assert_eq!(session.timer, 3);
     assert_eq!(session.snapshot.revision, 1);
     assert_eq!(session.settings.timeout_ms, 1000);
+    assert_eq!(session.origin, Origin::Manual);
     assert_eq!(session.retries, 0);
 }
 
@@ -84,4 +80,32 @@ fn rejects_restoring_a_session_replaced_by_a_newer_one() {
     let session = runtime.take_for_job(7).expect("matching job");
     attach(&mut runtime, 2, 8, 4, 1000);
     assert!(runtime.restore(session).is_some());
+}
+
+#[test]
+fn a_matching_save_consumes_the_pending_save_token() {
+    let mut runtime = RuntimeState::new();
+    runtime.expect_save(1);
+    assert!(runtime.consume_save(1));
+    assert!(!runtime.consume_save(1));
+}
+
+#[test]
+fn a_failed_save_clears_the_pending_save_token() {
+    let mut runtime = RuntimeState::new();
+    runtime.expect_save(1);
+    runtime.clear_save(1);
+    assert!(!runtime.consume_save(1));
+}
+
+#[test]
+fn closing_a_buffer_clears_its_session_and_save_token() {
+    let mut runtime = RuntimeState::new();
+    attach(&mut runtime, 1, 7, 3, 1000);
+    runtime.expect_save(1);
+    runtime.expect_save(2);
+    assert!(runtime.close_buffer(1).is_some());
+    assert!(!runtime.consume_save(1));
+    assert!(runtime.consume_save(2));
+    assert!(runtime.close_buffer(1).is_none());
 }
