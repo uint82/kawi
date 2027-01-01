@@ -5,8 +5,13 @@ const RUST_LANGUAGE: &str = "rust";
 const MAX_BUFFER_BYTES: usize = 1024 * 1024;
 const MAX_PATH_BYTES: usize = 32 * 1024;
 
+pub struct BufferSnapshot {
+    pub buffer: u64,
+    pub text: String,
+}
+
 pub enum Decision {
-    Eligible,
+    Eligible(BufferSnapshot),
     Ineligible(Rejection),
 }
 
@@ -43,9 +48,21 @@ pub fn evaluate_active_buffer() -> Result<Decision, Error> {
         }
         Err(error) => return Err(error),
     };
-    Ok(match check(&state, is_accessible) {
-        Ok(()) => Decision::Eligible,
+    Ok(match capture(state, is_accessible) {
+        Ok(snapshot) => Decision::Eligible(snapshot),
         Err(reason) => Decision::Ineligible(reason),
+    })
+}
+
+pub fn capture(
+    state: State,
+    is_accessible: impl FnOnce(&str) -> bool,
+) -> Result<BufferSnapshot, Rejection> {
+    check(&state, is_accessible)?;
+    let text = state.text.ok_or(Rejection::MissingText)?;
+    Ok(BufferSnapshot {
+        buffer: state.buffer,
+        text,
     })
 }
 

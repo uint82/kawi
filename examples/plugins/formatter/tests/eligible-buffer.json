@@ -1,5 +1,5 @@
 {
-  "name": "an accessible Rust buffer reads formatter settings",
+  "name": "an eligible Rust buffer formats in the background",
   "replies": {
     "command.register": [
       {
@@ -13,10 +13,42 @@
       }
     ],
     "autocmd.register": [
-      { "ok": { "id": 1, "event": "buffer_changed", "pattern": null, "buffer": null, "once": false } },
-      { "ok": { "id": 2, "event": "file_saved", "pattern": null, "buffer": null, "once": false } },
-      { "ok": { "id": 3, "event": "buffer_enter", "pattern": null, "buffer": null, "once": false } },
-      { "ok": { "id": 4, "event": "buffer_closed", "pattern": null, "buffer": null, "once": false } }
+      {
+        "ok": {
+          "id": 1,
+          "event": "buffer_changed",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      },
+      {
+        "ok": {
+          "id": 2,
+          "event": "file_saved",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      },
+      {
+        "ok": {
+          "id": 3,
+          "event": "buffer_enter",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      },
+      {
+        "ok": {
+          "id": 4,
+          "event": "buffer_closed",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      }
     ],
     "editor.get_state": [
       {
@@ -27,22 +59,66 @@
           "resolved_path": "$WORKSPACE",
           "language": "rust",
           "mode": "normal",
-          "cursor": { "line": 0, "byte_column": 0 },
+          "cursor": {
+            "line": 0,
+            "byte_column": 0
+          },
           "selection": null,
           "text": "fn main() {}\n"
         }
       }
     ],
     "config.get": [
-      { "ok": { "value": false } },
-      { "ok": { "value": "2021" } },
-      { "ok": { "value": 1000 } }
+      {
+        "ok": {
+          "value": false
+        }
+      },
+      {
+        "ok": {
+          "value": "2021"
+        }
+      },
+      {
+        "ok": {
+          "value": 1000
+        }
+      }
+    ],
+    "timer.after": [
+      {
+        "ok": 1
+      }
+    ],
+    "process.open_background": [
+      {
+        "ok": {
+          "job": 7
+        }
+      }
+    ],
+    "process.write": [
+      {
+        "ok": null
+      }
+    ],
+    "process.close_stdin": [
+      {
+        "ok": null
+      }
+    ],
+    "timer.cancel": [
+      {
+        "ok": true
+      }
     ]
   },
   "steps": [
     {
       "invoke": "format-buffer",
-      "expect": { "ok": null },
+      "expect": {
+        "ok": null
+      },
       "requests": [
         {
           "method": "command.register",
@@ -55,35 +131,131 @@
         },
         {
           "method": "autocmd.register",
-          "params": { "event": "buffer_changed", "pattern": null, "buffer": null, "once": false }
+          "params": {
+            "event": "buffer_changed",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
         },
         {
           "method": "autocmd.register",
-          "params": { "event": "file_saved", "pattern": null, "buffer": null, "once": false }
+          "params": {
+            "event": "file_saved",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
         },
         {
           "method": "autocmd.register",
-          "params": { "event": "buffer_enter", "pattern": null, "buffer": null, "once": false }
+          "params": {
+            "event": "buffer_enter",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
         },
         {
           "method": "autocmd.register",
-          "params": { "event": "buffer_closed", "pattern": null, "buffer": null, "once": false }
+          "params": {
+            "event": "buffer_closed",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
         },
         {
           "method": "editor.get_state",
-          "params": { "include_text": true }
+          "params": {
+            "include_text": true
+          }
         },
         {
           "method": "config.get",
-          "params": { "key": "format_after_save" }
+          "params": {
+            "key": "format_after_save"
+          }
         },
         {
           "method": "config.get",
-          "params": { "key": "edition" }
+          "params": {
+            "key": "edition"
+          }
         },
         {
           "method": "config.get",
-          "params": { "key": "timeout_ms" }
+          "params": {
+            "key": "timeout_ms"
+          }
+        },
+        {
+          "method": "timer.after",
+          "params": {
+            "delay_ms": 1000,
+            "payload": null
+          }
+        },
+        {
+          "method": "process.open_background",
+          "params": {
+            "command": "rustfmt",
+            "args": [
+              "--emit",
+              "stdout",
+              "--edition",
+              "2021",
+              "--quiet"
+            ],
+            "cwd": "$WORKSPACE",
+            "env": {},
+            "stdin": "pipe"
+          }
+        },
+        {
+          "method": "process.write",
+          "params": {
+            "job": 7,
+            "data": "fn main() {}\n"
+          }
+        },
+        {
+          "method": "process.close_stdin",
+          "params": {
+            "job": 7
+          }
+        }
+      ]
+    },
+    {
+      "job": 7,
+      "output": {
+        "stream": "stdout",
+        "data": "fn main() {}\n",
+        "truncated": false
+      }
+    },
+    {
+      "job": 7,
+      "exit": {
+        "state": "exited",
+        "exit_code": 0,
+        "signal": null
+      }
+    },
+    {
+      "callback": {
+        "process-job": {
+          "job": 7
+        }
+      },
+      "expect": "Queued",
+      "requests": [
+        {
+          "method": "timer.cancel",
+          "params": {
+            "timer": 1
+          }
         }
       ]
     }
