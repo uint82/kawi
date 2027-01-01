@@ -130,7 +130,7 @@ fn denied_editor_list_commands_through_the_host_gate_logs_only_the_denial() {
     let mut expected = before;
     expected.extend([
         format!("denied {capability}"),
-        format!("{capability} is not declared by the plugin manifest"),
+        format!("{capability} is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call"),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected);
     fs::remove_dir_all(root).unwrap();

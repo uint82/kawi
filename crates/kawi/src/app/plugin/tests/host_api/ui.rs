@@ -62,7 +62,7 @@ fn assert_only_denial_logged(app: &App, before: &[String], capability: &str) {
     let mut expected = before.to_vec();
     expected.extend([
         format!("denied {capability}"),
-        format!("{capability} is not declared by the plugin manifest"),
+        format!("{capability} is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call"),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected);
 }

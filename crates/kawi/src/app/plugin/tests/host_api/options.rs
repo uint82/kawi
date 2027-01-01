@@ -16,7 +16,7 @@ fn assert_denied_options_request_logs_only_denial(method: &str, params: Value) {
     assert!(!redraw);
     expected_logs.extend([
         "denied options.read".to_string(),
-        "options.read is not declared by the plugin manifest".to_string(),
+        "options.read is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call".to_string(),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected_logs);
     fs::remove_dir_all(root).unwrap();

@@ -30,6 +30,13 @@ impl std::error::Error for ComponentReadError {
     }
 }
 
+pub(crate) fn read_guidance(error: &ComponentReadError) -> &'static str {
+    match error {
+        ComponentReadError::Io(_) => "check the component path in plugin.toml",
+        ComponentReadError::TooLarge => "reduce the component size",
+    }
+}
+
 pub(crate) fn read_component(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ComponentReadError> {
     let file = File::open(path).map_err(ComponentReadError::Io)?;
     let metadata = file.metadata().map_err(ComponentReadError::Io)?;

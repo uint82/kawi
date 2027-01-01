@@ -5,7 +5,7 @@ related = ["plugins", "plugin-capabilities"]
 ---
 # Writing a WASM plugin
 
-WASM plugins run in a WebAssembly component with a versioned manifest. This guide covers creating, building, testing, publishing, installing, running, and inspecting a Rust plugin. Plugins are experimental and the runtime is built by default.
+WASM plugins run in a WebAssembly component with a versioned manifest. This guide covers creating, editing, testing, building, inspecting, running, publishing, and installing a Rust plugin. Plugins are experimental and the runtime is built by default.
 
 The `kawi-plugin-sdk` crate re-exports the versioned WIT bindings and a small set of helpers. The current SDK crate version is 0.16.0, and it targets contract `kawi:plugin@0.16.0`. The crate and contract versions are separate: the SDK version tracks the Rust package release, while the contract version changes only with a WIT revision. The release workflow publishes the SDK on crates.io. It pins `wit-bindgen` 0.63.0. Components implement the async lifecycle exports and the exported `callback-handler.on-callback` function. The trim example and conformance suite build with the current SDK and contract and load the component under Wasmtime 50.0.5. A component built for a different WIT version fails before activation with an error naming the required and found versions and the rebuild step. Other languages work if they target the component model, but only Rust has an SDK and tested template today.
 
@@ -50,21 +50,13 @@ The command writes a crate with:
 
 The generated plugin exposes a `hello` command and declares no host APIs. Its smoke case invokes `hello` and checks the returned greeting.
 
-## Build
+## Edit
 
-```sh
-kawi plugin build hello-plugin
-```
+Change the command implementation in `src/lib.rs` and update `tests/hello.json` to match the new behavior. The plugin returns an error for any command id other than `COMMAND_ID`; keep that constant and the `[[commands]]` entry in `plugin.toml` aligned.
 
-The command runs:
+When the plugin calls a host API, declare the matching capability under `[capabilities]` in `plugin.toml` and script the host call in the test case. The component's imports must stay within the declared capabilities.
 
-```sh
-cargo build --release --target wasm32-wasip2
-```
-
-It copies the component to the path in `plugin.toml`, computes SHA-256 over the component bytes, and rewrites `sha256`. Do not copy the hash by hand. A hand-copied hash is the most common authoring error.
-
-`build.sh` is a thin wrapper around the same command.
+The next sections test the change and rebuild the component.
 
 ## Test
 
@@ -290,6 +282,51 @@ Keep pure logic in regular Rust functions and test it with `cargo test`. Parsing
 
 Use `kawi plugin test` at the contract boundary: manifest and component loading, activation, command exports, JSON argument and result encoding, capability declarations and denials, host request shapes, held interactive flows, job output and exit, events, callbacks, and plugin error mapping. Start with the generated smoke case and add focused cases for behavior the plugin owns. Do not use the harness to reimplement the editor or every host method; Kawi's conformance tests cover the host implementation and sandbox.
 
+## Build
+
+```sh
+kawi plugin build hello-plugin
+```
+
+The command runs:
+
+```sh
+cargo build --release --target wasm32-wasip2
+```
+
+It copies the component to the path in `plugin.toml`, computes SHA-256 over the component bytes, and rewrites `sha256`. Do not copy the hash by hand. A hand-copied hash is the most common authoring error.
+
+`build.sh` is a thin wrapper around the same command.
+
+## Inspect and run locally
+
+Inspect the manifest and component imports before running the plugin:
+
+```sh
+kawi plugin inspect hello-plugin
+```
+
+The output lists the declared host APIs and the component imports. Imports must be a subset of the declarations. A component that imports `kawi:plugin/editor-read` must declare `editor.read`, even if it never calls the import.
+
+Copy the plugin directory into the development plugin directory:
+
+```sh
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/kawi/plugins"
+cp -r hello-plugin "${XDG_CONFIG_HOME:-$HOME/.config}/kawi/plugins/"
+```
+
+Start Kawi. It prints a development plugin warning and marks the plugin as `development` in `:plugin list`.
+
+The default development plugin directory is `$XDG_CONFIG_HOME/kawi/plugins`. Plugin commands are namespaced by plugin name. The scaffold command is:
+
+```vim
+:hello-plugin.hello
+```
+
+For the bundled WASM trim example, run `:trim.trim` or the configured keybinding.
+
+Development plugins are not managed by `:plugin install`, `:plugin update`, `:plugin disable`, or `:plugin remove`. Edit or remove them directly.
+
 ## Publish a release
 
 Managed installation expects a GitHub release. The release tag must be an annotated tag signed with a key registered to your GitHub account, and the release commit must contain `plugin.toml` at the repository root. The release must include the component as an asset whose file name matches the manifest `component` file name.
@@ -328,35 +365,6 @@ For a released plugin:
 Kawi resolves the signed release, reads the manifest, checks the API version, and shows one confirmation with the repository, author, commit, signer, API version, checksum, and declared host APIs. Enter installs and enables the plugin. The commit, checksum, and signer are pinned in `$XDG_CONFIG_HOME/kawi/plugins.lock`.
 
 There is no grant step. Installing the plugin is the trust decision. Declared host APIs are enabled automatically.
-
-## Develop locally
-
-Copy the plugin directory into the development plugin directory:
-
-```sh
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/kawi/plugins"
-cp -r hello-plugin "${XDG_CONFIG_HOME:-$HOME/.config}/kawi/plugins/"
-```
-
-Start Kawi. It prints a development plugin warning and marks the plugin as `development` in `:plugin list`.
-
-Inspect the manifest and component imports before running it:
-
-```sh
-kawi plugin inspect "${XDG_CONFIG_HOME:-$HOME/.config}/kawi/plugins/hello-plugin"
-```
-
-The output lists the declared host APIs and the component imports. Imports must be a subset of the declarations. A component that imports `kawi:plugin/editor-read` must declare `editor.read`, even if it never calls the import.
-
-The default development plugin directory is `$XDG_CONFIG_HOME/kawi/plugins`. Plugin commands are namespaced by plugin name. The scaffold command is:
-
-```vim
-:hello-plugin.hello
-```
-
-For the bundled WASM trim example, run `:trim.trim` or the configured keybinding.
-
-Development plugins are not managed by `:plugin install`, `:plugin update`, `:plugin disable`, or `:plugin remove`. Edit or remove them directly.
 
 ## Plugin storage
 
@@ -861,13 +869,29 @@ let all = config_read::get_all()?;
 
 The error names the required contract, the contract the component targets, and the rebuild step. Use an SDK release for the required contract, rebuild the component, and publish a new release. If the required contract is newer than the installed Kawi, update Kawi first.
 
+### The manifest does not load
+
+The error names `plugin.toml` and the field that failed, including malformed TOML, an unsupported protocol, a duplicate plugin name, or a command capability that is not declared. Fix the named field, then run `kawi plugin inspect <dir>` or `kawi plugin test <dir> --no-build` to confirm the manifest loads. A missing `component` or `sha256` field names the field and the next step.
+
+### The component is missing or invalid
+
+Run `kawi plugin build <dir>`. The build sets `component` to the project component path and writes `sha256`. If the error says the file is not a WebAssembly component, build for `wasm32-wasip2` with the component linker installed as described in Prerequisites. If the error says the component is larger than the limit, reduce the component size.
+
 ### The component imports an API that is not declared
 
-The runtime refuses the component with a message naming the unauthorized import. Add the API to `[capabilities]`, rebuild, and publish a new release.
+The runtime refuses the component with a message naming the unauthorized imports and the action to take. Add the matching capabilities under `[capabilities]` in `plugin.toml`, or remove the imports, then rebuild and publish a new release.
 
 ### The component hash does not match
 
-Run `kawi plugin build <dir>` again. Do not edit `sha256` manually. For a managed plugin, publish a new release and run `:plugin update`. For a development plugin, run `:plugin restart <name>`.
+The error shows the expected and computed hashes. Run `kawi plugin build <dir>` again. Do not edit `sha256` manually. For a managed plugin, publish a new release and run `:plugin update`. For a development plugin, run `:plugin restart <name>`.
+
+### The plugin times out
+
+The invocation exceeded `timeout_ms`, which defaults to 5000 milliseconds and accepts 100 to 60000. Raise `timeout_ms` in `plugin.toml` for work that legitimately takes longer, or return from the handler sooner. Rebuild and restart the plugin after changing the manifest.
+
+### The plugin is disabled
+
+Fix the error reported above the disabled status. Then run `:plugin restart <name>` for a development plugin, or `:plugin update` for a managed plugin after publishing the fix. A plugin disabled by a load error, hash mismatch, or invalid component does not restart until the cause is fixed.
 
 ### The release tag is not signed
 
@@ -875,11 +899,11 @@ Kawi requires an annotated tag signed with a key registered to your GitHub accou
 
 ### The plugin traps or stays in backoff
 
-Open `:plugin logs <name>`. A trap is reported with the WebAssembly error. Repeated traps increase restart backoff. Fix the trap rather than lowering the timeout.
+Open `:plugin logs <name>`. A trap is reported with the WebAssembly error and a reminder to rebuild after fixing it. Repeated traps increase restart backoff. Fix the trap rather than lowering the timeout.
 
 ### A host call is denied
 
-A denied call returns `-32012`. The component tried to use an interface it did not declare or a host method outside the declared API. Add the declaration and publish a new release, or remove the call.
+A denied call returns `-32012`. The component tried to use an interface it did not declare or a host method outside the declared API. The log names the capability and says to declare it under `[capabilities]` in `plugin.toml` or remove the call. Add the declaration and publish a new release, or remove the call.
 
 ## Honest scope
 

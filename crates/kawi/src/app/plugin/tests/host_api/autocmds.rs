@@ -68,7 +68,7 @@ fn assert_denied(app: &mut App, method: &str, params: Value) {
     let mut expected = before;
     expected.extend([
         "denied editor.autocmds".to_string(),
-        "editor.autocmds is not declared by the plugin manifest".to_string(),
+        "editor.autocmds is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call".to_string(),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected);
 }

@@ -2,9 +2,31 @@
 
 mod support;
 
-use kawi_plugin::{Capability, InvocationContext, RpcError, ScriptReply, SettleOutcome};
+use kawi_plugin::{
+    Capability, InvocationContext, RpcError, ScriptReply, ScriptedHost, SettleOutcome,
+};
 use serde_json::{json, Value};
 use support::*;
+
+#[test]
+fn a_malformed_manifest_error_names_the_manifest_path() {
+    let dir = std::env::temp_dir().join(format!("kawi-scripted-manifest-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("plugin.toml"), "name = [").unwrap();
+    let canonical = dir.canonicalize().unwrap();
+    let error = match ScriptedHost::builder(&canonical).start() {
+        Ok(_) => panic!("malformed manifest should fail to load"),
+        Err(error) => error,
+    };
+    let message = error.to_string();
+    assert!(
+        message.contains(&canonical.join("plugin.toml").display().to_string()),
+        "{message}"
+    );
+    assert!(message.contains("TOML parse error"), "{message}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
 
 #[test]
 fn a_held_request_settles_then_releases_with_a_reply() {

@@ -20,7 +20,7 @@ fn an_invocation_that_exceeds_the_manifest_timeout_fails_cleanly() {
     );
     assert!(
         output.contains(
-            "step 1 (invoke): expected ok null, got harness failure: plugin request timed out"
+            "step 1 (invoke): expected ok null, got harness failure: plugin request timed out; raise timeout_ms in plugin.toml or return from the handler sooner"
         ),
         "{output}"
     );
@@ -44,5 +44,35 @@ fn a_trapped_invocation_fails_cleanly() {
         output.contains("step 1 (invoke): expected ok null, got harness failure: plugin trapped:"),
         "{output}"
     );
+    assert!(
+        output.contains("fix the trap and rebuild the plugin"),
+        "{output}"
+    );
     assert!(output.contains("plugin status:"), "{output}");
+}
+
+#[test]
+fn inspect_reports_a_malformed_manifest_as_a_load_failure() {
+    let project = Project::new("inspect-malformed");
+    project.write_manifest("name = [");
+    let root = project.root().to_str().unwrap();
+    let output = assert_failure(project.run_with_env(&["plugin", "inspect", root], &[]));
+
+    assert!(output.contains("TOML parse error"), "{output}");
+    assert!(output.contains("plugin.toml"), "{output}");
+    assert!(output.contains("cannot be loaded"), "{output}");
+    assert!(!output.contains("no plugin manifest found"), "{output}");
+}
+
+#[test]
+fn inspect_reports_a_missing_manifest_with_the_directory() {
+    let project = Project::new("inspect-missing");
+    let root = project.root().to_str().unwrap();
+    let output = assert_failure(project.run_with_env(&["plugin", "inspect", root], &[]));
+
+    assert!(output.contains("no plugin manifest found in"), "{output}");
+    assert!(
+        output.contains(&project.root().canonicalize().unwrap().display().to_string()),
+        "{output}"
+    );
 }

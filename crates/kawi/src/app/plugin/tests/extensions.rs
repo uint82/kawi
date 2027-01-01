@@ -137,7 +137,7 @@ fn assert_denied_listing_logs_only_denial(
     assert!(!redraw);
     expected_logs.extend([
         format!("denied {capability}"),
-        format!("{capability} is not declared by the plugin manifest"),
+        format!("{capability} is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call"),
     ]);
     assert_eq!(app.plugins.logs("echo"), expected_logs);
 }

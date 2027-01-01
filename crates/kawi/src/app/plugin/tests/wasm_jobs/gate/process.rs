@@ -93,7 +93,7 @@ fn denied_process_status_through_the_host_gate_logs_only_the_denial() {
     assert!(!redraw);
     expected_logs.extend([
         "denied process.spawn".to_string(),
-        "process.spawn is not declared by the plugin manifest".to_string(),
+        "process.spawn is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call".to_string(),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected_logs);
     assert_eq!(job_state(&mut app, open.job), JobState::Running);

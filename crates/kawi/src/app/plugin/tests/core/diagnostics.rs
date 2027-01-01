@@ -52,7 +52,7 @@ fn denied_editor_set_diagnostics_through_the_host_gate_leaves_diagnostics_unchan
     let mut expected_logs = logs;
     expected_logs.extend([
         "denied diagnostics.publish".to_string(),
-        "diagnostics.publish is not declared by the plugin manifest".to_string(),
+        "diagnostics.publish is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call".to_string(),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected_logs);
     assert_eq!(collect_problems(&app, &path), before);

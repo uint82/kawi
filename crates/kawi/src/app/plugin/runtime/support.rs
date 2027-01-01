@@ -38,7 +38,7 @@ pub(super) fn denial_lines(capability: Capability) -> [String; 2] {
     [
         format!("denied {}", capability.name()),
         format!(
-            "{} is not declared by the plugin manifest",
+            "{} is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call",
             capability.name()
         ),
     ]

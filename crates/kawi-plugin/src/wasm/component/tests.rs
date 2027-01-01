@@ -112,6 +112,7 @@ fn rejects_nested_imports_without_a_matching_capability() {
         .inspect(&fixture("nested-import.wasm"), None, &[])
         .unwrap_err();
     assert!(error.to_string().contains("alias/editor-read"));
+    assert!(error.to_string().contains("[capabilities]"));
 }
 
 #[test]
@@ -133,6 +134,7 @@ fn rejects_a_component_that_changed_after_load() {
         )
         .unwrap_err();
     assert!(error.to_string().contains("changed since load"));
+    assert!(error.to_string().contains("run kawi plugin build"));
 }
 
 #[test]
@@ -142,6 +144,7 @@ fn rejects_malformed_components_without_panicking() {
     std::fs::write(&path, b"not a component").unwrap();
     let error = runtime.inspect(&path, None, &[]).unwrap_err();
     assert!(error.to_string().contains("invalid component"));
+    assert!(error.to_string().contains("kawi plugin build"));
     std::fs::remove_file(path).unwrap();
 }
 

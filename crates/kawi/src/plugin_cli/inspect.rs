@@ -2,26 +2,25 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Context, Result};
 
-use kawi_plugin::load_catalog;
+use kawi_plugin::load_plugin;
 
 pub(super) fn run(args: &[String]) -> Result<()> {
     let directory = parse_directory(args)?;
     let directory = directory
         .canonicalize()
         .with_context(|| format!("cannot resolve {}", directory.display()))?;
-    let parent = directory
-        .parent()
-        .with_context(|| format!("{} has no parent directory", directory.display()))?;
-    let catalog = load_catalog(parent);
-    let plugin = catalog
-        .plugins
-        .iter()
-        .find(|plugin| plugin.dir.canonicalize().ok().as_deref() == Some(directory.as_path()));
-    let Some(plugin) = plugin else {
+    let catalog = load_plugin(&directory);
+    let Some(plugin) = catalog.plugins.first() else {
         for warning in &catalog.warnings {
             eprintln!("{warning}");
         }
-        bail!("no plugin manifest found in {}", directory.display());
+        if catalog.warnings.is_empty() {
+            bail!("no plugin manifest found in {}", directory.display());
+        }
+        bail!(
+            "plugin manifest in {} cannot be loaded; fix the error above",
+            directory.display()
+        );
     };
     print_plugin(plugin)?;
     if plugin.disabled_reason.is_none() {

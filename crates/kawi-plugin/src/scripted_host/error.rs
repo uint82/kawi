@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 use serde_json::Value;
 
@@ -8,7 +9,7 @@ use crate::error::PluginError;
 #[derive(Debug)]
 pub enum ScriptedHostError {
     Io(std::io::Error),
-    NoPlugin,
+    NoPlugin(PathBuf),
     LoadFailure(String),
     MultiplePlugins(usize),
     Plugin(PluginError),
@@ -20,7 +21,13 @@ impl fmt::Display for ScriptedHostError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => write!(formatter, "{error}"),
-            Self::NoPlugin => write!(formatter, "no plugin found in directory"),
+            Self::NoPlugin(directory) => {
+                write!(
+                    formatter,
+                    "no plugin found in directory {}",
+                    directory.display()
+                )
+            }
             Self::LoadFailure(message) => write!(formatter, "cannot load plugin: {message}"),
             Self::MultiplePlugins(count) => {
                 write!(formatter, "expected one plugin, found {count}")

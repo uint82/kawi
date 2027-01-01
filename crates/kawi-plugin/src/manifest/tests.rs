@@ -67,9 +67,9 @@ fn rejects_duplicate_plugin_names() {
     write_manifest(&root, "second", &valid_manifest("echo"));
     let catalog = load_catalog(&root);
     assert_eq!(catalog.plugins.len(), 1);
-    assert!(catalog.warnings[0]
-        .message
-        .contains("duplicate plugin name"));
+    let message = &catalog.warnings[0].message;
+    assert!(message.contains("duplicate plugin name"), "{message}");
+    assert!(message.contains("unique name"), "{message}");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -79,7 +79,12 @@ fn rejects_invalid_timeout_and_protocol() {
     let body = valid_manifest("echo").replace("protocol = 1", "protocol = 2");
     write_manifest(&root, "echo", &body);
     let catalog = load_catalog(&root);
-    assert!(catalog.warnings[0].message.contains("unsupported protocol"));
+    let message = &catalog.warnings[0].message;
+    assert!(message.contains("unsupported protocol"), "{message}");
+    assert!(
+        message.contains("set protocol = 1 in plugin.toml"),
+        "{message}"
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -271,13 +276,12 @@ fn rejects_command_gate_outside_plugin_requests() {
     write_manifest(&root, "echo", &body);
     let catalog = load_catalog(&root);
     assert!(catalog.plugins.is_empty());
+    let message = &catalog.warnings[0].message;
     assert!(
-        catalog.warnings[0]
-            .message
-            .contains("command ping requires editor.write"),
-        "{}",
-        catalog.warnings[0].message
+        message.contains("command ping requires editor.write"),
+        "{message}"
     );
+    assert!(message.contains("under [capabilities]"), "{message}");
     fs::remove_dir_all(root).unwrap();
 }
 

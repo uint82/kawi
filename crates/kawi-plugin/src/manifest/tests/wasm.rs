@@ -66,13 +66,46 @@ fn rejects_component_hash_mismatch() {
     .unwrap();
     let catalog = load_catalog(&root);
     assert_eq!(catalog.plugins.len(), 1);
-    assert!(catalog.plugins[0]
-        .disabled_reason
-        .as_deref()
-        .unwrap()
-        .contains("hash mismatch"));
+    let reason = catalog.plugins[0].disabled_reason.as_deref().unwrap();
+    assert!(reason.contains("hash mismatch"), "{reason}");
+    assert!(reason.contains("run kawi plugin build"), "{reason}");
     assert!(catalog.plugins[0].component_hash().is_some());
-    assert!(catalog.warnings[0].message.contains("hash mismatch"));
+    assert!(catalog.warnings[0]
+        .message
+        .contains("run kawi plugin build"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn requires_a_component_path_with_setting_guidance() {
+    let root = temp_dir("wasm");
+    let dir = root.join("wasm");
+    let hash = write_component(&dir, b"component");
+    let body = wasm_manifest("wasm", &hash).replace("component = \"plugin.wasm\"\n", "");
+    fs::write(dir.join(MANIFEST_FILE), body).unwrap();
+    let catalog = load_catalog(&root);
+    assert_eq!(catalog.plugins.len(), 1);
+    let reason = catalog.plugins[0].disabled_reason.as_deref().unwrap();
+    assert!(
+        reason.contains("wasm plugins require component"),
+        "{reason}"
+    );
+    assert!(reason.contains("set component"), "{reason}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn requires_a_component_hash_with_build_guidance() {
+    let root = temp_dir("wasm");
+    let dir = root.join("wasm");
+    let hash = write_component(&dir, b"component");
+    let body = wasm_manifest("wasm", &hash).replace(&format!("sha256 = \"{hash}\"\n"), "");
+    fs::write(dir.join(MANIFEST_FILE), body).unwrap();
+    let catalog = load_catalog(&root);
+    assert_eq!(catalog.plugins.len(), 1);
+    let reason = catalog.plugins[0].disabled_reason.as_deref().unwrap();
+    assert!(reason.contains("wasm plugins require sha256"), "{reason}");
+    assert!(reason.contains("kawi plugin build"), "{reason}");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -152,11 +185,9 @@ fn disables_malformed_components() {
     fs::write(dir.join(MANIFEST_FILE), wasm_manifest("wasm", &hash)).unwrap();
     let catalog = load_catalog(&root);
     assert_eq!(catalog.plugins.len(), 1);
-    assert!(catalog.plugins[0]
-        .disabled_reason
-        .as_deref()
-        .unwrap()
-        .contains("not a WebAssembly component"));
+    let reason = catalog.plugins[0].disabled_reason.as_deref().unwrap();
+    assert!(reason.contains("not a WebAssembly component"), "{reason}");
+    assert!(reason.contains("kawi plugin build"), "{reason}");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -174,6 +205,7 @@ fn disables_truncated_components_after_the_header() {
     assert_eq!(catalog.plugins.len(), 1);
     let reason = catalog.plugins[0].disabled_reason.as_deref().unwrap();
     assert!(reason.contains("invalid component"), "{reason}");
+    assert!(reason.contains("kawi plugin build"), "{reason}");
     fs::remove_dir_all(root).unwrap();
 }
 

@@ -53,7 +53,7 @@ fn assert_denied_schedule(app: &App, before: &[String], redraw: bool) {
     let mut expected = before.to_vec();
     expected.extend([
         "denied editor.schedule".to_string(),
-        "editor.schedule is not declared by the plugin manifest".to_string(),
+        "editor.schedule is not declared by the plugin manifest; declare it under [capabilities] in plugin.toml or remove the call".to_string(),
     ]);
     assert_eq!(app.plugins.logs(PLUGIN), expected);
 }
