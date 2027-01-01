@@ -1,0 +1,41 @@
+name = "formatter"
+version = "0.1.0"
+protocol = 1
+runtime = "wasm"
+description = "Format Rust buffers with rustfmt"
+component = "formatter.wasm"
+sha256 = "sha256:9727c43d6a0a77275d6bcf13634deb4971a0ac5a375b526ecabebd653f4072d1"
+timeout_ms = 5000
+
+[capabilities]
+"editor.autocmds" = true
+"editor.commands" = true
+"editor.schedule" = true
+"editor.read" = true
+"editor.write" = true
+"editor.buffers" = true
+"editor.execute" = { commands = ["file.save"] }
+"process.spawn" = { commands = ["rustfmt"] }
+"fs.read" = { paths = ["$WORKSPACE"] }
+"ui.message" = true
+
+[settings.format_after_save]
+type = "boolean"
+default = false
+description = "Format an eligible Rust buffer after it is saved"
+
+[settings.edition]
+type = "string"
+default = "2021"
+description = "Rust edition passed to rustfmt"
+enum = ["2015", "2018", "2021", "2024"]
+
+[settings.timeout_ms]
+type = "integer"
+default = 1000
+description = "Formatter deadline in milliseconds"
+minimum = 100
+maximum = 4000
+
+[[activation_events]]
+event = "on_startup"
