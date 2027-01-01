@@ -22,7 +22,8 @@ Order:
 3. Git gutter.
 4. Go/no-go once the gates below pass.
 5. Finish R3: template test, error message pass, and authoring docs.
-6. Formatter, project search, and task panel, as needed.
+6. Formatter, project search, task panel, and representative Neovim-style
+   plugin port probes, as needed (`docs/design/plugin-port-probes.md`).
 7. Have someone else write a plugin from the docs alone.
 8. Release API 1.0.
 
