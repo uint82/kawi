@@ -1,0 +1,81 @@
+{
+  "name": "a file outside the workspace is refused",
+  "replies": {
+    "command.register": [
+      {
+        "ok": {
+          "id": "format-buffer",
+          "name": "formatter.format-buffer",
+          "title": "Format Buffer",
+          "description": "Format the active buffer with rustfmt",
+          "aliases": []
+        }
+      }
+    ],
+    "autocmd.register": [
+      { "ok": { "id": 1, "event": "buffer_changed", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 2, "event": "file_saved", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 3, "event": "buffer_enter", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 4, "event": "buffer_closed", "pattern": null, "buffer": null, "once": false } }
+    ],
+    "editor.get_state": [
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 1,
+          "path": "$PLUGIN_DIR/plugin.toml",
+          "resolved_path": "$PLUGIN_DIR/plugin.toml",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": { "line": 0, "byte_column": 0 },
+          "selection": null,
+          "text": "fn main() {}\n"
+        }
+      }
+    ],
+    "ui.message": [{ "ok": null }]
+  },
+  "steps": [
+    {
+      "invoke": "format-buffer",
+      "expect": { "ok": null },
+      "requests": [
+        {
+          "method": "command.register",
+          "params": {
+            "id": "format-buffer",
+            "title": "Format Buffer",
+            "description": "Format the active buffer with rustfmt",
+            "aliases": []
+          }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "buffer_changed", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "file_saved", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "buffer_enter", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "autocmd.register",
+          "params": { "event": "buffer_closed", "pattern": null, "buffer": null, "once": false }
+        },
+        {
+          "method": "editor.get_state",
+          "params": { "include_text": true }
+        },
+        {
+          "method": "ui.message",
+          "params": {
+            "message": "Formatter: buffer path is not an accessible workspace file"
+          }
+        }
+      ]
+    }
+  ]
+}

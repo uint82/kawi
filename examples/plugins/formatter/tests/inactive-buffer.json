@@ -1,0 +1,47 @@
+{
+  "name": "an inactive buffer is refused without reading settings",
+  "replies": {
+    "command.register": [
+      {
+        "ok": {
+          "id": "format-buffer",
+          "name": "formatter.format-buffer",
+          "title": "Format Buffer",
+          "description": "Format the active buffer with rustfmt",
+          "aliases": []
+        }
+      }
+    ],
+    "autocmd.register": [
+      { "ok": { "id": 1, "event": "buffer_changed", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 2, "event": "file_saved", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 3, "event": "buffer_enter", "pattern": null, "buffer": null, "once": false } },
+      { "ok": { "id": 4, "event": "buffer_closed", "pattern": null, "buffer": null, "once": false } }
+    ],
+    "editor.get_state": [{ "error": { "code": "BUFFER_NOT_ACTIVE" } }],
+    "ui.message": [{ "ok": null }]
+  },
+  "steps": [
+    {
+      "invoke": "format-buffer",
+      "expect": { "ok": null },
+      "requests": [
+        "command.register",
+        "autocmd.register",
+        "autocmd.register",
+        "autocmd.register",
+        "autocmd.register",
+        {
+          "method": "editor.get_state",
+          "params": { "include_text": true }
+        },
+        {
+          "method": "ui.message",
+          "params": {
+            "message": "Formatter: no active buffer"
+          }
+        }
+      ]
+    }
+  ]
+}
