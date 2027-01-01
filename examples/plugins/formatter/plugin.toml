@@ -4,7 +4,7 @@ protocol = 1
 runtime = "wasm"
 description = "Format Rust buffers with rustfmt"
 component = "formatter.wasm"
-sha256 = "sha256:b08b1c1cdaf86581b4725a024f575e5099f01bd4ef9426396e377b3743f08e88"
+sha256 = "sha256:9ca1faa2cb529747ff1071a7c9b49d246cb89dab170b3a2d08544c0c3b5eac62"
 timeout_ms = 5000
 
 [capabilities]

@@ -8,6 +8,10 @@ crate-type = ["cdylib"]
 
 [dependencies]
 kawi-plugin-sdk = "0.16.0"
+similar = "2"
+
+[features]
+wasm32_web_time = ["similar/wasm32_web_time"]
 
 [profile.release]
 opt-level = "s"

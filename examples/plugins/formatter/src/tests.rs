@@ -2,7 +2,9 @@ use kawi_plugin_sdk::types::{Position, State};
 
 use crate::eligibility::{capture, check, Rejection};
 
+mod apply_tests;
 mod config_tests;
+mod diff_tests;
 mod job_tests;
 mod report_tests;
 mod state_tests;
@@ -135,8 +137,9 @@ fn rejection_messages_name_the_failed_condition() {
 }
 
 #[test]
-fn captures_the_buffer_and_its_text_for_a_request() {
+fn captures_the_buffer_revision_and_text_for_a_request() {
     let snapshot = capture(buffer(), |_| true).expect("eligible buffer");
     assert_eq!(snapshot.buffer, 1);
+    assert_eq!(snapshot.revision, 1);
     assert_eq!(snapshot.text, "fn main() {}");
 }

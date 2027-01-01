@@ -1,6 +1,9 @@
+mod apply;
 pub mod config;
+mod diff;
 mod eligibility;
 mod job;
+mod lifecycle;
 mod report;
 mod state;
 
@@ -15,8 +18,8 @@ use kawi_plugin_sdk::{
     editor_autocmds, editor_commands, editor_schedule, ui_message, INTERNAL_ERROR, INVALID_PARAMS,
 };
 
-use eligibility::Decision;
-use job::{ActiveJob, Poll, StartFailure};
+use job::Poll;
+use lifecycle::complete_success;
 use state::{RuntimeState, Session};
 
 const HOST_PROTOCOL: u32 = 1;
@@ -57,7 +60,7 @@ impl Guest for Formatter {
         if !args.is_empty() {
             return Err(error(INVALID_PARAMS, UNEXPECTED_ARGUMENT_MESSAGE));
         }
-        format_buffer()?;
+        lifecycle::format_buffer()?;
         Ok(Argument::Null)
     }
 
@@ -99,32 +102,6 @@ fn register_autocmds() -> Result<(), Error> {
     Ok(())
 }
 
-fn format_buffer() -> Result<(), Error> {
-    let snapshot = match eligibility::evaluate_active_buffer()? {
-        Decision::Eligible(snapshot) => snapshot,
-        Decision::Ineligible(reason) => return ui_message::message(reason.message()),
-    };
-    let settings = config::load()?;
-    cancel_active()?;
-    let timer = editor_schedule::after(settings.timeout_ms, None)?;
-    let mut job = match ActiveJob::start(&settings) {
-        Ok(job) => job,
-        Err(failure) => {
-            let message = match failure {
-                StartFailure::Denied => report::START_DENIED,
-                StartFailure::Failed => report::START_FAILED,
-            };
-            let mut failure = None;
-            record_error(&mut failure, cancel_timer(timer));
-            record_error(&mut failure, ui_message::message(message));
-            return finish(failure);
-        }
-    };
-    job.transfer_input(snapshot.text);
-    lock_runtime().attach(snapshot.buffer, job, timer, settings.timeout_ms);
-    Ok(())
-}
-
 fn handle_autocmd(event: CallbackEvent) -> Result<(), Error> {
     match event {
         CallbackEvent::Legacy(Event::BufferChanged(event)) => cancel_buffer(event.buffer),
@@ -138,7 +115,7 @@ fn handle_timer(fired: TimerFired) -> Result<(), Error> {
     let Some(session) = lock_runtime().take_for_timer(fired.timer) else {
         return Ok(());
     };
-    let message = report::timeout(session.timeout_ms);
+    let message = report::timeout(session.settings.timeout_ms);
     let mut failure = None;
     record_error(&mut failure, session.job.stop());
     record_error(&mut failure, ui_message::message(&message));
@@ -152,7 +129,7 @@ fn handle_job(job: u64) -> Result<(), Error> {
     let mut session = session;
     match session.job.drain() {
         Poll::Pending => restore(session),
-        Poll::Success(_) => finish_completed(session, None),
+        Poll::Success(formatted) => complete_success(session, formatted),
         Poll::InputFailed => finish_completed(session, Some(report::INPUT_FAILED)),
         Poll::Exit {
             state,
@@ -192,9 +169,9 @@ fn cancel_active() -> Result<(), Error> {
 
 fn restore(session: Session) -> Result<(), Error> {
     match lock_runtime().restore(session) {
-        Ok(()) => Ok(()),
+        None => Ok(()),
         // A newer callback may have taken over while this job was draining.
-        Err(stale) => cleanup_session(stale),
+        Some(stale) => cleanup_session(stale),
     }
 }
 
