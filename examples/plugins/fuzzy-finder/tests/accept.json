@@ -1,0 +1,123 @@
+{
+  "name": "find files accepts Enter while the listing is still running",
+  "replies": {
+    "command.register": [
+      {
+        "ok": {
+          "id": "find-files",
+          "name": "fuzzy-finder.find-files",
+          "title": "Find Files",
+          "description": "Find workspace files by name",
+          "aliases": []
+        }
+      }
+    ],
+    "keymap.set": [
+      {
+        "ok": {
+          "mode": "normal",
+          "keys": "<leader>pf",
+          "command": "fuzzy-finder.find-files",
+          "description": "Find Files"
+        }
+      }
+    ],
+    "process.open": [{ "ok": { "job": 1 } }],
+    "ui.overlay_open": [
+      {
+        "ok": { "overlay": 7, "width": 60, "height": 12 }
+      }
+    ],
+    "ui.overlay_wait": [
+      {
+        "hold": "accept",
+        "ok": {
+          "kind": "key",
+          "value": { "key": { "kind": "enter" }, "modifiers": [] }
+        }
+      }
+    ],
+    "ui.overlay_update": [{ "ok": null }],
+    "buffer.open": [
+      {
+        "ok": {
+          "buffer": 2,
+          "revision": 1,
+          "path": "$WORKSPACE/beta.txt",
+          "language": null,
+          "modified": false,
+          "text": null
+        }
+      }
+    ],
+    "window.list": [
+      {
+        "ok": [
+          {
+            "window": 9,
+            "buffer": 2,
+            "active": false,
+            "width": 80,
+            "height": 24
+          }
+        ]
+      }
+    ],
+    "window.focus": [
+      {
+        "ok": {
+          "window": 9,
+          "buffer": 2,
+          "active": true,
+          "width": 80,
+          "height": 24
+        }
+      }
+    ],
+    "ui.overlay_close": [{ "ok": null }]
+  },
+  "steps": [
+    {
+      "start": "find-files",
+      "handle": "find",
+      "requests": {
+        "unordered": [
+          "command.register",
+          "keymap.set",
+          "process.open",
+          "ui.overlay_open",
+          "ui.overlay_wait"
+        ]
+      }
+    },
+    {
+      "job": 1,
+      "output": {
+        "stream": "stdout",
+        "data": "alpha.txt\u0000beta.txt\u0000",
+        "truncated": false
+      }
+    },
+    {
+      "release": "accept",
+      "requests": [
+        {
+          "method": "process.kill",
+          "params": { "job": 1 }
+        },
+        {
+          "method": "buffer.open",
+          "params": { "path": "$WORKSPACE/beta.txt" }
+        },
+        "window.list",
+        { "method": "window.focus", "params": { "window": 9 } },
+        { "method": "ui.overlay_close", "params": { "overlay": 7 } }
+      ]
+    },
+    {
+      "finish": "find",
+      "expect": { "ok": null },
+      "requests": []
+    }
+  ]
+}
