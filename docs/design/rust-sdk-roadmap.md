@@ -9,12 +9,16 @@ Amended 2026-12-27: the plugin forcing wave in
 Amended 2026-12-31: WASM remains the only plugin runtime; the Lua scripting
 tier is dropped.
 
+Amended 2027-01-01: R8 includes Neovim-style plugin port probes and performance
+evidence, described in `docs/design/plugin-port-probes.md`.
+
 1. Fuzzy finder, building the harness along with it.
 2. Surround.
 3. Git gutter.
 4. Go/no-go once the forcing-wave gates pass.
 5. Finish R3: template test, error message pass, and authoring docs.
-6. Formatter, project search, and task panel, as needed.
+6. Formatter, project search, task panel, and representative Neovim-style
+   plugin port probes, as needed.
 7. Have someone else write a plugin from the docs alone.
 8. Release API 1.0.
 
@@ -410,7 +414,7 @@ milestones.
 | R5 | Git gutter stress plugin and triage. | Git gutter is usable; findings logged and handled. |
 | R6 | Project search stress plugin and triage. | Search plugin is usable; findings logged and handled. |
 | R7 | Task panel stress plugin and triage. | Task panel is usable; findings logged and handled. |
-| R8 | Optional network helper and width review. | Accepted API requests are either scheduled or implemented one per PR; rejected requests are documented. |
+| R8 | Neovim-style plugin port probes, optional network helper, and width review. | Selected ports work in real Kawi and pass their headless and performance gates; every blocker is resolved or deferred with evidence; accepted API requests are either scheduled or implemented one per PR; rejected requests are documented. |
 | R9 | Reassess Phase 4. | Decide when to resume P4.1 through P4.5 based on the findings and contract state. Do not declare stability without all criteria. |
 
 ## Phase 4 relationship
