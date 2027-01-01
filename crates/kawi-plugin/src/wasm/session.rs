@@ -7,7 +7,7 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, UpdateDeadline};
 
 use crate::capability::{Capability, CapabilityRegistry};
-use crate::component_reader::{read_component, ComponentReadError, MAX_COMPONENT_BYTES};
+use crate::component_reader::{read_component, read_guidance, MAX_COMPONENT_BYTES};
 use crate::environment::HostEnvironment;
 use crate::error::PluginError;
 use crate::host::{send_event, PluginHostEvent};
@@ -258,11 +258,12 @@ impl Session {
         let path = plugin
             .component_path()
             .ok_or_else(|| PluginError::Initialize("missing component path".to_string()))?;
-        let bytes = read_component(&path, MAX_COMPONENT_BYTES).map_err(|error| match error {
-            error @ ComponentReadError::TooLarge => PluginError::Initialize(error.to_string()),
-            error @ ComponentReadError::Io(_) => {
-                PluginError::Initialize(format!("cannot read component: {error}"))
-            }
+        let bytes = read_component(&path, MAX_COMPONENT_BYTES).map_err(|error| {
+            PluginError::Initialize(format!(
+                "cannot read component {}: {error}; {}",
+                path.display(),
+                read_guidance(&error)
+            ))
         })?;
         let runtime = WasmRuntime::new()?;
         let requested = plugin

@@ -29,7 +29,10 @@ pub fn load_catalog(dir: &Path) -> PluginCatalog {
         if !names.insert(plugin.manifest.name.clone()) {
             catalog.warnings.push(PluginWarning {
                 path: plugin.path.clone(),
-                message: format!("duplicate plugin name: {}", plugin.manifest.name),
+                message: format!(
+                    "duplicate plugin name: {}; give each plugin a unique name in plugin.toml",
+                    plugin.manifest.name
+                ),
             });
             continue;
         }
@@ -108,7 +111,7 @@ fn load_entry(dir: &Path, warnings: &mut Vec<PluginWarning>) -> Option<LoadedPlu
                     warnings.push(PluginWarning {
                         path: path.clone(),
                         message: format!(
-                            "command {id} requires {}, which the plugin does not declare",
+                            "command {id} requires {}, which the plugin does not declare; add it under [capabilities] in plugin.toml",
                             capability.name()
                         ),
                     });

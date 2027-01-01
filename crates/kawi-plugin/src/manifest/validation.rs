@@ -20,7 +20,7 @@ pub(super) fn validate_manifest(
     }
     if manifest.protocol != PROTOCOL_VERSION {
         return Err(format!(
-            "unsupported protocol {}, expected {}",
+            "unsupported protocol {}, expected {}; set protocol = {PROTOCOL_VERSION} in plugin.toml",
             manifest.protocol, PROTOCOL_VERSION
         ));
     }

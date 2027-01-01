@@ -10,7 +10,7 @@ use wasmtime::component::Component;
 use wasmtime::{Config, Engine};
 
 use crate::capability::Capability;
-use crate::component_reader::{read_component, MAX_COMPONENT_BYTES};
+use crate::component_reader::{read_component, read_guidance, MAX_COMPONENT_BYTES};
 use crate::error::PluginError;
 
 use super::cache;
@@ -69,7 +69,7 @@ impl WasmRuntime {
         let hash = digest(bytes);
         if expected_hash.is_some_and(|expected| expected != hash) {
             return Err(PluginError::Initialize(format!(
-                "component hash changed since load: expected {}, got {hash}",
+                "component hash changed since load: expected {}, got {hash}; run kawi plugin build and reload the plugin",
                 expected_hash.unwrap_or_default()
             )));
         }
@@ -101,8 +101,11 @@ impl WasmRuntime {
                 return Ok((component, None));
             }
         }
-        let component = Component::from_binary(&self.engine, bytes)
-            .map_err(|error| PluginError::Initialize(format!("invalid component: {error}")))?;
+        let component = Component::from_binary(&self.engine, bytes).map_err(|error| {
+            PluginError::Initialize(format!(
+                "invalid component: {error}; build it with kawi plugin build for wasm32-wasip2"
+            ))
+        })?;
 
         let warning = self
             .cache_dir
@@ -118,8 +121,12 @@ impl WasmRuntime {
         expected_hash: Option<&str>,
         requested: &[Capability],
     ) -> Result<ComponentInspection, PluginError> {
-        let bytes = read_component(path, MAX_COMPONENT_BYTES)
-            .map_err(|error| PluginError::Spawn(format!("cannot read component: {error}")))?;
+        let bytes = read_component(path, MAX_COMPONENT_BYTES).map_err(|error| {
+            PluginError::Spawn(format!(
+                "cannot read component: {error}; {}",
+                read_guidance(&error)
+            ))
+        })?;
         self.inspect_bytes(&bytes, expected_hash, requested)
     }
 
@@ -164,7 +171,7 @@ impl WasmRuntime {
         let unauthorized = unauthorized_imports(imports.iter().map(String::as_str), &requested);
         if !unauthorized.is_empty() {
             return Err(PluginError::Initialize(format!(
-                "component imports capabilities not requested: {}",
+                "component imports host interfaces not requested in plugin.toml: {}; declare their capabilities under [capabilities] or remove the imports",
                 unauthorized.join(", ")
             )));
         }

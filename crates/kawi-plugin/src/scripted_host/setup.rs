@@ -58,7 +58,7 @@ impl ScriptedHost {
         mut responder: Option<Box<dyn HostResponder>>,
         revoked: &[Capability],
     ) -> Result<Self, ScriptedHostError> {
-        let selected = select_plugin(load_plugin(&plugin_dir))?;
+        let selected = select_plugin(&plugin_dir, load_plugin(&plugin_dir))?;
         let SelectedPlugin {
             mut plugin,
             declared,
@@ -203,9 +203,12 @@ struct SelectedPlugin {
     warnings: Vec<PluginWarning>,
 }
 
-fn select_plugin(catalog: PluginCatalog) -> Result<SelectedPlugin, ScriptedHostError> {
+fn select_plugin(
+    plugin_dir: &Path,
+    catalog: PluginCatalog,
+) -> Result<SelectedPlugin, ScriptedHostError> {
     match catalog.plugins.len() {
-        0 => Err(load_failure(&catalog.warnings)),
+        0 => Err(load_failure(plugin_dir, &catalog.warnings)),
         1 => {
             let plugin = catalog.plugins.into_iter().next().expect("one plugin");
             let declared = plugin.manifest.capability_requests.clone();
@@ -219,13 +222,13 @@ fn select_plugin(catalog: PluginCatalog) -> Result<SelectedPlugin, ScriptedHostE
     }
 }
 
-fn load_failure(warnings: &[PluginWarning]) -> ScriptedHostError {
+fn load_failure(plugin_dir: &Path, warnings: &[PluginWarning]) -> ScriptedHostError {
     if warnings.is_empty() {
-        return ScriptedHostError::NoPlugin;
+        return ScriptedHostError::NoPlugin(plugin_dir.to_path_buf());
     }
     let messages = warnings
         .iter()
-        .map(|warning| warning.message.as_str())
+        .map(PluginWarning::to_string)
         .collect::<Vec<_>>()
         .join("; ");
     ScriptedHostError::LoadFailure(messages)

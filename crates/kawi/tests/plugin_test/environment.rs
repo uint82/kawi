@@ -70,6 +70,7 @@ fn no_build_reports_a_component_hash_mismatch() {
         )),
         "{output}"
     );
+    assert!(output.contains("run kawi plugin build"), "{output}");
 }
 
 #[test]
@@ -83,6 +84,10 @@ fn a_missing_manifest_is_reported_without_running_steps() {
         "{output}"
     );
     assert!(output.contains("no plugin found in directory"), "{output}");
+    assert!(
+        output.contains(&project.root().canonicalize().unwrap().display().to_string()),
+        "{output}"
+    );
     assert!(!output.contains("step 1"), "{output}");
 }
 
@@ -98,6 +103,18 @@ fn a_malformed_manifest_reports_the_parse_failure() {
         "{output}"
     );
     assert!(output.contains("TOML parse error"), "{output}");
+    assert!(
+        output.contains(
+            &project
+                .root()
+                .join("plugin.toml")
+                .canonicalize()
+                .unwrap()
+                .display()
+                .to_string()
+        ),
+        "{output}"
+    );
 }
 
 #[test]

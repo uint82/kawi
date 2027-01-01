@@ -172,7 +172,7 @@ fn ok_expectations_compare_exact_json_after_path_resolution() {
     );
     assert_eq!(
         matcher::check_result(&expect, &Err(PluginError::Timeout), &paths).unwrap_err(),
-        "expected ok {\"path\":\"/config/init.lua\"}, got harness failure: plugin request timed out"
+        "expected ok {\"path\":\"/config/init.lua\"}, got harness failure: plugin request timed out; raise timeout_ms in plugin.toml or return from the handler sooner"
     );
 }
 
@@ -217,7 +217,7 @@ fn error_expectations_reject_harness_failures_and_wrong_codes() {
     assert_eq!(
         matcher::check_result(&expect, &Err(PluginError::Trap("oops".to_string())), &paths)
             .unwrap_err(),
-        "expected error -32010 (TEST), got harness failure: plugin trapped: oops"
+        "expected error -32010 (TEST), got harness failure: plugin trapped: oops; fix the trap and rebuild the plugin"
     );
 }
 

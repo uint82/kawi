@@ -20,7 +20,7 @@ fn an_invocation_that_exceeds_the_manifest_timeout_fails_cleanly() {
     );
     assert!(
         output.contains(
-            "step 1 (invoke): expected ok null, got harness failure: plugin request timed out"
+            "step 1 (invoke): expected ok null, got harness failure: plugin request timed out; raise timeout_ms in plugin.toml or return from the handler sooner"
         ),
         "{output}"
     );
@@ -44,5 +44,10 @@ fn a_trapped_invocation_fails_cleanly() {
         output.contains("step 1 (invoke): expected ok null, got harness failure: plugin trapped:"),
         "{output}"
     );
+    assert!(
+        output.contains("fix the trap and rebuild the plugin"),
+        "{output}"
+    );
     assert!(output.contains("plugin status:"), "{output}");
 }
+
