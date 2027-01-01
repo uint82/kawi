@@ -1,0 +1,263 @@
+{
+  "name": "a formatter deadline kills the job and reports the timeout",
+  "replies": {
+    "command.register": [
+      {
+        "ok": {
+          "id": "format-buffer",
+          "name": "formatter.format-buffer",
+          "title": "Format Buffer",
+          "description": "Format the active buffer with rustfmt",
+          "aliases": []
+        }
+      }
+    ],
+    "autocmd.register": [
+      {
+        "ok": {
+          "id": 1,
+          "event": "buffer_changed",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      },
+      {
+        "ok": {
+          "id": 2,
+          "event": "file_saved",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      },
+      {
+        "ok": {
+          "id": 3,
+          "event": "buffer_enter",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      },
+      {
+        "ok": {
+          "id": 4,
+          "event": "buffer_closed",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      }
+    ],
+    "editor.get_state": [
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 1,
+          "path": "$WORKSPACE",
+          "resolved_path": "$WORKSPACE",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": {
+            "line": 0,
+            "byte_column": 0
+          },
+          "selection": null,
+          "text": "fn main() {}\n"
+        }
+      }
+    ],
+    "config.get": [
+      {
+        "ok": {
+          "value": false
+        }
+      },
+      {
+        "ok": {
+          "value": "2024"
+        }
+      },
+      {
+        "ok": {
+          "value": 1500
+        }
+      }
+    ],
+    "timer.after": [
+      {
+        "ok": 1
+      }
+    ],
+    "process.open_background": [
+      {
+        "ok": {
+          "job": 7
+        }
+      }
+    ],
+    "process.write": [
+      {
+        "ok": null
+      }
+    ],
+    "process.close_stdin": [
+      {
+        "ok": null
+      }
+    ],
+    "ui.message": [
+      {
+        "ok": null
+      }
+    ]
+  },
+  "steps": [
+    {
+      "invoke": "format-buffer",
+      "expect": {
+        "ok": null
+      },
+      "requests": [
+        {
+          "method": "command.register",
+          "params": {
+            "id": "format-buffer",
+            "title": "Format Buffer",
+            "description": "Format the active buffer with rustfmt",
+            "aliases": []
+          }
+        },
+        {
+          "method": "autocmd.register",
+          "params": {
+            "event": "buffer_changed",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
+        },
+        {
+          "method": "autocmd.register",
+          "params": {
+            "event": "file_saved",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
+        },
+        {
+          "method": "autocmd.register",
+          "params": {
+            "event": "buffer_enter",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
+        },
+        {
+          "method": "autocmd.register",
+          "params": {
+            "event": "buffer_closed",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
+        },
+        {
+          "method": "editor.get_state",
+          "params": {
+            "include_text": true
+          }
+        },
+        {
+          "method": "config.get",
+          "params": {
+            "key": "format_after_save"
+          }
+        },
+        {
+          "method": "config.get",
+          "params": {
+            "key": "edition"
+          }
+        },
+        {
+          "method": "config.get",
+          "params": {
+            "key": "timeout_ms"
+          }
+        },
+        {
+          "method": "timer.after",
+          "params": {
+            "delay_ms": 1500,
+            "payload": null
+          }
+        },
+        {
+          "method": "process.open_background",
+          "params": {
+            "command": "rustfmt",
+            "args": [
+              "--emit",
+              "stdout",
+              "--edition",
+              "2024",
+              "--quiet"
+            ],
+            "cwd": "$WORKSPACE",
+            "env": {},
+            "stdin": "pipe"
+          }
+        },
+        {
+          "method": "process.write",
+          "params": {
+            "job": 7,
+            "data": "fn main() {}\n"
+          }
+        },
+        {
+          "method": "process.close_stdin",
+          "params": {
+            "job": 7
+          }
+        }
+      ]
+    },
+    {
+      "callback": {
+        "timer": {
+          "timer": 1,
+          "payload": null
+        }
+      },
+      "expect": "Queued",
+      "requests": [
+        {
+          "method": "process.kill",
+          "params": {
+            "job": 7
+          }
+        },
+        {
+          "method": "ui.message",
+          "params": {
+            "message": "Formatter: rustfmt timed out after 1500 ms"
+          }
+        }
+      ]
+    },
+    {
+      "callback": {
+        "process-job": {
+          "job": 7
+        }
+      },
+      "expect": "Queued",
+      "requests": []
+    }
+  ]
+}
