@@ -72,14 +72,7 @@ fn inspect_reports_a_missing_manifest_with_the_directory() {
 
     assert!(output.contains("no plugin manifest found in"), "{output}");
     assert!(
-        output.contains(
-            &project
-                .root()
-                .canonicalize()
-                .unwrap()
-                .display()
-                .to_string()
-        ),
+        output.contains(&project.root().canonicalize().unwrap().display().to_string()),
         "{output}"
     );
 }
