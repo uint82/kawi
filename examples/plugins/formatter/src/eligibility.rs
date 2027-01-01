@@ -7,6 +7,7 @@ const MAX_PATH_BYTES: usize = 32 * 1024;
 
 pub struct BufferSnapshot {
     pub buffer: u64,
+    pub revision: u64,
     pub text: String,
 }
 
@@ -62,6 +63,7 @@ pub fn capture(
     let text = state.text.ok_or(Rejection::MissingText)?;
     Ok(BufferSnapshot {
         buffer: state.buffer,
+        revision: state.revision,
         text,
     })
 }

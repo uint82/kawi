@@ -66,6 +66,22 @@
           "selection": null,
           "text": "fn main() {}\n"
         }
+      },
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 1,
+          "path": "$WORKSPACE",
+          "resolved_path": "$WORKSPACE",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": {
+            "line": 0,
+            "byte_column": 0
+          },
+          "selection": null,
+          "text": null
+        }
       }
     ],
     "config.get": [
@@ -255,6 +271,12 @@
           "method": "timer.cancel",
           "params": {
             "timer": 1
+          }
+        },
+        {
+          "method": "editor.get_state",
+          "params": {
+            "include_text": false
           }
         }
       ]

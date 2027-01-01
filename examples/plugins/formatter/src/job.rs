@@ -61,8 +61,8 @@ impl ActiveJob {
         self.id
     }
 
-    pub fn transfer_input(&mut self, text: String) {
-        if process_jobs::write(self.id, &text).is_err() {
+    pub fn transfer_input(&mut self, text: &str) {
+        if process_jobs::write(self.id, text).is_err() {
             self.write_failed = true;
         }
         if process_jobs::close_stdin(self.id).is_err() {

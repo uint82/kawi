@@ -1,10 +1,13 @@
+use crate::config::Settings;
+use crate::eligibility::BufferSnapshot;
 use crate::job::ActiveJob;
 
 pub struct Session {
     pub job: ActiveJob,
     pub timer: u64,
-    pub timeout_ms: u32,
-    buffer: u64,
+    pub snapshot: BufferSnapshot,
+    pub settings: Settings,
+    pub retries: u8,
     generation: u64,
 }
 
@@ -21,13 +24,21 @@ impl RuntimeState {
         }
     }
 
-    pub fn attach(&mut self, buffer: u64, job: ActiveJob, timer: u64, timeout_ms: u32) {
+    pub fn attach(
+        &mut self,
+        snapshot: BufferSnapshot,
+        job: ActiveJob,
+        timer: u64,
+        settings: Settings,
+        retries: u8,
+    ) {
         self.generation = self.generation.wrapping_add(1);
         self.active = Some(Session {
             job,
             timer,
-            timeout_ms,
-            buffer,
+            snapshot,
+            settings,
+            retries,
             generation: self.generation,
         });
     }
@@ -64,19 +75,19 @@ impl RuntimeState {
     }
 
     pub fn cancel_buffer(&mut self, buffer: u64) -> Option<Session> {
-        self.take_matching(|session| session.buffer == buffer)
+        self.take_matching(|session| session.snapshot.buffer == buffer)
     }
 
     pub fn cancel_switch(&mut self, buffer: u64) -> Option<Session> {
-        self.take_matching(|session| session.buffer != buffer)
+        self.take_matching(|session| session.snapshot.buffer != buffer)
     }
 
-    pub fn restore(&mut self, session: Session) -> Result<(), Session> {
+    pub fn restore(&mut self, session: Session) -> Option<Session> {
         if session.generation == self.generation && self.active.is_none() {
             self.active = Some(session);
-            Ok(())
+            None
         } else {
-            Err(session)
+            Some(session)
         }
     }
 
