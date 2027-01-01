@@ -1,0 +1,415 @@
+{
+  "name": "an automatic save failure clears the pending save token",
+  "replies": {
+    "command.register": [
+      {
+        "ok": {
+          "id": "format-buffer",
+          "name": "formatter.format-buffer",
+          "title": "Format Buffer",
+          "description": "Format the active buffer with rustfmt",
+          "aliases": []
+        }
+      }
+    ],
+    "autocmd.register": [
+      {
+        "ok": {
+          "id": 1,
+          "event": "buffer_changed",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      },
+      {
+        "ok": {
+          "id": 2,
+          "event": "file_saved",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      },
+      {
+        "ok": {
+          "id": 3,
+          "event": "buffer_enter",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      },
+      {
+        "ok": {
+          "id": 4,
+          "event": "buffer_closed",
+          "pattern": null,
+          "buffer": null,
+          "once": false
+        }
+      }
+    ],
+    "config.get": [
+      {
+        "ok": {
+          "value": true
+        }
+      },
+      {
+        "ok": {
+          "value": "2021"
+        }
+      },
+      {
+        "ok": {
+          "value": 1000
+        }
+      },
+      {
+        "ok": {
+          "value": true
+        }
+      },
+      {
+        "ok": {
+          "value": "2021"
+        }
+      },
+      {
+        "ok": {
+          "value": 1000
+        }
+      }
+    ],
+    "editor.get_state": [
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 1,
+          "path": "$WORKSPACE",
+          "resolved_path": "$WORKSPACE",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": {
+            "line": 0,
+            "byte_column": 0
+          },
+          "selection": null,
+          "text": "fn main(){}\n"
+        }
+      },
+      {
+        "ok": {
+          "buffer": 1,
+          "revision": 1,
+          "path": "$WORKSPACE",
+          "resolved_path": "$WORKSPACE",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": {
+            "line": 0,
+            "byte_column": 0
+          },
+          "selection": null,
+          "text": null
+        }
+      },
+      {
+        "ok": {
+          "buffer": 2,
+          "revision": 2,
+          "path": "$WORKSPACE",
+          "resolved_path": "$WORKSPACE",
+          "language": "rust",
+          "mode": "normal",
+          "cursor": {
+            "line": 0,
+            "byte_column": 0
+          },
+          "selection": null,
+          "text": "fn main(){}\n"
+        }
+      }
+    ],
+    "timer.after": [
+      {
+        "ok": 1
+      }
+    ],
+    "process.open_background": [
+      {
+        "ok": {
+          "job": 7
+        }
+      }
+    ],
+    "process.write": [
+      {
+        "ok": null
+      }
+    ],
+    "process.close_stdin": [
+      {
+        "ok": null
+      }
+    ],
+    "timer.cancel": [
+      {
+        "ok": true
+      }
+    ],
+    "editor.apply_edit": [
+      {
+        "ok": {
+          "revision": 2
+        }
+      }
+    ],
+    "editor.execute": [
+      {
+        "error": {
+          "code": "INTERNAL_ERROR"
+        }
+      }
+    ],
+    "ui.message": [
+      {
+        "ok": null
+      }
+    ]
+  },
+  "steps": [
+    {
+      "callback": {
+        "autocmd": {
+          "registration": 2,
+          "event": "file_saved",
+          "payload": {
+            "buffer": 1,
+            "path": "$WORKSPACE",
+            "revision": 1
+          }
+        }
+      },
+      "expect": "Queued",
+      "requests": [
+        {
+          "method": "command.register",
+          "params": {
+            "id": "format-buffer",
+            "title": "Format Buffer",
+            "description": "Format the active buffer with rustfmt",
+            "aliases": []
+          }
+        },
+        {
+          "method": "autocmd.register",
+          "params": {
+            "event": "buffer_changed",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
+        },
+        {
+          "method": "autocmd.register",
+          "params": {
+            "event": "file_saved",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
+        },
+        {
+          "method": "autocmd.register",
+          "params": {
+            "event": "buffer_enter",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
+        },
+        {
+          "method": "autocmd.register",
+          "params": {
+            "event": "buffer_closed",
+            "pattern": null,
+            "buffer": null,
+            "once": false
+          }
+        },
+        {
+          "method": "config.get",
+          "params": {
+            "key": "format_after_save"
+          }
+        },
+        {
+          "method": "config.get",
+          "params": {
+            "key": "edition"
+          }
+        },
+        {
+          "method": "config.get",
+          "params": {
+            "key": "timeout_ms"
+          }
+        },
+        {
+          "method": "editor.get_state",
+          "params": {
+            "include_text": true
+          }
+        },
+        {
+          "method": "timer.after",
+          "params": {
+            "delay_ms": 1000,
+            "payload": null
+          }
+        },
+        {
+          "method": "process.open_background",
+          "params": {
+            "command": "rustfmt",
+            "args": [
+              "--emit",
+              "stdout",
+              "--edition",
+              "2021",
+              "--quiet"
+            ],
+            "cwd": "$WORKSPACE",
+            "env": {},
+            "stdin": "pipe"
+          }
+        },
+        {
+          "method": "process.write",
+          "params": {
+            "job": 7,
+            "data": "fn main(){}\n"
+          }
+        },
+        {
+          "method": "process.close_stdin",
+          "params": {
+            "job": 7
+          }
+        }
+      ]
+    },
+    {
+      "job": 7,
+      "output": {
+        "stream": "stdout",
+        "data": "fn main() {}\n",
+        "truncated": false
+      }
+    },
+    {
+      "job": 7,
+      "exit": {
+        "state": "exited",
+        "exit_code": 0,
+        "signal": null
+      }
+    },
+    {
+      "callback": {
+        "process-job": {
+          "job": 7
+        }
+      },
+      "expect": "Queued",
+      "requests": [
+        {
+          "method": "timer.cancel",
+          "params": {
+            "timer": 1
+          }
+        },
+        {
+          "method": "editor.get_state",
+          "params": {
+            "include_text": false
+          }
+        },
+        {
+          "method": "editor.apply_edit",
+          "params": {
+            "buffer": 1,
+            "revision": 1,
+            "edits": [
+              {
+                "start": {
+                  "line": 0,
+                  "byte_column": 0
+                },
+                "end": {
+                  "line": 1,
+                  "byte_column": 0
+                },
+                "text": "fn main() {}\n"
+              }
+            ]
+          }
+        },
+        {
+          "method": "editor.execute",
+          "params": {
+            "command": "file.save"
+          }
+        },
+        {
+          "method": "ui.message",
+          "params": {
+            "message": "Formatter: the edit was applied but the file was not saved"
+          }
+        }
+      ]
+    },
+    {
+      "callback": {
+        "autocmd": {
+          "registration": 2,
+          "event": "file_saved",
+          "payload": {
+            "buffer": 1,
+            "path": "$WORKSPACE",
+            "revision": 2
+          }
+        }
+      },
+      "expect": "Queued",
+      "requests": [
+        {
+          "method": "config.get",
+          "params": {
+            "key": "format_after_save"
+          }
+        },
+        {
+          "method": "config.get",
+          "params": {
+            "key": "edition"
+          }
+        },
+        {
+          "method": "config.get",
+          "params": {
+            "key": "timeout_ms"
+          }
+        },
+        {
+          "method": "editor.get_state",
+          "params": {
+            "include_text": true
+          }
+        }
+      ]
+    }
+  ]
+}
