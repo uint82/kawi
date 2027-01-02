@@ -1,13 +1,18 @@
-//! Async driver for one fuzzy-finder overlay and its listing job.
+//! Async driver for one fuzzy-finder overlay and its search job.
 //!
 //! This is the only module that drives host I/O. It holds a single overlay
-//! wait and one list job at a time, publishes at most one paint per slice, and
-//! funnels every exit through idempotent cleanup.
+//! wait, a pending search start, and one job at a time, publishes at most one
+//! paint per slice, and funnels every exit through idempotent cleanup.
 
+mod accept;
 mod actions;
+mod file;
+mod grep;
 mod job;
 mod keys;
+mod mode;
 mod state;
+pub use state::{MoveDirection, Paint};
 #[cfg(test)]
 mod tests;
 
@@ -15,55 +20,57 @@ use std::future::{poll_fn, Future};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use kawi_plugin_sdk::process_jobs::{self, OpenParams, StdinMode};
 use kawi_plugin_sdk::types::Error;
-use kawi_plugin_sdk::ui_overlay::{self, OverlayAnchor, OverlayEvent, OverlayOpenParams};
-use kawi_plugin_sdk::{error_kind, ErrorKind};
+use kawi_plugin_sdk::ui_overlay::{self, OverlayAnchor, OverlayOpenParams};
 
-use crate::adapter::{
-    self, Adapter, AdapterAction, AdapterOutcome, Framing, SpawnError, ADAPTERS, WORKSPACE_DIR,
-};
-use crate::display;
+use crate::session::mode::{Mode, ModeState};
 use job::{is_stdout, ActiveJob, JobPoll};
-use state::SessionState;
 
-type OverlayWait = Pin<Box<dyn Future<Output = Result<OverlayEvent, Error>>>>;
+type OverlayWait = Pin<Box<dyn Future<Output = Result<ui_overlay::OverlayEvent, Error>>>>;
+type SearchFuture = Pin<Box<dyn Future<Output = Result<ActiveJob, Error>>>>;
 
-const MISSING_LISTER_MESSAGE: &str = "Find Files: install rg, fd, or find to list workspace files";
-const LISTING_FAILED_MESSAGE: &str = "Find Files: file listing failed";
-const LISTING_CANCELLED_MESSAGE: &str = "Find Files: file listing was cancelled";
 const OVERLAY_FAILED_MESSAGE: &str = "Find Files: could not open the finder overlay";
 const PROTOCOL_FAILED_MESSAGE: &str = "Find Files: overlay connection failed";
-const LISTING_FAILED_PREFIX: &str = "listing failed: ";
-const LISTING_FAILED_NOTICE: &str = "listing failed";
-const LISTING_CANCELLED_NOTICE: &str = "listing cancelled";
+const GREP_OPEN_FAILED_MESSAGE: &str = "Grep: could not open the finder overlay";
+const GREP_PROTOCOL_FAILED_MESSAGE: &str = "Grep: overlay connection failed";
+pub(super) const SEARCH_FAILED_PREFIX: &str = "search failed: ";
+pub(super) const SEARCH_STOP_FAILED_PREFIX: &str = "search stop failed: ";
 const OVERLAY_WIDTH: u32 = 60;
 const OVERLAY_HEIGHT: u32 = 12;
 
-enum Step {
+pub(super) enum Step {
     Continue,
     OpenAdapter,
     Finished(Result<(), Error>),
 }
 
-enum OpenNext {
-    Started,
-    NoAdapter,
-    Failed,
+struct PendingSearch {
+    generation: u64,
+    future: SearchFuture,
 }
 
-struct Session {
-    state: SessionState,
-    overlay_open: bool,
-    wait: Option<OverlayWait>,
-    job: Option<ActiveJob>,
-    adapter_index: usize,
-    published_filter_generation: Option<u64>,
-    filter_results_dirty: bool,
+pub(super) struct Session {
+    pub(super) state: ModeState,
+    pub(super) overlay_open: bool,
+    pub(super) wait: Option<OverlayWait>,
+    pub(super) job: Option<ActiveJob>,
+    pub(super) job_generation: Option<u64>,
+    search_start: Option<PendingSearch>,
+    pub(super) adapter_index: usize,
+    pub(super) published_filter_generation: Option<u64>,
+    pub(super) filter_results_dirty: bool,
 }
 
 pub async fn run() -> Result<(), Error> {
-    let mut session = Session::new();
+    run_mode(Mode::Files).await
+}
+
+pub async fn run_grep() -> Result<(), Error> {
+    run_mode(Mode::Grep).await
+}
+
+async fn run_mode(mode: Mode) -> Result<(), Error> {
+    let mut session = Session::with_mode(mode);
     if !session.begin().await? {
         return Ok(());
     }
@@ -71,12 +78,19 @@ pub async fn run() -> Result<(), Error> {
 }
 
 impl Session {
+    #[cfg(test)]
     fn new() -> Self {
+        Self::with_mode(Mode::Files)
+    }
+
+    fn with_mode(mode: Mode) -> Self {
         Self {
-            state: SessionState::new(Framing::Nul),
+            state: ModeState::new(mode),
             overlay_open: false,
             wait: None,
             job: None,
+            job_generation: None,
+            search_start: None,
             adapter_index: 0,
             published_filter_generation: None,
             filter_results_dirty: false,
@@ -84,7 +98,7 @@ impl Session {
     }
 
     async fn begin(&mut self) -> Result<bool, Error> {
-        if !self.open_or_report().await? {
+        if !self.state.is_grep() && !self.open_or_report().await? {
             return Ok(false);
         }
         self.open_overlay()
@@ -102,42 +116,6 @@ impl Session {
                 }
             }
         }
-    }
-
-    async fn open_or_report(&mut self) -> Result<bool, Error> {
-        match self.open_next().await {
-            OpenNext::Started => Ok(true),
-            OpenNext::NoAdapter => {
-                self.cleanup_and_report(MISSING_LISTER_MESSAGE)?;
-                Ok(false)
-            }
-            OpenNext::Failed => {
-                self.cleanup_and_report(LISTING_FAILED_MESSAGE)?;
-                Ok(false)
-            }
-        }
-    }
-
-    async fn open_next(&mut self) -> OpenNext {
-        while let Some(&adapter) = ADAPTERS.get(self.adapter_index) {
-            self.adapter_index += 1;
-            self.state.set_adapter(adapter.framing);
-            match process_jobs::open(open_params(&adapter)).await {
-                Ok((id, stream, future)) => {
-                    self.job = Some(ActiveJob::new(id, stream, future));
-                    return OpenNext::Started;
-                }
-                Err(error) => {
-                    let outcome = AdapterOutcome::SpawnFailed(classify_spawn_error(&error));
-                    if adapter::choose_action(outcome, self.state.has_candidates())
-                        != AdapterAction::TryNext
-                    {
-                        return OpenNext::Failed;
-                    }
-                }
-            }
-        }
-        OpenNext::NoAdapter
     }
 
     fn open_overlay(&mut self) -> Result<bool, Error> {
@@ -161,43 +139,33 @@ impl Session {
                 Ok(true)
             }
             Err(_) => {
-                self.cleanup_and_report(OVERLAY_FAILED_MESSAGE)?;
+                let message = if self.state.is_grep() {
+                    GREP_OPEN_FAILED_MESSAGE
+                } else {
+                    OVERLAY_FAILED_MESSAGE
+                };
+                self.cleanup_and_report(message)?;
                 Ok(false)
             }
         }
-    }
-
-    fn step_filter_paint(&mut self) -> Option<state::Paint> {
-        let stats = self.state.advance_filter()?;
-        if stats.results_changed {
-            self.filter_results_dirty = true;
-        }
-        let generation = self.state.filter_generation();
-        let first_publish = self.published_filter_generation != Some(generation);
-        let publish_results = (first_publish && stats.results_changed)
-            || (!stats.has_more && self.filter_results_dirty);
-        let paint = if publish_results {
-            Some(self.state.results_paint())
-        } else if !stats.has_more {
-            Some(self.state.completed_filter_paint())
-        } else {
-            None
-        };
-        if paint.is_some() {
-            self.published_filter_generation = Some(generation);
-            self.filter_results_dirty = false;
-        }
-        paint
     }
 
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Step> {
         if let Some(step) = self.poll_overlay(cx) {
             return Poll::Ready(step);
         }
+        if let Some(step) = self.poll_search(cx) {
+            return Poll::Ready(step);
+        }
         if let Some(step) = self.poll_job(cx) {
             return Poll::Ready(step);
         }
-        if self.state.has_filter_work() {
+        if !self.state.is_grep()
+            && self
+                .state
+                .files()
+                .is_some_and(|state| state.has_filter_work())
+        {
             let paint = self.step_filter_paint();
             let step = self.after_paint(paint);
             if matches!(step, Step::Continue) {
@@ -242,61 +210,10 @@ impl Session {
     }
 
     fn finish_job(&mut self) -> Step {
-        let Some(job) = self.job.take() else {
-            return Step::Continue;
-        };
-        let outcome = job.outcome();
-        let notice = job
-            .terminal_error()
-            .map(|error| display::notice(LISTING_FAILED_PREFIX, &error.message));
-        drop(job);
-        let action = adapter::choose_action(outcome, self.state.has_candidates());
-        self.apply_job_action(action, notice)
-    }
-
-    fn apply_job_action(&mut self, action: AdapterAction, notice: Option<String>) -> Step {
-        match action {
-            AdapterAction::Finish => {
-                let paint = self.state.mark_complete();
-                self.after_paint(Some(paint))
-            }
-            AdapterAction::TryNext => Step::OpenAdapter,
-            AdapterAction::StopFailure if self.state.has_candidates() => {
-                let notice = notice.unwrap_or_else(|| LISTING_FAILED_NOTICE.to_string());
-                let paint = self.state.mark_incomplete(Some(notice));
-                self.after_paint(Some(paint))
-            }
-            AdapterAction::StopFailure => {
-                Step::Finished(self.cleanup_and_report(LISTING_FAILED_MESSAGE))
-            }
-            AdapterAction::StopCancelled if self.state.has_candidates() => {
-                let paint = self
-                    .state
-                    .mark_incomplete(Some(LISTING_CANCELLED_NOTICE.to_string()));
-                self.after_paint(Some(paint))
-            }
-            AdapterAction::StopCancelled => {
-                Step::Finished(self.cleanup_and_report(LISTING_CANCELLED_MESSAGE))
-            }
+        if self.state.is_grep() {
+            self.finish_grep_job()
+        } else {
+            self.finish_file_job()
         }
-    }
-}
-
-fn open_params(adapter: &Adapter) -> OpenParams {
-    OpenParams {
-        command: adapter.command.to_string(),
-        args: adapter.args.iter().map(|arg| (*arg).to_string()).collect(),
-        cwd: Some(WORKSPACE_DIR.to_string()),
-        env: Vec::new(),
-        stdin: StdinMode::Null,
-    }
-}
-
-fn classify_spawn_error(error: &Error) -> SpawnError {
-    match error_kind(error) {
-        ErrorKind::InvalidParams => SpawnError::InvalidParams,
-        ErrorKind::CapabilityDenied => SpawnError::CapabilityDenied,
-        ErrorKind::JobLimit => SpawnError::JobLimit,
-        _ => SpawnError::Other,
     }
 }

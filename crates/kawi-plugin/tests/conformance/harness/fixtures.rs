@@ -193,7 +193,9 @@ fn fuzzy_capability_table() -> String {
      \"process.spawn\" = { commands = [\"rg\", \"fd\", \"fdfind\", \"find\", \"where\"] }\n\
      \"fs.read\" = { paths = [\"$WORKSPACE\"] }\n\
      \"editor.buffers.write\" = { paths = [\"$WORKSPACE\"] }\n\
-     \"editor.windows\" = true\n"
+     \"editor.windows\" = true\n\
+     \"editor.buffers\" = true\n\
+     \"editor.control\" = true\n"
         .to_string()
 }
 

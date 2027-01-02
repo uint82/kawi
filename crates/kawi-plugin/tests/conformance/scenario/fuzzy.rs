@@ -13,6 +13,15 @@ pub(crate) enum FuzzyAction {
     BufferOpenDenied,
     WindowLookupDenied,
     FocusFailed,
+    GrepAccept,
+    GrepReplaceQuery,
+    GrepNoMatches,
+    GrepSearchFailed,
+    GrepMatchChanged,
+    GrepMatchMissing,
+    GrepReadDenied,
+    GrepControlDenied,
+    GrepSpawnDenied,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,8 +40,10 @@ pub(crate) const FUZZY_METHODS: &[&str] = &[
     "process.status",
     "process.kill",
     "buffer.open",
+    "buffer.get_lines",
     "window.list",
     "window.focus",
+    "editor.set_cursor",
     "ui.overlay_open",
     "ui.overlay_update",
     "ui.overlay_wait",

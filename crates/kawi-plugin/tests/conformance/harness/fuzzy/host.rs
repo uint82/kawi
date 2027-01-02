@@ -15,8 +15,12 @@ impl ConformanceHost {
     }
 
     pub(crate) fn fuzzy_push_batch(&self, batch: Vec<Value>) {
+        self.fuzzy_push_batch_to(JOB_ID, batch);
+    }
+
+    pub(crate) fn fuzzy_push_batch_to(&self, job: u64, batch: Vec<Value>) {
         self.core
-            .push_job_events(JOB_ID, batch)
+            .push_job_events(job, batch)
             .expect("scripted job exists");
     }
 

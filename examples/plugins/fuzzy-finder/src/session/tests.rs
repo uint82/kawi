@@ -20,14 +20,19 @@ impl Wake for CountingWake {
 #[test]
 fn filter_slice_yields_to_runtime_and_wakes() {
     let mut session = Session::new();
-    assert!(session.state.handle_text("z").is_some());
+    assert!(session
+        .state
+        .files_mut()
+        .unwrap()
+        .handle_text("z")
+        .is_some());
     let paths: String = (0..1500).map(|index| format!("file{index:04}\0")).collect();
     assert!(session.state.handle_output(true, &paths, false).is_none());
     let wake = Arc::new(CountingWake::default());
     let waker = Waker::from(Arc::clone(&wake));
     let mut context = Context::from_waker(&waker);
     assert!(matches!(session.poll(&mut context), Poll::Pending));
-    assert!(session.state.has_filter_work());
+    assert!(session.state.files().unwrap().has_filter_work());
     assert_eq!(wake.0.load(Ordering::SeqCst), 1);
 }
 
@@ -37,7 +42,7 @@ fn filter_paints_publish_first_and_final_only() {
     let paths: String = (0..1500).map(|index| format!("file{index:04}\0")).collect();
     assert!(session.state.handle_output(true, &paths, false).is_none());
     let mut paints = Vec::new();
-    while session.state.has_filter_work() {
+    while session.state.files().unwrap().has_filter_work() {
         if let Some(paint) = session.step_filter_paint() {
             paints.push(paint);
         }

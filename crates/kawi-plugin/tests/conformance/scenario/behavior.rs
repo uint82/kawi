@@ -144,6 +144,8 @@ impl Behavior {
                 Capability::FsRead,
                 Capability::EditorBuffersWrite,
                 Capability::EditorWindows,
+                Capability::EditorBuffers,
+                Capability::EditorControl,
             ],
             Self::Surround => &[
                 Capability::EditorCommands,

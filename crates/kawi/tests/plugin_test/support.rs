@@ -94,6 +94,8 @@ timeout_ms = 5000
 "process.spawn" = { commands = ["rg", "fd", "fdfind", "find", "where"] }
 "fs.read" = { paths = ["$WORKSPACE"] }
 "editor.buffers.write" = { paths = ["$WORKSPACE"] }
+"editor.buffers" = true
+"editor.control" = true
 "editor.windows" = true
 
 [[activation_events]]

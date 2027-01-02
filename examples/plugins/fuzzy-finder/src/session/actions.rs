@@ -2,18 +2,12 @@ use kawi_plugin_sdk::types::Error;
 use kawi_plugin_sdk::ui_overlay::{
     self, OverlayEvent, OverlayLine, OverlaySpan, OverlayUpdateParams,
 };
-use kawi_plugin_sdk::{editor_buffers_write, editor_windows, ui_message, OVERLAY_NOT_FOUND};
+use kawi_plugin_sdk::{ui_message, OVERLAY_NOT_FOUND};
 
-use super::{Session, Step, PROTOCOL_FAILED_MESSAGE};
+use super::{Session, Step, GREP_PROTOCOL_FAILED_MESSAGE, PROTOCOL_FAILED_MESSAGE};
 use crate::display;
 use crate::session::keys::{self, InputAction};
 use crate::session::state::Paint;
-
-const OPEN_FAILED_PREFIX: &str = "open failed: ";
-const WINDOW_LOOKUP_FAILED_PREFIX: &str = "window lookup failed: ";
-const FOCUS_FAILED_PREFIX: &str = "focus failed: ";
-const STOP_FAILED_PREFIX: &str = "listing stop failed: ";
-const NO_WINDOW_MESSAGE: &str = "the opened buffer is not shown in a window";
 
 impl Session {
     pub(super) fn handle_overlay_event(&mut self, event: OverlayEvent) -> Step {
@@ -57,84 +51,40 @@ impl Session {
         }
     }
 
-    fn accept(&mut self) -> Step {
-        let Some(path) = self.state.accept_target() else {
-            self.ensure_wait();
-            return Step::Continue;
-        };
-        if let Some(error) = self.stop_job() {
-            return self.action_failed(STOP_FAILED_PREFIX, &error);
-        }
-        let buffer = match editor_buffers_write::open(&path) {
-            Ok(buffer) => buffer,
-            Err(error) => return self.action_failed(OPEN_FAILED_PREFIX, &error),
-        };
-        let windows = match editor_windows::list_windows() {
-            Ok(windows) => windows,
-            Err(error) => {
-                return self.action_failed(WINDOW_LOOKUP_FAILED_PREFIX, &error);
-            }
-        };
-        self.focus_buffer_window(buffer.buffer, &windows)
-    }
-
-    fn focus_buffer_window(
-        &mut self,
-        buffer: u64,
-        windows: &[kawi_plugin_sdk::types::WindowInfo],
-    ) -> Step {
-        let mut inactive = None;
-        for window in windows.iter().filter(|window| window.buffer == buffer) {
-            if window.active {
-                return self.finish_accept();
-            }
-            if inactive.is_none() {
-                inactive = Some(window.window);
-            }
-        }
-        let Some(window) = inactive else {
-            let paint = self
-                .state
-                .action_notice(OPEN_FAILED_PREFIX, NO_WINDOW_MESSAGE);
-            return self.after_paint(Some(paint));
-        };
-        if let Err(error) = editor_windows::focus(window) {
-            return self.action_failed(FOCUS_FAILED_PREFIX, &error);
-        }
-        self.finish_accept()
-    }
-
-    fn finish_accept(&mut self) -> Step {
-        Step::Finished(self.cleanup())
-    }
-
     fn request_close(&mut self) -> Step {
         Step::Finished(self.cleanup())
     }
 
-    fn action_failed(&mut self, prefix: &str, error: &Error) -> Step {
-        let paint = self.state.action_failed(prefix, error);
-        self.after_paint(Some(paint))
+    pub(super) fn stop_job(&mut self) -> Option<Error> {
+        let mut job = self.job.take()?;
+        job.stop().err()
     }
 
     pub(super) fn after_query_paint(&mut self, paint: Option<Paint>) -> Step {
+        if self.state.is_grep() {
+            let paint = self.sync_grep_search(paint);
+            return self.after_paint(paint);
+        }
         let Some(paint) = paint else {
             return self.after_paint(None);
         };
-        if paint.lines.is_none() || !self.state.has_filter_work() {
+        let Some(state) = self.state.files_mut() else {
+            return self.after_paint(None);
+        };
+        if paint.lines.is_none() || !state.has_filter_work() {
             return self.after_paint(Some(paint));
         }
         self.filter_results_dirty = false;
-        let Some(stats) = self.state.advance_filter() else {
+        let Some(stats) = state.advance_filter() else {
             return self.after_paint(Some(paint));
         };
         if stats.results_changed || !stats.has_more {
             let result = if stats.results_changed {
-                self.state.results_paint()
+                state.results_paint()
             } else {
-                self.state.completed_filter_paint()
+                state.completed_filter_paint()
             };
-            self.published_filter_generation = Some(self.state.filter_generation());
+            self.published_filter_generation = Some(state.filter_generation());
             return self.after_paint(Some(result));
         }
         self.after_paint(Some(paint))
@@ -204,7 +154,12 @@ impl Session {
     }
 
     pub(super) fn protocol_failure(&mut self) -> Step {
-        Step::Finished(self.cleanup_and_report(PROTOCOL_FAILED_MESSAGE))
+        let message = if self.state.is_grep() {
+            GREP_PROTOCOL_FAILED_MESSAGE
+        } else {
+            PROTOCOL_FAILED_MESSAGE
+        };
+        Step::Finished(self.cleanup_and_report(message))
     }
 
     pub(super) fn cleanup_and_report(&mut self, message: &str) -> Result<(), Error> {
@@ -222,6 +177,8 @@ impl Session {
 
     pub(super) fn cleanup(&mut self) -> Result<(), Error> {
         let mut failure = self.stop_job();
+        self.job_generation = None;
+        self.search_start = None;
         self.wait = None;
         if let Err(error) = self.close_overlay() {
             failure.get_or_insert(error);
@@ -232,9 +189,15 @@ impl Session {
         }
     }
 
-    pub(super) fn stop_job(&mut self) -> Option<Error> {
-        let mut job = self.job.take()?;
-        job.stop().err()
+    pub(super) fn action_failed(&mut self, prefix: &str, error: &Error) -> Step {
+        let paint = if let Some(state) = self.state.grep_mut() {
+            state.action_failed(prefix, error)
+        } else if let Some(state) = self.state.files_mut() {
+            state.action_failed(prefix, error)
+        } else {
+            return Step::Continue;
+        };
+        self.after_paint(Some(paint))
     }
 }
 

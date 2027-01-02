@@ -2,7 +2,8 @@ use serde_json::json;
 
 use crate::support::{assert_success, Project};
 
-const COMMAND: &str = "fuzzy-finder.find-files";
+const FIND_FILES: &str = "fuzzy-finder.find-files";
+const LIVE_GREP: &str = "fuzzy-finder.live-grep";
 
 #[test]
 fn find_files_accepts_a_result_while_polling_and_waiting_for_input() {
@@ -12,23 +13,44 @@ fn find_files_accepts_a_result_while_polling_and_waiting_for_input() {
         "accept.json",
         &json!({
             "replies": {
-                "command.register": [{
-                    "ok": {
-                        "id": "find-files",
-                        "name": COMMAND,
-                        "title": "Find Files",
-                        "description": "Find workspace files by name",
-                        "aliases": []
+                "command.register": [
+                    {
+                        "ok": {
+                            "id": "find-files",
+                            "name": FIND_FILES,
+                            "title": "Find Files",
+                            "description": "Find workspace files by name",
+                            "aliases": []
+                        }
+                    },
+                    {
+                        "ok": {
+                            "id": "live-grep",
+                            "name": LIVE_GREP,
+                            "title": "Live Grep",
+                            "description": "Search workspace files for a pattern",
+                            "aliases": []
+                        }
                     }
-                }],
-                "keymap.set": [{
-                    "ok": {
-                        "mode": "normal",
-                        "keys": "<leader>pf",
-                        "command": COMMAND,
-                        "description": "Find Files"
+                ],
+                "keymap.set": [
+                    {
+                        "ok": {
+                            "mode": "normal",
+                            "keys": "<leader>pf",
+                            "command": FIND_FILES,
+                            "description": "Find Files"
+                        }
+                    },
+                    {
+                        "ok": {
+                            "mode": "normal",
+                            "keys": "<leader>pg",
+                            "command": LIVE_GREP,
+                            "description": "Live Grep"
+                        }
                     }
-                }],
+                ],
                 "process.open": [{ "ok": { "job": 1 } }],
                 "ui.overlay_open": [{
                     "ok": { "overlay": 7, "width": 60, "height": 12 }
@@ -78,6 +100,8 @@ fn find_files_accepts_a_result_while_polling_and_waiting_for_input() {
                     "requests": {
                         "unordered": [
                             "command.register",
+                            "command.register",
+                            "keymap.set",
                             "keymap.set",
                             "process.open",
                             "ui.overlay_open",
