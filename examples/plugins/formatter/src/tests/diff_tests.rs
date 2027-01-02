@@ -1,6 +1,8 @@
+use std::time::Duration;
+
 use kawi_plugin_sdk::types::Edit;
 
-use crate::diff::edits;
+use crate::diff::{edits, edits_with_timeout};
 
 type Summary = (u32, u32, u32, u32, String);
 
@@ -86,5 +88,13 @@ fn formatter_line_endings_remain_byte_exact() {
     assert_edits(
         edits("a\r\nb\r\n", "a\r\nB\r\n"),
         vec![edit((1, 0), (2, 0), "B\r\n")],
+    );
+}
+
+#[test]
+fn an_expired_diff_deadline_falls_back_to_one_replacement() {
+    assert_edits(
+        edits_with_timeout("a\nb\nc\n", "a\nB\nC\n", Duration::ZERO),
+        vec![edit((1, 0), (3, 0), "B\nC\n")],
     );
 }

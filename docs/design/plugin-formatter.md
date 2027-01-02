@@ -1,10 +1,9 @@
 # Formatter plugin plan
 
-Status: Proposed, 2027-01-01, for R4 in
-`docs/design/rust-sdk-roadmap.md`. No implementation exists yet. The plan uses
-only `kawi:plugin@0.16.0`. If a requirement needs another host function, WIT
-type, or lifecycle change, implementation stops and the gap becomes a separate
-architecture proposal.
+Status: Implemented, 2027-01-02, for R4 in
+`docs/design/rust-sdk-roadmap.md`. The implementation uses only
+`kawi:plugin@0.16.0`, lives in `examples/plugins/formatter`, and adds no host
+function, WIT type, or lifecycle change.
 
 ## Outcome
 
@@ -48,9 +47,9 @@ the conform model: after a successful format, it saves once more. The built-in
 Kawi formatter already supports synchronous format-on-save and remains the
 right tool when one write matters.
 
-## Decisions for review
+## Scope decisions
 
-These scope limits are proposed, not approved:
+The implementation keeps these scope limits:
 
 - Use `rustfmt` only. Do not add a formatter registry, user-supplied commands,
   user-supplied arguments, LSP fallback, range formatting, injected languages,
@@ -206,12 +205,13 @@ Cleanup is idempotent:
 - Let host stop, restart, disable, and reload remove timers and kill jobs. The
   plugin does not persist jobs or data.
 
-A synchronous job write may block while a formatter refuses to read stdin. The
-host invocation budget remains the outer bound. The plugin deadline starts
-before the write so it can kill a job as soon as control returns to a
-callback. If a blocked write can consume the entire invocation budget or trap
-before the deadline runs, record the finding; do not add a process-specific
-host workaround.
+Job input writes do not wait for the child to read. The host copies each write
+into a bounded queue drained by a separate thread, so a formatter that never
+reads a 1 MiB snapshot still leaves the editor loop free to fire the deadline.
+Validation measured that timeout at 115.558 ms against the 5000 ms invocation
+budget. The deadline still starts before input transfer; if a future host
+change makes the write block, the plugin kills the job as soon as control
+returns to a callback.
 
 ## Minimal edit mapping
 
@@ -233,6 +233,11 @@ keeps exact bytes on both sides:
   no call. Hunks must be non-overlapping and use positions in the snapshot
   revision; the host accepts them in any order.
 - If stdout equals the snapshot, return success with no edit and no message.
+
+Configure Myers diff with a 100 ms deadline. If the deadline expires, `similar`
+returns one replacement spanning the changed region, so the edit remains exact
+but becomes less granular. The fallback prevents a pathological diff from
+holding the guest alive beyond the format deadline.
 
 The plugin uses the public apply call with the snapshot revision instead of
 the SDK retry helper. The helper rebuilds edits synchronously after a
@@ -298,14 +303,16 @@ it is not swallowed or allowed to trap.
 
 Keep each file focused and split modules before they approach 300 lines:
 
-- `lib.rs`: lifecycle, registrations, command dispatch, callback dispatch
+- `lib.rs`: host exports, registrations, command and callback dispatch
+- `lifecycle.rs`: session start, apply outcomes, reruns, post-save save
 - `config.rs`: typed settings and the fixed rustfmt invocation
-- `state.rs`: active session, generation, deadline, pending save token
+- `state.rs`: active session, generation, timer, pending save token
 - `eligibility.rs`: active buffer checks and resolved-path containment
 - `job.rs`: process start, input transfer, output drain, status, cleanup
-- `diff.rs`: line splitting, minimal hunks, edit conversion
-- `report.rs`: failure selection, cleanup of stderr, bounded messages
-- `tests.rs`: unit cases, with submodules if the suite grows
+- `apply.rs`: exact-revision check and edit application
+- `diff.rs`: line splitting, bounded Myers diff, hunks, edit conversion
+- `report.rs`: failure selection, stderr cleanup, bounded messages
+- `tests.rs` and `tests/`: unit cases
 
 The crate uses `kawi-plugin-sdk` 0.16.0 and `similar` 2 with
 `wasm32_web_time`, matching Git gutter. It adds no other dependency. Build
@@ -315,7 +322,7 @@ with the same `build.sh` pattern as the other examples and commit the rebuilt
 ## Tests
 
 Unit tests cover pure decisions with short, sentence-style names and one claim
-per test:
+per test; the suite has 49 cases, including:
 
 - line diff finds no hunks for identical text
 - a changed middle line produces one replacement hunk
@@ -327,6 +334,7 @@ per test:
 - an all-changed buffer maps to a valid replacement
 - multibyte lines map to UTF-8 byte column positions
 - formatter line endings remain byte-exact in edit text
+- an expired diff deadline falls back to one replacement
 - stderr summaries strip control characters
 - stderr summaries respect the message limit
 - only an active Rust workspace buffer is eligible
@@ -335,9 +343,9 @@ per test:
 - a failed save call clears the pending automatic-save token
 - a stale session never maps output from an older revision
 
-The headless plugin harness pins exact host interactions and failure
-boundaries. Each JSON case makes one claim and uses `process.open_background`
-job steps rather than a real formatter:
+The headless plugin harness has 38 JSON cases that pin exact host interactions
+and failure boundaries. Each case makes one claim and uses
+`process.open_background` job steps rather than a real formatter:
 
 1. A manual command on an active Rust file opens `rustfmt` with the fixed
    arguments, `$WORKSPACE` cwd, and piped stdin.
@@ -377,20 +385,25 @@ job steps rather than a real formatter:
 34. A non-denial spawn failure sends one failure message.
 35. A write failure with exit zero reports the input failure.
 
-Capability denial cases assert the missing capability and that no later call
-in the workflow happens. They do not duplicate host conformance coverage.
+Additional cases cover symlinked outside-workspace paths, relative and unsaved
+paths, unknown commands, and after-save spawn and message denials. Capability denial cases
+assert the missing capability and that no later call in the workflow happens.
+They do not duplicate host conformance coverage.
 
-Real editor checks use the built plugin and actual `rustfmt`: manual format,
-after-save format with one automatic save, undo with one command restoring the
-exact pre-format text, parse error leaving text intact, no-rustfmt startup
-error, rapid edits cancelling a large format, and timeout and cancel behavior
-using a temporary slow `rustfmt` shim first on `PATH`. The shim records whether
-it was killed and never replaces the formatter for normal manual verification.
+Release-only real editor validation uses the built plugin and actual `rustfmt`.
+It checks manual format, after-save format with one automatic save,
+already-formatted saves, undo with one command restoring the exact pre-format
+text, parse error leaving text intact, missing-rustfmt startup, stdin delivery,
+cancellation, timeout, a formatter that never reads stdin, plugin stop and
+restart, and the 1 MiB buffer with host apply time. The slow shim is a compiled
+ELF binary because the Linux sandbox does not grant shebang interpreters, and
+standalone `/usr/bin/rustfmt` is used because a rustup proxy cannot read its
+toolchain under the sandbox.
 
-CI adds the existing example sequence for the formatter: `cargo fmt --check`
+CI runs the existing example sequence for the formatter: `cargo fmt --check`
 on the crate, crate tests, `build.sh`, a check that the committed artifact is
 current, plugin harness cases, and wasm32-wasip2 clippy. No core test or
-capability fixture changes are expected.
+capability fixture changes were needed.
 
 ## Performance and port gates
 
@@ -418,37 +431,89 @@ primitive baseline to add. If the background job write or output drain cannot
 meet the timeout and cancellation bounds, stop and record the blocker before
 adding a host API.
 
+### Verified validation and gate results
+
+Recorded on 2027-01-02 at commit `65fb48fb` on the
+[forcing-wave test machine](plugin-forcing-wave.md#test-machine-and-files),
+with normal desktop processes running.
+
+```sh
+cargo test --release -p kawi --test fuzzy_gate formatter_real_editor_validation -- --ignored --nocapture --test-threads=1
+```
+
+All real editor checks passed: manual format, undo, and save; after-save and
+already-formatted save; parse error; missing rustfmt; manual stdin capture and
+cancellation; after-save input delivery; timeout; non-reading input; plugin
+stop and restart. A 1 MiB format completed in 578.210 ms with the configured
+4000 ms deadline, and the host apply took 135.865 ms from rustfmt exit to
+applied screen. With the default 1000 ms deadline, formatting either timed out
+or finished and applied; that run finished and applied. The no-read shim
+reached its 100 ms timeout in 115.558 ms, inside the 5000 ms invocation budget.
+Validation cancellation times were 37.015 ms for edit, 2.145 ms for close,
+4.266 ms for switch, and 7.360 ms for replacement.
+
+```sh
+cargo test --release -p kawi --test fuzzy_gate formatter_gate_meets_forcing_wave_limits -- --ignored --nocapture --test-threads=1
+```
+
+The gate ran three times with 1,000 in-flight key samples per run, kept the
+format job alive through each sample batch, and followed with the 8 MiB output
+workload. All limits passed on the worst run. Worst values are selected
+independently per metric.
+
+| Metric | Worst of 3 | Limit |
+| --- | ---: | ---: |
+| In-flight plugin p99 | 5.991 ms | reference |
+| In-flight baseline p99 | 6.027 ms | reference |
+| Added in-flight p99 | 0.338 ms | <= 5 ms |
+| Cancellation edit | 40.964 ms | <= 50 ms |
+| Cancellation close | 2.193 ms | <= 50 ms |
+| Cancellation switch | 3.234 ms | <= 50 ms |
+| Cancellation replace | 7.494 ms | <= 50 ms |
+| Peak plugin memory | 40.61 MiB (42,587,196 bytes) | < 64 MiB |
+
+The memory total was 27,328,512 guest bytes, 8,388,608 job bytes, 6,870,076
+event bytes, and 0 overlay bytes. The job peak includes the 8 MiB output
+workload.
+
 ## Contract findings
 
-Expected findings to verify and log with the next available IDs after the
-existing Surround entries:
+Recorded in the roadmap as R4.8 through R4.14:
 
-- Kawi has no pre-save plugin hook, so a plugin formatter can only implement
-  after-save formatting and a second write. This is a semantic gap against
-  synchronous `format_on_save`, not a bug. Built-in formatting covers the
-  pre-save path; defer a host hook unless the port proves it necessary.
-- Background job stdin is bounded at 1 MiB and has no temp-file input mode.
-  Buffers over the cap cannot use a stdin formatter without a plugin-managed
-  file and `fs.write`. Log the boundary; do not add a formatter-specific file
-  API.
-- `process_jobs.write` is synchronous while job status draining is callback
-  driven. Verify whether a formatter that stops reading stdin can delay the
-  deadline past the invocation timeout. Report the result instead of assuming
-  the timeout always runs while a host call is blocked.
-- Process job cwd can be the workspace but not the active buffer's directory.
-  Nested `rustfmt.toml` files are ignored. Log this limitation if it affects
-  the workflow; passing arbitrary config paths is not in scope.
-- The SDK retry helper cannot rebuild edits with an asynchronous formatter.
-  The plugin uses the direct apply call and its own bounded rerun. Record this
-  as SDK ergonomics, not a contract failure.
-- Process output remains the lossy UTF-8 string covered by earlier findings.
-  Rustfmt normally emits valid UTF-8, and an intentional replacement
-  character in source is indistinguishable from loss. Log any new case; do
-  not attempt to reverse the loss in the plugin.
+- **R4.8, pre-save hook.** Kawi has no pre-save plugin hook, so a plugin
+  formatter can only implement after-save formatting and a second write. This
+  is a semantic gap against synchronous `format_on_save`, not a bug. Built-in
+  formatting covers the pre-save path; defer a host hook unless the port proves
+  it necessary.
+- **R4.9, input cap.** Background job stdin and each write are bounded at
+  1 MiB, and there is no temp-file input mode. Buffers over the cap cannot use
+  a stdin formatter without a plugin-managed file and `fs.write`.
+- **R4.10, synchronous write, verified.** `process_jobs.write` copies input to
+  a bounded host queue with `try_send` and a separate thread drains it. A
+  formatter that never reads stdin still reached the 100 ms deadline in
+  115.558 ms, well inside the 5000 ms invocation budget. No host change is
+  needed.
+- **R4.11, job working directory.** Process job cwd can be the workspace but
+  not the active buffer's directory. Nested `rustfmt.toml` files are ignored.
+  Passing arbitrary config paths is not in scope.
+- **R4.12, SDK retry helper.** The SDK retry helper cannot rebuild edits with
+  an asynchronous formatter. The plugin uses the direct apply call and its own
+  bounded rerun. This is SDK ergonomics, not a contract failure.
+- **R4.13, script executables.** On Linux, the process sandbox grants execute
+  permission to an ELF command and its ELF program interpreter, but not to a
+  shebang interpreter. Script commands fail to start, so validation uses a
+  compiled ELF `rustfmt` shim.
+- **R4.14, rustup toolchain access.** A rustup-managed `rustfmt` resolves to
+  the rustup proxy, which needs toolchains under `~/.rustup`. The Linux sandbox
+  grants the command prefix under `~/.cargo` and declared file scopes, not
+  `~/.rustup`, and the plugin declares only `$WORKSPACE`. Validation therefore
+  uses standalone `/usr/bin/rustfmt`; declaring `$HOME/.rustup` would broaden
+  read access.
 
-No finding authorizes a plugin-specific host edit without review. Deferred
-findings stay in the roadmap rather than becoming hidden changes in this
-plugin.
+Process output remains the lossy UTF-8 string covered by R3.4 and R5.3.
+Rustfmt emits valid UTF-8, and validation found no new case. No finding
+authorizes a plugin-specific host edit without review. Deferred findings stay
+in the roadmap rather than becoming hidden changes in this plugin.
 
 ## Implementation order
 
