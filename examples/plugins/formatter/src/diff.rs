@@ -1,5 +1,9 @@
+use std::time::Duration;
+
 use kawi_plugin_sdk::types::{Edit, Position};
 use similar::{Algorithm, DiffOp, TextDiff};
+
+const MAX_DIFF_TIME_MS: u64 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Hunk {
@@ -10,6 +14,10 @@ struct Hunk {
 }
 
 pub fn edits(old: &str, new: &str) -> Vec<Edit> {
+    edits_with_timeout(old, new, Duration::from_millis(MAX_DIFF_TIME_MS))
+}
+
+pub(crate) fn edits_with_timeout(old: &str, new: &str, timeout: Duration) -> Vec<Edit> {
     if old == new {
         return Vec::new();
     }
@@ -17,6 +25,7 @@ pub fn edits(old: &str, new: &str) -> Vec<Edit> {
     let new_lines = split_lines(new);
     let diff = TextDiff::configure()
         .algorithm(Algorithm::Myers)
+        .timeout(timeout)
         .diff_slices(&old_lines, &new_lines);
     collect_hunks(diff.ops())
         .into_iter()
