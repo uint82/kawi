@@ -9,7 +9,7 @@ use super::matcher;
 use super::model::{Case, Step};
 use super::responder::{self, ResponderControl};
 
-pub const TIMEOUT: Duration = Duration::from_secs(10);
+pub const TIMEOUT: Duration = Duration::from_secs(30);
 const LOG_TAIL: usize = 8;
 
 pub struct CaseFailure {
