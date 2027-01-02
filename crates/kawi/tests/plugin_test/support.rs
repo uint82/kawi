@@ -84,7 +84,7 @@ timeout_ms = 5000
 "#;
 
 pub const FUZZY_FINDER_BODY: &str = r#"
-timeout_ms = 10000
+timeout_ms = 5000
 
 [capabilities]
 "editor.commands" = true
