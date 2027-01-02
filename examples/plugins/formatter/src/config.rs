@@ -16,8 +16,21 @@ pub struct Settings {
 }
 
 pub fn load() -> Result<Settings, Error> {
+    let format_after_save = boolean(FORMAT_AFTER_SAVE)?;
+    load_fields(format_after_save)
+}
+
+pub fn load_after_save() -> Result<Option<Settings>, Error> {
+    let format_after_save = boolean(FORMAT_AFTER_SAVE)?;
+    if !format_after_save {
+        return Ok(None);
+    }
+    load_fields(format_after_save).map(Some)
+}
+
+fn load_fields(format_after_save: bool) -> Result<Settings, Error> {
     Ok(Settings {
-        format_after_save: boolean(FORMAT_AFTER_SAVE)?,
+        format_after_save,
         edition: text(EDITION)?,
         timeout_ms: timeout_ms()?,
     })

@@ -105,10 +105,18 @@ fn register_autocmds() -> Result<(), Error> {
 fn handle_autocmd(event: CallbackEvent) -> Result<(), Error> {
     match event {
         CallbackEvent::Legacy(Event::BufferChanged(event)) => cancel_buffer(event.buffer),
-        CallbackEvent::Legacy(Event::BufferClosed(event)) => cancel_buffer(event.buffer),
+        CallbackEvent::Legacy(Event::BufferClosed(event)) => close_buffer(event.buffer),
         CallbackEvent::Legacy(Event::BufferEnter(event)) => cancel_switch(event.buffer),
+        CallbackEvent::Legacy(Event::FileSaved(event)) => handle_file_saved(event.buffer),
         _ => Ok(()),
     }
+}
+
+fn handle_file_saved(buffer: u64) -> Result<(), Error> {
+    if lock_runtime().consume_save(buffer) {
+        return Ok(());
+    }
+    lifecycle::format_after_save(buffer)
 }
 
 fn handle_timer(fired: TimerFired) -> Result<(), Error> {
@@ -147,21 +155,23 @@ fn handle_job(job: u64) -> Result<(), Error> {
 }
 
 fn cancel_buffer(buffer: u64) -> Result<(), Error> {
-    match lock_runtime().cancel_buffer(buffer) {
-        Some(session) => cleanup_session(session),
-        None => Ok(()),
-    }
+    cleanup_optional(lock_runtime().cancel_buffer(buffer))
+}
+
+fn close_buffer(buffer: u64) -> Result<(), Error> {
+    cleanup_optional(lock_runtime().close_buffer(buffer))
 }
 
 fn cancel_switch(buffer: u64) -> Result<(), Error> {
-    match lock_runtime().cancel_switch(buffer) {
-        Some(session) => cleanup_session(session),
-        None => Ok(()),
-    }
+    cleanup_optional(lock_runtime().cancel_switch(buffer))
 }
 
 fn cancel_active() -> Result<(), Error> {
-    match lock_runtime().take() {
+    cleanup_optional(lock_runtime().take())
+}
+
+fn cleanup_optional(session: Option<Session>) -> Result<(), Error> {
+    match session {
         Some(session) => cleanup_session(session),
         None => Ok(()),
     }

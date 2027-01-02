@@ -5,6 +5,7 @@ pub const START_FAILED: &str = "Formatter: rustfmt could not start";
 pub const INPUT_FAILED: &str = "Formatter: the input could not be sent";
 pub const APPLY_FAILED: &str = "Formatter: the buffer was not changed";
 pub const BUFFER_CHANGED: &str = "Formatter: the buffer changed while formatting";
+pub const SAVE_FAILED: &str = "Formatter: the edit was applied but the file was not saved";
 pub const OUTPUT_LIMIT: &str = "Formatter: rustfmt output exceeded the output limit";
 pub const PROCESS_FAILED: &str = "Formatter: rustfmt failed";
 pub const MAX_MESSAGE_BYTES: usize = 1024;
