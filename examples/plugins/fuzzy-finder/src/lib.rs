@@ -11,6 +11,7 @@ pub mod fzy;
 pub mod grep;
 pub mod parser;
 pub mod query;
+pub(crate) mod replace;
 pub mod session;
 pub mod target;
 

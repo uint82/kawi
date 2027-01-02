@@ -4,7 +4,7 @@ protocol = 1
 runtime = "wasm"
 description = "Find workspace files by name"
 component = "fuzzy-finder.wasm"
-sha256 = "sha256:aa03dc288d3ff56ca6a096b71efc3b8fc2f4df1eb25e3c127cbff9537109fdc6"
+sha256 = "sha256:cde297040091f45e2ee2cbe65dcbf2799f91a2300af8fcad5b7eaf265119ad88"
 timeout_ms = 5000
 
 [capabilities]
@@ -12,6 +12,8 @@ timeout_ms = 5000
 "editor.keymaps" = true
 "ui.message" = true
 "ui.overlay" = true
+"ui.prompt" = true
+"ui.progress" = true
 "process.spawn" = { commands = ["rg", "fd", "fdfind", "find", "where"] }
 "fs.read" = { paths = ["$WORKSPACE"] }
 "editor.buffers.write" = { paths = ["$WORKSPACE"] }

@@ -1,13 +1,14 @@
 use kawi_plugin_sdk::types::Error;
 
 use crate::display::{self, ListState, StatusInfo, Viewport, MAX_ROWS, QUERY_LIMIT_NOTICE};
+use crate::grep::marks::MarkSet;
 use crate::grep::parser::{GrepParser, ParserFlags};
 use crate::grep::results::{AcceptedMatch, GrepResults};
 use crate::query::Query;
 use crate::session::{MoveDirection, Paint};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Phase {
+pub(super) enum Phase {
     Idle,
     Searching,
     Complete,
@@ -18,10 +19,11 @@ pub struct GrepState {
     overlay: u64,
     height: u32,
     query: Query,
-    viewport: Viewport,
-    results: GrepResults,
+    pub(super) viewport: Viewport,
+    pub(super) results: GrepResults,
+    pub(super) marks: MarkSet,
     parser: GrepParser,
-    phase: Phase,
+    pub(super) phase: Phase,
     generation: u64,
     query_limited: bool,
     notice: Option<String>,
@@ -41,6 +43,7 @@ impl GrepState {
             query: Query::new(),
             viewport: Viewport::new(),
             results: GrepResults::new(),
+            marks: MarkSet::default(),
             parser: GrepParser::new(),
             phase: Phase::Idle,
             generation: 0,
@@ -194,6 +197,7 @@ impl GrepState {
     fn reset_search(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.results = GrepResults::new();
+        self.marks.clear();
         self.parser = GrepParser::new();
         self.viewport.clear();
         self.notice = None;
@@ -223,7 +227,7 @@ impl GrepState {
         (!was_truncated && self.is_truncated()).then(|| self.paint(None))
     }
 
-    fn is_truncated(&self) -> bool {
+    pub(super) fn is_truncated(&self) -> bool {
         let flags = self.parser.flags();
         flags.host_truncated
             || flags.record_overflow
@@ -231,10 +235,13 @@ impl GrepState {
             || self.results.is_truncated()
     }
 
-    fn result_lines(&self) -> Vec<String> {
+    pub(super) fn result_lines(&self) -> Vec<String> {
         (0..self.results.len().min(MAX_ROWS))
-            .filter_map(|index| self.results.get(index))
-            .map(|record| display::grep_row(record.path, record.line, record.column, record.text))
+            .filter_map(|index| self.results.get(index).map(|record| (index, record)))
+            .map(|(index, record)| {
+                let row = display::grep_row(record.path, record.line, record.column, record.text);
+                self.marked_row(index, row)
+            })
             .collect()
     }
 
@@ -255,7 +262,7 @@ impl GrepState {
         self.notice.as_deref()
     }
 
-    fn paint(&self, lines: Option<Vec<String>>) -> Paint {
+    pub(super) fn paint(&self, lines: Option<Vec<String>>) -> Paint {
         let selected = self.viewport.selected();
         let info = StatusInfo {
             matches: self.results.len(),
@@ -267,7 +274,7 @@ impl GrepState {
         };
         Paint {
             title: display::grep_title(self.query.text()),
-            status: display::status(&info),
+            status: self.marked_status(&info),
             selected: selected.unwrap_or(0) as u32,
             scroll: self.viewport.scroll() as u32,
             lines,

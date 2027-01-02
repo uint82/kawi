@@ -8,6 +8,9 @@ pub enum InputAction {
     Backspace,
     ClearQuery,
     Move(MoveDirection),
+    ToggleMark,
+    Replace,
+    ReplaceAll,
     Accept,
     Close,
     Ignore,
@@ -20,6 +23,8 @@ pub fn action_for(event: KeyEvent) -> InputAction {
                 'u' => return InputAction::ClearQuery,
                 'p' => return InputAction::Move(MoveDirection::Up),
                 'n' => return InputAction::Move(MoveDirection::Down),
+                'r' => return InputAction::Replace,
+                'a' => return InputAction::ReplaceAll,
                 'c' => return InputAction::Close,
                 _ => {}
             }
@@ -33,6 +38,7 @@ pub fn action_for(event: KeyEvent) -> InputAction {
         Key::Down => InputAction::Move(MoveDirection::Down),
         Key::PageUp => InputAction::Move(MoveDirection::PageUp),
         Key::PageDown => InputAction::Move(MoveDirection::PageDown),
+        Key::Tab if !blocks_text(&event.modifiers) => InputAction::ToggleMark,
         Key::Character(character) => character_action(event, character),
         _ => InputAction::Ignore,
     }
@@ -137,7 +143,7 @@ mod tests {
             KeyModifier::Meta,
         ] {
             assert_eq!(
-                action_for(character('a', &[modifier], Some("a"))),
+                action_for(character('x', &[modifier], Some("x"))),
                 InputAction::Ignore
             );
         }
@@ -156,6 +162,14 @@ mod tests {
         assert_eq!(
             action_for(character('u', &[KeyModifier::Control], None)),
             InputAction::ClearQuery
+        );
+        assert_eq!(
+            action_for(character('r', &[KeyModifier::Control], None)),
+            InputAction::Replace
+        );
+        assert_eq!(
+            action_for(character('a', &[KeyModifier::Control], None)),
+            InputAction::ReplaceAll
         );
         assert_eq!(
             action_for(character('c', &[KeyModifier::Control], None)),
@@ -205,6 +219,13 @@ mod tests {
             action_for(event(Key::PageDown, &[], None)),
             InputAction::Move(MoveDirection::PageDown)
         );
-        assert_eq!(action_for(event(Key::Tab, &[], None)), InputAction::Ignore);
+        assert_eq!(
+            action_for(event(Key::Tab, &[], None)),
+            InputAction::ToggleMark
+        );
+        assert_eq!(
+            action_for(event(Key::Tab, &[KeyModifier::Control], None)),
+            InputAction::Ignore
+        );
     }
 }
