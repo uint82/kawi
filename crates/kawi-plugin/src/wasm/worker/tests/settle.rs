@@ -174,6 +174,8 @@ fn spawn_driver(
 
 fn respond(handle: &WasmWorkerHandle, shared: &Shared, id: Value, method: &str, params: Value) {
     let result = match method {
+        // Cancellation is a notification with no request id and no reply to wait for.
+        "process.cancel" => return,
         "command.register" => command_registration(&params),
         "keymap.set" => keymap(&params),
         "ui.message" => Ok(json!(null)),
