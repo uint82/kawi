@@ -1,20 +1,23 @@
 # Plugin port probes
 
 Status: Accepted, 2027-01-01. Width proof feeding R8 of
-`docs/design/rust-sdk-roadmap.md`. It changes no WIT, SDK, or runtime behavior.
+`docs/design/rust-sdk-roadmap.md`. Amended 2027-01-02: R6 uses the fuzzy-finder
+search expansion as the next probe and starts UI primitive triage. It changes
+no WIT, SDK, or runtime behavior.
 
 ## Context and Problem Statement
 
 The forcing wave proved fuzzy finder, surround, and git gutter with headless
-tests, real-editor use, and performance gates. Formatter, project search, and
-task panel are the next planned stress plugins. Those workflows still do not
-show whether common Neovim-style plugins can be built on the contract without
-plugin-specific host APIs.
+tests, real-editor use, and performance gates. Formatter, the fuzzy-finder
+search expansion, and task panel are the next planned stress plugins. Those
+workflows still do not show whether common Neovim-style plugins can be built
+on the contract without plugin-specific host APIs.
 
 The contract should grow from real ports, not guesses. A port that needs a new
 primitive, an expensive composition, or too much memory gives concrete evidence
-for the width review. Performance is part of that evidence: a primitive that
-only works for small inputs does not prove the API is usable.
+for primitive triage and the width review. Performance is part of that
+evidence: a primitive that only works for small inputs does not prove the API
+is usable.
 
 A port is a plugin reimplemented in Rust against the WASM SDK and Kawi
 contract. It is not a Neovim Lua runtime or compatibility layer; that runtime
@@ -30,7 +33,8 @@ remains dropped.
   forcing-wave performance rules.
 - Log every blocker, workaround, and rejected request in the roadmap findings
   log.
-- Feed the port and performance evidence into the R8 width review.
+- Feed the port and performance evidence into primitive triage and the R8
+  width review.
 
 ## Non-goals
 
@@ -44,8 +48,9 @@ remains dropped.
 
 ## Port selection
 
-R4 formatter, R6 project search, and R7 task panel are the first probes. Add
-more ports in R8 where they cover workflows those three do not.
+R4 formatter, R6 fuzzy finder live grep and replace, and R7 task panel are the
+first probes. Add more ports in R8 where they cover workflows those three do
+not.
 
 Use the findings log and the roadmap's [candidate UI
 primitives](rust-sdk-roadmap.md#candidate-ui-primitives) as the coverage map.
@@ -184,8 +189,9 @@ the existing alternative.
 
 ## Roadmap placement and exit
 
-The port loop starts with R4, R6, and R7. The additional ports and the width
-review sit in R8.
+The port loop starts with R4, R6, and R7. R6 triages UI primitives needed by
+live grep, preview, replace, and input. The additional ports and remaining
+width review sit in R8.
 
 1. Finish R3.
 2. Use R4, R6, and R7 as the first port probes and record their findings and
