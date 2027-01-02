@@ -1,8 +1,9 @@
 # Fuzzy finder plugin plan
 
-Status: proposed implementation plan for the first slice in
-`docs/design/plugin-forcing-wave.md`. The plan uses the existing
-`kawi:plugin@0.15.0` contract. It adds no host function, WIT change, or
+Status: implemented baseline for the first slice in
+`docs/design/plugin-forcing-wave.md`. The R6 expansion into live grep, preview,
+and replace is planned in `docs/design/plugin-search.md`. The baseline uses
+the `kawi:plugin@0.15.0` contract and adds no host function, WIT change, or
 edit, undo, or event-loop redesign. A missing interface or a required host
 change stops implementation and becomes a separate architecture proposal.
 

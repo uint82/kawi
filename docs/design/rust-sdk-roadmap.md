@@ -12,13 +12,18 @@ tier is dropped.
 Amended 2027-01-01: R8 includes Neovim-style plugin port probes and performance
 evidence, described in `docs/design/plugin-port-probes.md`.
 
+Amended 2027-01-02: R6 expands `fuzzy-finder` into live grep, preview, and
+replace, and starts plugin-driven UI primitive work. More Neovim-style port
+probes drive later general primitives as they block. See
+`docs/design/plugin-search.md`.
+
 1. Fuzzy finder, building the harness along with it.
 2. Surround.
 3. Git gutter.
 4. Go/no-go once the forcing-wave gates pass.
 5. Finish R3: template test, error message pass, and authoring docs.
-6. Formatter, project search, task panel, and representative Neovim-style
-   plugin port probes, as needed.
+6. Formatter, fuzzy finder live grep and replace, task panel, and
+   representative Neovim-style plugin port probes, as needed.
 7. Have someone else write a plugin from the docs alone.
 8. Release API 1.0.
 
@@ -38,10 +43,10 @@ across several suites, and plugin authors still need to run the editor to test
 most behavior. Building a non-Rust SDK now would lock in those rough edges in a
 second language.
 
-This plan postpones Phase 4 and hardens the Rust path first. It follows four
-workstreams in order: compatibility, safety, developer experience, and API
-width. Real stress plugins sit between developer experience and width: they
-find awkward APIs and provide evidence for any new host API.
+This plan postpones Phase 4 and hardens the Rust path first. It starts with
+compatibility, safety, and developer experience. Real stress plugins and port
+probes then drive API width: they find awkward APIs and provide evidence for
+any new host API.
 
 ## Goals
 
@@ -221,13 +226,15 @@ Build them in this order:
      diffs.
    - Likely friction: sign update and cleanup, event ordering, and job
      cancellation without stale results.
-3. **Project search and replace.** Stream search results from a process job
-   into a picker, preview or select a result, and apply selected replacements
-   with stale-revision handling and cancel support.
-   - Exercises: picker and prompt APIs, async stream backpressure, focus,
-     bulk edits, undo, cancellation, and large result sets.
-   - Likely friction: picker lifecycle, preview data ownership, and applying
-     many edits across buffers.
+3. **Fuzzy finder live grep and replace.** Expand the existing fuzzy-finder
+   plugin with content search, preview, result selection, and multi-buffer
+   replacement. File-name search remains its other mode.
+   - Exercises: the existing overlay plus picker, preview, layout, pointer,
+     and scrolling primitives only when blocked; async stream backpressure,
+     focus, bulk edits, undo, cancellation, and large result sets.
+   - Likely friction: live result volume, preview data ownership, pane layout
+     and event routing, and applying many edits across buffers.
+   - Plan: `docs/design/plugin-search.md`.
 4. **Test and task panel.** Run a project command through the task or process
    API, show status and output in a panel or statusline, publish findings or
    diagnostics, and support cancellation and completion messages.
@@ -256,8 +263,10 @@ decoration behavior instead of duplicating it here.
 
 ### 5. Width
 
-API growth is last because it depends on stress plugin evidence. This workstream
-is a review and small additions, not an API expansion project.
+API growth follows each stress plugin and port probe. It is not an expansion
+project based on guesses. R6 starts with the UI primitives needed by the
+fuzzy-finder search and replace workflows; later port probes add more evidence.
+Accepted primitives are general mechanisms reused by later plugins.
 
 An API request enters the queue only when:
 
@@ -289,7 +298,8 @@ Decision: host API, SDK helper, docs, harness, example, or no change.
 
 A Deferred finding is recorded evidence, not a queued API request. It stays
 here with its workaround until it blocks a named workflow or the same
-workaround appears in a second plugin, then the width review promotes it.
+workaround appears in a second plugin, then primitive triage or the width
+review promotes it.
 
 | ID | Source | Area | Finding | Severity | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -342,10 +352,10 @@ workaround appears in a second plugin, then the width review promotes it.
 
 ## Candidate UI primitives
 
-Status: design notes for the width review, not API requests. The forcing wave
-keeps using the existing contract; nothing here is approved or specified. A
-primitive enters the queue only after a named plugin or workflow is blocked and
-the findings log records what composition failed.
+Status: investigation queue for R6 and later width reviews, not approved API.
+The search plugin attempts existing compositions first; nothing here is
+approved or specified until a named workflow is blocked and the findings log
+records what failed.
 
 The contract should expose general mechanisms, not finished features. A preview
 pane, file picker, icon row, syntax-highlighted view, log viewer, click target,
@@ -419,9 +429,9 @@ milestones.
 | R3 | Headless test harness, template test, error message pass, authoring docs. | Template plugin can test, build, inspect, and run headlessly. |
 | R4 | Formatter stress plugin and triage. | Formatter is usable; findings logged; blockers fixed or split into slices. |
 | R5 | Git gutter stress plugin and triage. | Git gutter is usable; findings logged and handled. |
-| R6 | Project search stress plugin and triage. | Search plugin is usable; findings logged and handled. |
+| R6 | Fuzzy finder live grep, preview, and replace, plus plugin-driven UI primitives. | Live grep, preview, and replace are usable with keyboard access; blocked UI workflows have accepted, deferred, or rejected general primitives with evidence; findings logged and handled. |
 | R7 | Task panel stress plugin and triage. | Task panel is usable; findings logged and handled. |
-| R8 | Neovim-style plugin port probes, optional network helper, and width review. | Selected ports work in real Kawi and pass their headless and performance gates; every blocker is resolved or deferred with evidence; accepted API requests are either scheduled or implemented one per PR; rejected requests are documented. |
+| R8 | More Neovim-style plugin port probes, remaining primitive expansions, optional network helper, and width review. | Selected ports work in real Kawi and pass their headless and performance gates; every blocker is resolved or deferred with evidence; accepted API requests are either scheduled or implemented one per PR; rejected requests are documented. |
 | R9 | Reassess Phase 4. | Decide when to resume P4.1 through P4.5 based on the findings and contract state. Do not declare stability without all criteria. |
 
 ## Phase 4 relationship
