@@ -6,6 +6,7 @@ use kawi_plugin_sdk::{ui_message, OVERLAY_NOT_FOUND};
 
 use super::{Session, Step, GREP_PROTOCOL_FAILED_MESSAGE, PROTOCOL_FAILED_MESSAGE};
 use crate::display;
+use crate::replace::ReplaceScope;
 use crate::session::keys::{self, InputAction};
 use crate::session::state::Paint;
 
@@ -42,6 +43,9 @@ impl Session {
                 let paint = self.state.move_selection(direction);
                 self.after_paint(Some(paint))
             }
+            InputAction::ToggleMark => self.toggle_mark(),
+            InputAction::Replace => self.start_replace(ReplaceScope::Selected),
+            InputAction::ReplaceAll => self.start_replace(ReplaceScope::All),
             InputAction::Accept => self.accept(),
             InputAction::Close => self.request_close(),
             InputAction::Ignore => {
@@ -49,6 +53,15 @@ impl Session {
                 Step::Continue
             }
         }
+    }
+
+    fn toggle_mark(&mut self) -> Step {
+        let paint = self.state.grep_mut().and_then(|state| state.toggle_mark());
+        if paint.is_none() {
+            self.ensure_wait();
+            return Step::Continue;
+        }
+        self.after_paint(paint)
     }
 
     fn request_close(&mut self) -> Step {
@@ -136,7 +149,7 @@ impl Session {
         }
     }
 
-    fn close_overlay(&mut self) -> Result<(), Error> {
+    pub(super) fn close_overlay(&mut self) -> Result<(), Error> {
         if !self.overlay_open {
             return Ok(());
         }
@@ -180,6 +193,7 @@ impl Session {
         self.job_generation = None;
         self.search_start = None;
         self.wait = None;
+        self.replace = None;
         if let Err(error) = self.close_overlay() {
             failure.get_or_insert(error);
         }

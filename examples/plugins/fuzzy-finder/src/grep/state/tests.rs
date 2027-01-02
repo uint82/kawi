@@ -66,7 +66,7 @@ fn non_stdout_and_final_stream_flush_are_handled() {
         .handle_output(false, &line("a", 1, 1, "x"), false)
         .is_none());
     let partial = "a\x001\x001\x00x";
-    assert!(state.handle_output(true, &partial, false).is_none());
+    assert!(state.handle_output(true, partial, false).is_none());
     let paint = state.finish_stream().expect("flushed row");
     assert_eq!(paint.lines, Some(vec![grep_row("a", 1, 1, "x")]));
 }
@@ -181,4 +181,51 @@ fn action_notice_does_not_downgrade_a_complete_list() {
     let failed = state.action_failed("open failed: ", &error);
     assert!(failed.status.contains("incomplete"));
     assert!(failed.status.contains(r"open failed: bad\x0Aopen"));
+}
+
+#[test]
+fn marks_prefix_rows_and_report_the_mark_count() {
+    let mut state = attached();
+    state.handle_text("hit");
+    let input = line("a", 1, 1, "hit") + &line("b", 2, 1, "hit");
+    state.handle_output(true, &input, false);
+    let paint = state.toggle_mark().expect("mark paint");
+    assert_eq!(
+        paint.lines.unwrap()[0],
+        format!("* {}", grep_row("a", 1, 1, "hit"))
+    );
+    assert!(paint.status.contains("1 marked"));
+    assert_eq!(state.marked_targets().len(), 1);
+    assert_eq!(state.all_targets().len(), 2);
+}
+
+#[test]
+fn query_edits_clear_marks() {
+    let mut state = attached();
+    state.handle_text("hit");
+    state.handle_output(true, &line("a", 1, 1, "hit"), false);
+    state.toggle_mark().expect("mark");
+    let paint = state.handle_text("x").expect("query paint");
+    assert!(!state.has_marks());
+    assert!(!paint.status.contains("marked"));
+}
+
+#[test]
+fn replace_all_requires_a_complete_untruncated_result() {
+    let mut state = attached();
+    state.handle_text("hit");
+    assert_eq!(
+        state.replace_all_block_reason(),
+        Some("search is not complete")
+    );
+    state.handle_output(true, &line("a", 1, 1, "hit"), true);
+    state.mark_complete();
+    assert_eq!(
+        state.replace_all_block_reason(),
+        Some("search results are truncated")
+    );
+    state.handle_text("new");
+    state.handle_output(true, &line("a", 1, 1, "new"), false);
+    state.mark_complete();
+    assert_eq!(state.replace_all_block_reason(), None);
 }

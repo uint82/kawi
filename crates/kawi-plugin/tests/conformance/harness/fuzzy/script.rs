@@ -4,11 +4,13 @@ use serde_json::{json, Value};
 
 use kawi_plugin::{RpcError, ScriptReply, OVERLAY_NOT_FOUND, UI_BUSY, WINDOW_NOT_FOUND};
 
+use super::buffers::Buffers;
+
 #[cfg(feature = "wasm")]
 const JOB_ID: u64 = 1;
 #[cfg(feature = "wasm")]
 const INITIAL_BUFFER_ID: u64 = 1;
-const OPENED_BUFFER_ID: u64 = 2;
+const PROGRESS_ID: u64 = 1;
 const OVERLAY_ID: u64 = 7;
 const INACTIVE_WINDOW_ID: u64 = 9;
 const OVERLAY_WIDTH: u32 = 60;
@@ -21,9 +23,11 @@ pub(crate) struct FuzzyScript {
     waiting: bool,
     overlay_events: VecDeque<Value>,
     fail_focus: bool,
-    last_buffer: u64,
-    last_path: Value,
-    lines: Vec<String>,
+    buffers: Buffers,
+    input_reply: Value,
+    confirm_reply: Value,
+    progress_updates: usize,
+    progress_cancel_at: Option<usize>,
     next_job: u64,
 }
 
@@ -35,9 +39,11 @@ impl FuzzyScript {
             waiting: false,
             overlay_events: VecDeque::new(),
             fail_focus: false,
-            last_buffer: INITIAL_BUFFER_ID,
-            last_path: Value::Null,
-            lines: Vec::new(),
+            buffers: Buffers::new(INITIAL_BUFFER_ID),
+            input_reply: json!({ "kind": "canceled" }),
+            confirm_reply: json!({ "kind": "canceled" }),
+            progress_updates: 0,
+            progress_cancel_at: None,
             next_job: JOB_ID,
         }
     }
@@ -47,7 +53,23 @@ impl FuzzyScript {
     }
 
     pub(crate) fn set_lines(&mut self, lines: Vec<String>) {
-        self.lines = lines;
+        self.buffers.set_lines(lines);
+    }
+
+    pub(crate) fn set_replacement(&mut self, text: &str) {
+        self.input_reply = json!({ "kind": "text", "value": text });
+    }
+
+    pub(crate) fn set_confirm(&mut self, confirmed: bool) {
+        self.confirm_reply = json!({ "kind": "confirmed", "value": confirmed });
+    }
+
+    pub(crate) fn set_progress_cancel_at(&mut self, update: usize) {
+        self.progress_cancel_at = Some(update);
+    }
+
+    pub(crate) fn set_fail_apply_path(&mut self, path: &str) {
+        self.buffers.set_fail_apply_path(path);
     }
 
     pub(crate) fn reply(&mut self, method: &str, params: &Value) -> Option<ScriptReply> {
@@ -55,6 +77,11 @@ impl FuzzyScript {
             "command.register" => ScriptReply::Respond(self.register_command(params)),
             "keymap.set" => ScriptReply::Respond(self.set_keymap(params)),
             "ui.message" => ScriptReply::Respond(Ok(Value::Null)),
+            "ui.input" => ScriptReply::Respond(Ok(self.input_reply.clone())),
+            "ui.confirm" => ScriptReply::Respond(Ok(self.confirm_reply.clone())),
+            "ui.progress_start" => ScriptReply::Respond(Ok(json!({ "id": PROGRESS_ID }))),
+            "ui.progress_update" => ScriptReply::Respond(Ok(self.update_progress())),
+            "ui.progress_finish" => ScriptReply::Respond(Ok(Value::Null)),
             "process.open" => ScriptReply::Respond(Ok(self.open_job())),
             "ui.overlay_open" => {
                 self.overlay_open = true;
@@ -67,8 +94,9 @@ impl FuzzyScript {
             "ui.overlay_update" => ScriptReply::Respond(self.update(params)),
             "ui.overlay_close" => ScriptReply::Respond(self.close()),
             "ui.overlay_wait" => self.wait(),
-            "buffer.open" => ScriptReply::Respond(self.open_buffer(params)),
-            "buffer.get_lines" => ScriptReply::Respond(self.get_lines(params)),
+            "buffer.open" => ScriptReply::Respond(self.buffers.open(params)),
+            "buffer.get_lines" => ScriptReply::Respond(self.buffers.get_lines(params)),
+            "buffer.apply_edit" => ScriptReply::Respond(self.buffers.apply_edit(params)),
             "window.list" => ScriptReply::Respond(self.list_windows()),
             "window.focus" => ScriptReply::Respond(self.focus(params)),
             "editor.set_cursor" => ScriptReply::Respond(self.set_cursor(params)),
@@ -100,6 +128,14 @@ impl FuzzyScript {
             "command": params["command"],
             "description": params["description"],
         }))
+    }
+
+    fn update_progress(&mut self) -> Value {
+        self.progress_updates += 1;
+        let canceled = self
+            .progress_cancel_at
+            .is_some_and(|at| self.progress_updates >= at);
+        json!({ "canceled": canceled })
     }
 
     fn update(&self, params: &Value) -> Result<Value, RpcError> {
@@ -138,42 +174,11 @@ impl FuzzyScript {
         ScriptReply::Hold
     }
 
-    fn open_buffer(&mut self, params: &Value) -> Result<Value, RpcError> {
-        self.last_buffer = OPENED_BUFFER_ID;
-        self.last_path = params["path"].clone();
-        Ok(json!({
-            "buffer": OPENED_BUFFER_ID,
-            "revision": 1,
-            "path": params["path"],
-            "language": null,
-            "modified": false,
-            "text": null,
-        }))
-    }
-
-    fn get_lines(&self, params: &Value) -> Result<Value, RpcError> {
-        let start = params["start_line"].as_u64().unwrap_or(0) as usize;
-        let count = params["line_count"].as_u64().unwrap_or(0) as usize;
-        let lines = self
-            .lines
-            .iter()
-            .skip(start)
-            .take(count)
-            .cloned()
-            .collect::<Vec<_>>();
-        Ok(json!({
-            "buffer": self.last_buffer,
-            "revision": 1,
-            "start_line": start,
-            "lines": lines,
-        }))
-    }
-
     fn set_cursor(&self, params: &Value) -> Result<Value, RpcError> {
         Ok(json!({
-            "buffer": self.last_buffer,
+            "buffer": self.buffers.last_buffer(),
             "revision": 1,
-            "path": self.last_path,
+            "path": self.buffers.last_path(),
             "language": null,
             "mode": "normal",
             "cursor": params["cursor"],
@@ -185,7 +190,7 @@ impl FuzzyScript {
     fn list_windows(&self) -> Result<Value, RpcError> {
         Ok(json!([{
             "window": INACTIVE_WINDOW_ID,
-            "buffer": self.last_buffer,
+            "buffer": self.buffers.last_buffer(),
             "active": false,
             "width": WINDOW_WIDTH,
             "height": WINDOW_HEIGHT,
@@ -199,7 +204,7 @@ impl FuzzyScript {
         let window = params["window"].as_u64().unwrap_or(INACTIVE_WINDOW_ID);
         Ok(json!({
             "window": window,
-            "buffer": self.last_buffer,
+            "buffer": self.buffers.last_buffer(),
             "active": true,
             "width": WINDOW_WIDTH,
             "height": WINDOW_HEIGHT,

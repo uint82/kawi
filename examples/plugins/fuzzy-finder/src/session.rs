@@ -11,6 +11,7 @@ mod grep;
 mod job;
 mod keys;
 mod mode;
+mod replace;
 mod state;
 pub use state::{MoveDirection, Paint};
 #[cfg(test)]
@@ -23,6 +24,7 @@ use std::task::{Context, Poll};
 use kawi_plugin_sdk::types::Error;
 use kawi_plugin_sdk::ui_overlay::{self, OverlayAnchor, OverlayOpenParams};
 
+use crate::replace::ReplaceFuture;
 use crate::session::mode::{Mode, ModeState};
 use job::{is_stdout, ActiveJob, JobPoll};
 
@@ -59,6 +61,7 @@ pub(super) struct Session {
     pub(super) adapter_index: usize,
     pub(super) published_filter_generation: Option<u64>,
     pub(super) filter_results_dirty: bool,
+    replace: Option<ReplaceFuture>,
 }
 
 pub async fn run() -> Result<(), Error> {
@@ -94,6 +97,7 @@ impl Session {
             adapter_index: 0,
             published_filter_generation: None,
             filter_results_dirty: false,
+            replace: None,
         }
     }
 
@@ -159,6 +163,9 @@ impl Session {
         }
         if let Some(step) = self.poll_job(cx) {
             return Poll::Ready(step);
+        }
+        if self.replace.is_some() {
+            return self.poll_replace(cx);
         }
         if !self.state.is_grep()
             && self

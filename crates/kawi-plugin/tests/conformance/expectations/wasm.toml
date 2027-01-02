@@ -304,6 +304,36 @@ status = "pass"
 [rows."fuzzy.grep_spawn_denied"]
 status = "pass"
 
+[rows."fuzzy.grep_replace_current"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_marks"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_all"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_all_canceled"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_all_partial"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_all_incomplete"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_all_truncated"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_duplicate"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_overlap"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_denied"]
+status = "pass"
+
 [rows."surround.add_normal"]
 status = "pass"
 [rows."surround.reversed_selection_restore"]

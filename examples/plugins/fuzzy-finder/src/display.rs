@@ -81,6 +81,11 @@ pub(super) fn title_with(prefix: &str, query: &str) -> String {
 /// Counts, position, phase, and an optional notice. The position is clamped
 /// to shown rows so a shrinking result set never shows `3/2`.
 pub fn status(info: &StatusInfo<'_>) -> String {
+    status_with_marks(info, 0)
+}
+
+/// Status line with the mark count inserted before any notice.
+pub fn status_with_marks(info: &StatusInfo<'_>, marked: usize) -> String {
     let position = match (info.shown, info.selected) {
         (0, _) | (_, None) => 0,
         (shown, Some(index)) => index.saturating_add(1).min(shown),
@@ -95,6 +100,10 @@ pub fn status(info: &StatusInfo<'_>) -> String {
     if info.truncated {
         text.push_str(" | ");
         text.push_str(TRUNCATION_WARNING);
+    }
+    if marked > 0 {
+        text.push_str(" | ");
+        text.push_str(&format!("{marked} marked"));
     }
     if let Some(notice) = info.notice {
         if !notice.is_empty() {

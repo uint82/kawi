@@ -12,6 +12,7 @@ mod capabilities;
 mod filenames;
 mod grep;
 mod interactions;
+mod replace;
 
 const PLUGIN: &str = "fuzzy-finder";
 const COMMAND: &str = "fuzzy-finder.find-files";

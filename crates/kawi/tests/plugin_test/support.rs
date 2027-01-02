@@ -91,6 +91,8 @@ timeout_ms = 5000
 "editor.keymaps" = true
 "ui.message" = true
 "ui.overlay" = true
+"ui.prompt" = true
+"ui.progress" = true
 "process.spawn" = { commands = ["rg", "fd", "fdfind", "find", "where"] }
 "fs.read" = { paths = ["$WORKSPACE"] }
 "editor.buffers.write" = { paths = ["$WORKSPACE"] }

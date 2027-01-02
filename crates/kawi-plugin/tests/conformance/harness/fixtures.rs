@@ -195,7 +195,9 @@ fn fuzzy_capability_table() -> String {
      \"editor.buffers.write\" = { paths = [\"$WORKSPACE\"] }\n\
      \"editor.windows\" = true\n\
      \"editor.buffers\" = true\n\
-     \"editor.control\" = true\n"
+     \"editor.control\" = true\n\
+     \"ui.prompt\" = true\n\
+     \"ui.progress\" = true\n"
         .to_string()
 }
 

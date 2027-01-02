@@ -157,7 +157,7 @@ fn zero_and_unparseable_numbers_are_rejected() {
 #[test]
 fn an_overflowing_number_marks_the_record_overflowed() {
     let mut bytes = b"a\0".to_vec();
-    bytes.extend_from_slice(&vec![b'9'; MAX_NUMBER_DIGITS + 1]);
+    bytes.extend_from_slice(&[b'9'; MAX_NUMBER_DIGITS + 1]);
     bytes.extend_from_slice(b"\0");
     bytes.extend_from_slice(&encoded("", 1, 1, "text"));
     let (records, flags) = parse_all(&bytes);
