@@ -10,6 +10,15 @@
           "description": "Find workspace files by name",
           "aliases": []
         }
+      },
+      {
+        "ok": {
+          "id": "live-grep",
+          "name": "fuzzy-finder.live-grep",
+          "title": "Live Grep",
+          "description": "Search workspace files for a pattern",
+          "aliases": []
+        }
       }
     ],
     "keymap.set": [
@@ -19,6 +28,14 @@
           "keys": "<leader>pf",
           "command": "fuzzy-finder.find-files",
           "description": "Find Files"
+        }
+      },
+      {
+        "ok": {
+          "mode": "normal",
+          "keys": "<leader>pg",
+          "command": "fuzzy-finder.live-grep",
+          "description": "Live Grep"
         }
       }
     ],
@@ -83,6 +100,8 @@
       "requests": {
         "unordered": [
           "command.register",
+          "command.register",
+          "keymap.set",
           "keymap.set",
           "process.open",
           "ui.overlay_open",

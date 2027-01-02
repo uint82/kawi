@@ -84,7 +84,7 @@ timeout_ms = 5000
 "#;
 
 pub const FUZZY_FINDER_BODY: &str = r#"
-timeout_ms = 5000
+timeout_ms = 10000
 
 [capabilities]
 "editor.commands" = true
@@ -94,6 +94,8 @@ timeout_ms = 5000
 "process.spawn" = { commands = ["rg", "fd", "fdfind", "find", "where"] }
 "fs.read" = { paths = ["$WORKSPACE"] }
 "editor.buffers.write" = { paths = ["$WORKSPACE"] }
+"editor.buffers" = true
+"editor.control" = true
 "editor.windows" = true
 
 [[activation_events]]

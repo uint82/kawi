@@ -10,37 +10,41 @@ use crate::keymap::{Binding, BindingOwner, BindingSource, KeyContext, KeySequenc
 
 mod capabilities;
 mod filenames;
+mod grep;
 mod interactions;
 
 const PLUGIN: &str = "fuzzy-finder";
 const COMMAND: &str = "fuzzy-finder.find-files";
+const LIVE_GREP_COMMAND: &str = "fuzzy-finder.live-grep";
 const SOURCE_DIR: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../examples/plugins/fuzzy-finder"
 );
 
 #[test]
-fn startup_registers_find_files_command_and_normal_keymap() {
+fn startup_registers_find_files_and_live_grep_commands_and_keymaps() {
     let root = temp_dir("fuzzy-finder-startup");
     let app = loaded(&root);
 
-    let command = app.commands.find(COMMAND).expect("find-files command");
-    let keys = KeySequence::parse("<leader>pf", &app.leaders).unwrap();
-    let binding = app
-        .keymaps
-        .binding_at(KeyContext::Normal, keys.chords())
-        .expect("find-files keymap");
-    assert_eq!(binding.command, command);
-    assert_eq!(binding.source, BindingSource::Plugin);
+    for (name, keys) in [(COMMAND, "<leader>pf"), (LIVE_GREP_COMMAND, "<leader>pg")] {
+        let command = app.commands.find(name).expect("plugin command");
+        let keys = KeySequence::parse(keys, &app.leaders).unwrap();
+        let binding = app
+            .keymaps
+            .binding_at(KeyContext::Normal, keys.chords())
+            .expect("plugin keymap");
+        assert_eq!(binding.command, command);
+        assert_eq!(binding.source, BindingSource::Plugin);
+    }
     assert_eq!(
         app.plugins
             .registered_commands(PLUGIN)
             .iter()
             .map(|registered| registered.name.as_str())
             .collect::<Vec<_>>(),
-        vec![COMMAND]
+        vec![COMMAND, LIVE_GREP_COMMAND]
     );
-    assert_eq!(app.plugins.registered_keymaps(PLUGIN).len(), 1);
+    assert_eq!(app.plugins.registered_keymaps(PLUGIN).len(), 2);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -103,6 +107,7 @@ fn user_prefix_mapping_keeps_find_files_command_and_coexists() {
 
     assert_eq!(app.last_message(), None);
     assert!(app.commands.find(COMMAND).is_some());
+    assert!(app.commands.find(LIVE_GREP_COMMAND).is_some());
     let plugin_keys = KeySequence::parse("<leader>pf", &app.leaders).unwrap();
     assert_eq!(
         app.keymaps
@@ -117,7 +122,7 @@ fn user_prefix_mapping_keeps_find_files_command_and_coexists() {
         .expect("user binding");
     assert_eq!(user_binding.source, BindingSource::User);
     assert_eq!(user_binding.command, user_command);
-    assert_eq!(app.plugins.registered_keymaps(PLUGIN).len(), 1);
+    assert_eq!(app.plugins.registered_keymaps(PLUGIN).len(), 2);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -130,11 +135,14 @@ fn stopping_the_plugin_removes_its_command_and_keymap() {
     wait_until(&mut app, |app| app.commands.find(COMMAND).is_none());
 
     assert!(app.commands.find(COMMAND).is_none());
-    let keys = KeySequence::parse("<leader>pf", &app.leaders).unwrap();
-    assert!(app
-        .keymaps
-        .binding_at(KeyContext::Normal, keys.chords())
-        .is_none());
+    assert!(app.commands.find(LIVE_GREP_COMMAND).is_none());
+    for keys in ["<leader>pf", "<leader>pg"] {
+        let keys = KeySequence::parse(keys, &app.leaders).unwrap();
+        assert!(app
+            .keymaps
+            .binding_at(KeyContext::Normal, keys.chords())
+            .is_none());
+    }
     assert!(app.plugins.registered_commands(PLUGIN).is_empty());
     assert!(app.plugins.registered_keymaps(PLUGIN).is_empty());
     fs::remove_dir_all(root).unwrap();
