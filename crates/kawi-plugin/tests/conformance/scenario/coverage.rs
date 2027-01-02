@@ -25,28 +25,8 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires the plugin settings store; covered by app settings and end-to-end tests",
     },
     Uncovered {
-        name: "ui.input",
-        reason: "requires interactive editor input; covered by app plugin UI tests",
-    },
-    Uncovered {
         name: "ui.select",
         reason: "requires interactive editor input; covered by app plugin UI tests",
-    },
-    Uncovered {
-        name: "ui.confirm",
-        reason: "requires interactive editor input; covered by app plugin UI tests",
-    },
-    Uncovered {
-        name: "ui.progress_start",
-        reason: "requires editor progress state; covered by app plugin UI tests",
-    },
-    Uncovered {
-        name: "ui.progress_update",
-        reason: "requires editor progress state; covered by app plugin UI tests",
-    },
-    Uncovered {
-        name: "ui.progress_finish",
-        reason: "requires editor progress state; covered by app plugin UI tests",
     },
     Uncovered {
         name: "ui.panel_open",
@@ -115,10 +95,6 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
     Uncovered {
         name: "buffer.get",
         reason: "requires editor buffer state; covered by app plugin host API tests",
-    },
-    Uncovered {
-        name: "buffer.apply_edit",
-        reason: "requires editor buffer state and path scope; covered by app plugin host API tests",
     },
     Uncovered {
         name: "buffer.create",

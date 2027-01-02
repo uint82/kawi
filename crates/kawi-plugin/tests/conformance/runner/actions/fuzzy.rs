@@ -2,6 +2,7 @@ mod accept;
 mod cleanup;
 mod denied;
 mod grep;
+mod replace;
 mod support;
 
 use serde_json::Value;
@@ -23,6 +24,11 @@ use denied::{
 use grep::{
     grep_accept, grep_control_denied, grep_match_changed, grep_match_missing, grep_no_matches,
     grep_read_denied, grep_replace_query, grep_search_failed, grep_spawn_denied,
+};
+use replace::{
+    replace_all, replace_all_canceled, replace_all_incomplete, replace_all_partial,
+    replace_all_truncated, replace_current, replace_denied, replace_duplicate, replace_marks,
+    replace_overlap,
 };
 
 pub(crate) fn run_fuzzy(
@@ -55,6 +61,16 @@ pub(crate) fn run_fuzzy(
         FuzzyAction::GrepReadDenied => grep_read_denied(host),
         FuzzyAction::GrepControlDenied => grep_control_denied(host),
         FuzzyAction::GrepSpawnDenied => grep_spawn_denied(host),
+        FuzzyAction::GrepReplaceCurrent => replace_current(host),
+        FuzzyAction::GrepReplaceMarks => replace_marks(host),
+        FuzzyAction::GrepReplaceAll => replace_all(host),
+        FuzzyAction::GrepReplaceAllCanceled => replace_all_canceled(host),
+        FuzzyAction::GrepReplaceAllPartial => replace_all_partial(host),
+        FuzzyAction::GrepReplaceAllIncomplete => replace_all_incomplete(host),
+        FuzzyAction::GrepReplaceAllTruncated => replace_all_truncated(host),
+        FuzzyAction::GrepReplaceDuplicate => replace_duplicate(host),
+        FuzzyAction::GrepReplaceOverlap => replace_overlap(host),
+        FuzzyAction::GrepReplaceDenied => replace_denied(host),
     }
 }
 
@@ -67,6 +83,7 @@ fn revoke_denied_capability(host: &ConformanceHost, scenario: &Scenario, action:
         FuzzyAction::GrepReadDenied => Some(Capability::EditorBuffers),
         FuzzyAction::GrepControlDenied => Some(Capability::EditorControl),
         FuzzyAction::GrepSpawnDenied => Some(Capability::ProcessSpawn),
+        FuzzyAction::GrepReplaceDenied => Some(Capability::EditorBuffersWrite),
         _ => None,
     };
     let Some(denied) = denied else {

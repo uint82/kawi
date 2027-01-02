@@ -15,6 +15,8 @@ const ALL_GRANTS: &[Capability] = &[
     Capability::EditorWindows,
     Capability::EditorBuffers,
     Capability::EditorControl,
+    Capability::UiPrompt,
+    Capability::UiProgress,
 ];
 
 const fn row(id: &'static str, grants: &'static [Capability], action: FuzzyAction) -> Scenario {
@@ -135,5 +137,55 @@ pub(crate) const ROWS: &[Scenario] = &[
         "fuzzy.grep_spawn_denied",
         ALL_GRANTS,
         FuzzyAction::GrepSpawnDenied,
+    ),
+    row(
+        "fuzzy.grep_replace_current",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceCurrent,
+    ),
+    row(
+        "fuzzy.grep_replace_marks",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceMarks,
+    ),
+    row(
+        "fuzzy.grep_replace_all",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceAll,
+    ),
+    row(
+        "fuzzy.grep_replace_all_canceled",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceAllCanceled,
+    ),
+    row(
+        "fuzzy.grep_replace_all_partial",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceAllPartial,
+    ),
+    row(
+        "fuzzy.grep_replace_all_incomplete",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceAllIncomplete,
+    ),
+    row(
+        "fuzzy.grep_replace_all_truncated",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceAllTruncated,
+    ),
+    row(
+        "fuzzy.grep_replace_duplicate",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceDuplicate,
+    ),
+    row(
+        "fuzzy.grep_replace_overlap",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceOverlap,
+    ),
+    row(
+        "fuzzy.grep_replace_denied",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceDenied,
     ),
 ];
