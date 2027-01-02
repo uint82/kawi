@@ -67,9 +67,7 @@ impl Session {
     }
 
     pub(super) fn step_filter_paint(&mut self) -> Option<state::Paint> {
-        let Some(state) = self.state.files_mut() else {
-            return None;
-        };
+        let state = self.state.files_mut()?;
         let stats = state.advance_filter()?;
         if stats.results_changed {
             self.filter_results_dirty = true;

@@ -27,6 +27,12 @@ pub struct GrepState {
     notice: Option<String>,
 }
 
+impl Default for GrepState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GrepState {
     pub fn new() -> Self {
         Self {

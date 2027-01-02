@@ -36,6 +36,12 @@ pub struct GrepParser {
     flags: ParserFlags,
 }
 
+impl Default for GrepParser {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GrepParser {
     pub fn new() -> Self {
         Self {
