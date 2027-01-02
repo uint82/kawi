@@ -58,6 +58,10 @@ impl Session {
         })
     }
 
+    pub fn process_id(&self) -> Option<u32> {
+        self.child.as_ref().and_then(|child| child.process_id())
+    }
+
     pub fn send(&mut self, input: &[u8]) -> Result<Instant> {
         let at = Instant::now();
         self.writer

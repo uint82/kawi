@@ -4,6 +4,8 @@
 mod corpus;
 #[path = "fuzzy_gate/fixture_text.rs"]
 mod fixture_text;
+#[path = "fuzzy_gate/formatter.rs"]
+mod formatter;
 #[path = "fuzzy_gate/git_gutter.rs"]
 mod git_gutter;
 #[path = "fuzzy_gate/key_samples.rs"]
@@ -47,6 +49,8 @@ const KEYMAP_SPIKE_RELEASE_ONLY: &str = "keymap edit spike must run in release m
 const SURROUND_GATE_RELEASE_ONLY: &str = "surround gate must run in release mode";
 const GIT_GUTTER_GATE_RELEASE_ONLY: &str = "git gutter gate must run in release mode";
 const MARKERS_GATE_RELEASE_ONLY: &str = "markers gate must run in release mode";
+const FORMATTER_GATE_RELEASE_ONLY: &str = "formatter gate must run in release mode";
+const FORMATTER_VALIDATION_RELEASE_ONLY: &str = "formatter validation must run in release mode";
 
 #[test]
 #[ignore]
@@ -196,4 +200,26 @@ struct PluginRun {
     query_p99: Duration,
     stale_cancel: Duration,
     memory: MemoryStats,
+}
+
+#[test]
+#[ignore]
+fn formatter_gate_meets_forcing_wave_limits() {
+    if cfg!(debug_assertions) {
+        panic!("{FORMATTER_GATE_RELEASE_ONLY}");
+    }
+    if let Err(error) = formatter::run_gate() {
+        panic!("formatter gate failed: {error:#}");
+    }
+}
+
+#[test]
+#[ignore]
+fn formatter_real_editor_validation() {
+    if cfg!(debug_assertions) {
+        panic!("{FORMATTER_VALIDATION_RELEASE_ONLY}");
+    }
+    if let Err(error) = formatter::run_validation() {
+        panic!("formatter validation failed: {error:#}");
+    }
 }
