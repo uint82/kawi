@@ -110,6 +110,16 @@ jobs:
         run: git diff --exit-code -- examples/plugins/git-gutter
       - name: Test git gutter plugin cases
         run: target/debug/kawi plugin test examples/plugins/git-gutter --no-build
+      - name: Format formatter example
+        run: cargo fmt --manifest-path examples/plugins/formatter/Cargo.toml -- --check
+      - name: Test formatter example
+        run: cargo test --manifest-path examples/plugins/formatter/Cargo.toml
+      - name: Build formatter example
+        run: sh examples/plugins/formatter/build.sh
+      - name: Check formatter example is current
+        run: git diff --exit-code -- examples/plugins/formatter
+      - name: Test formatter plugin cases
+        run: target/debug/kawi plugin test examples/plugins/formatter --no-build
       - name: Conformance
         run: cargo test -p kawi-plugin --test conformance -- --nocapture
       - name: Conformance WASM feature
@@ -149,6 +159,8 @@ jobs:
         run: cargo clippy --manifest-path examples/plugins/surround/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint git gutter example
         run: cargo clippy --manifest-path examples/plugins/git-gutter/Cargo.toml --target wasm32-wasip2 -- -D warnings
+      - name: Lint formatter example
+        run: cargo clippy --manifest-path examples/plugins/formatter/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint jobs fixture
         run: cargo clippy --manifest-path crates/kawi-plugin/tests/fixtures/wasm/jobs/Cargo.toml --target wasm32-wasip2 -- -D warnings
       - name: Lint panels fixture
