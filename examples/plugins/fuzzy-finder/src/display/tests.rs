@@ -1,6 +1,7 @@
 use super::{
-    escape_path, message, notice, row, rows, status, title, ListState, StatusInfo, CLIP_MARKER,
-    MAX_DISPLAY_PATH_BYTES, MAX_ROWS, MAX_STATUS_BYTES, MAX_TITLE_BYTES, QUERY_LIMIT_NOTICE,
+    escape_path, grep_row, grep_title, message, notice, row, rows, status, title, ListState,
+    StatusInfo, CLIP_MARKER, GREP_TITLE_PREFIX, MAX_DISPLAY_PATH_BYTES, MAX_GREP_PATH_BYTES,
+    MAX_GREP_ROW_BYTES, MAX_ROWS, MAX_STATUS_BYTES, MAX_TITLE_BYTES, QUERY_LIMIT_NOTICE,
     TITLE_PREFIX, TRUNCATION_WARNING,
 };
 
@@ -144,6 +145,7 @@ fn status_clamps_selected_to_shown_rows() {
 #[test]
 fn status_distinguishes_every_list_state() {
     let states = [
+        ListState::Idle,
         ListState::Loading,
         ListState::Partial,
         ListState::Complete,
@@ -230,4 +232,42 @@ fn terminal_message_escapes_controls_and_stays_bounded() {
     let bounded = message(&"x".repeat(2000));
     assert!(bounded.len() <= MAX_STATUS_BYTES);
     assert!(bounded.ends_with(CLIP_MARKER));
+}
+
+#[test]
+fn grep_title_uses_its_own_prefix_and_escapes_the_tail() {
+    assert_eq!(grep_title(""), GREP_TITLE_PREFIX);
+    let rendered = grep_title("\u{202e}needle");
+    assert!(rendered.starts_with(GREP_TITLE_PREFIX));
+    assert!(rendered.contains(r"\u{202E}needle"));
+    assert!(rendered.len() <= MAX_TITLE_BYTES);
+}
+
+#[test]
+fn grep_row_formats_position_and_escapes_path_and_text() {
+    let rendered = grep_row("a\nb\u{1b}", 12, 3, "hit\t\u{1b}[31m");
+    assert_eq!(rendered, r"a\x0Ab\x1B:12:3:hit\x09\x1B[31m");
+}
+
+#[test]
+fn grep_row_clips_path_and_text_before_the_row_cap() {
+    let long_path = "p".repeat(MAX_GREP_PATH_BYTES + 50);
+    let long_text = "t".repeat(MAX_GREP_ROW_BYTES + 50);
+    let rendered = grep_row(&long_path, 1, 2, &long_text);
+    assert!(rendered.len() <= MAX_GREP_ROW_BYTES);
+    assert!(rendered.ends_with(CLIP_MARKER));
+    assert!(rendered.contains(":1:2:"));
+    let before_position = rendered.split(":1:2:").next().expect("path");
+    assert_eq!(before_position.len(), MAX_GREP_PATH_BYTES);
+    assert!(before_position.ends_with(CLIP_MARKER));
+}
+
+#[test]
+fn grep_row_keeps_an_exact_row_fit_whole() {
+    let path = "p".repeat(MAX_GREP_PATH_BYTES);
+    let prefix = format!("{path}:12:1234:");
+    let text = "t".repeat(MAX_GREP_ROW_BYTES - prefix.len());
+    let rendered = grep_row(&path, 12, 1234, &text);
+    assert_eq!(rendered.len(), MAX_GREP_ROW_BYTES);
+    assert!(!rendered.ends_with(CLIP_MARKER));
 }

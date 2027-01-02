@@ -100,6 +100,13 @@ impl ActiveJob {
         }
     }
 
+    pub fn exit_code(&self) -> Option<i32> {
+        match self.terminal_result.as_ref() {
+            Some(Ok(status)) if status.state == JobState::Exited => status.exit_code,
+            _ => None,
+        }
+    }
+
     fn poll_read(&mut self, cx: &mut Context<'_>) -> ReadPoll {
         let ready = match self.read.as_mut() {
             Some(read) => match read.as_mut().poll(cx) {
