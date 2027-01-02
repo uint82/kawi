@@ -13,6 +13,8 @@ const ALL_GRANTS: &[Capability] = &[
     Capability::FsRead,
     Capability::EditorBuffersWrite,
     Capability::EditorWindows,
+    Capability::EditorBuffers,
+    Capability::EditorControl,
 ];
 
 const fn row(id: &'static str, grants: &'static [Capability], action: FuzzyAction) -> Scenario {
@@ -93,4 +95,45 @@ pub(crate) const ROWS: &[Scenario] = &[
         FuzzyAction::WindowLookupDenied,
     ),
     row("fuzzy.focus_failed", ALL_GRANTS, FuzzyAction::FocusFailed),
+    row("fuzzy.grep_accept", ALL_GRANTS, FuzzyAction::GrepAccept),
+    row(
+        "fuzzy.grep_replace_query",
+        ALL_GRANTS,
+        FuzzyAction::GrepReplaceQuery,
+    ),
+    row(
+        "fuzzy.grep_no_matches",
+        ALL_GRANTS,
+        FuzzyAction::GrepNoMatches,
+    ),
+    row(
+        "fuzzy.grep_search_failed",
+        ALL_GRANTS,
+        FuzzyAction::GrepSearchFailed,
+    ),
+    row(
+        "fuzzy.grep_match_changed",
+        ALL_GRANTS,
+        FuzzyAction::GrepMatchChanged,
+    ),
+    row(
+        "fuzzy.grep_match_missing",
+        ALL_GRANTS,
+        FuzzyAction::GrepMatchMissing,
+    ),
+    row(
+        "fuzzy.grep_read_denied",
+        ALL_GRANTS,
+        FuzzyAction::GrepReadDenied,
+    ),
+    row(
+        "fuzzy.grep_control_denied",
+        ALL_GRANTS,
+        FuzzyAction::GrepControlDenied,
+    ),
+    row(
+        "fuzzy.grep_spawn_denied",
+        ALL_GRANTS,
+        FuzzyAction::GrepSpawnDenied,
+    ),
 ];

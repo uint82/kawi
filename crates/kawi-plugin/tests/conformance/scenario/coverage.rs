@@ -117,10 +117,6 @@ pub(crate) const UNCOVERED_METHODS: &[Uncovered] = &[
         reason: "requires editor buffer state; covered by app plugin host API tests",
     },
     Uncovered {
-        name: "buffer.get_lines",
-        reason: "requires editor buffer state; covered by app plugin host API tests",
-    },
-    Uncovered {
         name: "buffer.apply_edit",
         reason: "requires editor buffer state and path scope; covered by app plugin host API tests",
     },

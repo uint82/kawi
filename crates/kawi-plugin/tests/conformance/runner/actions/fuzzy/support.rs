@@ -5,10 +5,14 @@ use kawi_plugin::{Key, KeyModifier, OverlayCloseReason, OverlayEvent, OverlayKey
 use super::super::super::super::harness::{ConformanceHost, HostRequestRecord};
 
 pub(super) fn output(data: &str, truncated: bool) -> Value {
+    output_for(1, data, truncated)
+}
+
+pub(super) fn output_for(job: u64, data: &str, truncated: bool) -> Value {
     json!({
         "event": "job_output",
         "payload": {
-            "job": 1,
+            "job": job,
             "stream": "stdout",
             "data": data,
             "truncated": truncated,
@@ -17,15 +21,23 @@ pub(super) fn output(data: &str, truncated: bool) -> Value {
 }
 
 pub(super) fn exited(state: &str, exit_code: Option<i32>) -> Value {
+    exited_for(1, state, exit_code)
+}
+
+pub(super) fn exited_for(job: u64, state: &str, exit_code: Option<i32>) -> Value {
     json!({
         "event": "job_exited",
         "payload": {
-            "job": 1,
+            "job": job,
             "state": state,
             "exit_code": exit_code,
             "signal": null,
         },
     })
+}
+
+pub(super) fn grep_output(path: &str, line: u32, column: u32, text: &str) -> String {
+    format!("{path}\0{line}\0{column}\0{text}\n")
 }
 
 pub(super) fn paste_event(text: &str) -> Value {
@@ -57,6 +69,23 @@ pub(super) fn start_waiting(host: &ConformanceHost) -> u64 {
     let request = host
         .start_invocation("find-files", json!(null))
         .expect("start fuzzy finder");
+    wait_pending(host, "process.poll");
+    wait_pending(host, "ui.overlay_wait");
+    request
+}
+
+pub(super) fn start_grep(host: &ConformanceHost) -> u64 {
+    let request = host
+        .start_invocation("live-grep", json!(null))
+        .expect("start live grep");
+    wait_pending(host, "ui.overlay_wait");
+    assert_eq!(count(host, "process.open"), 0, "empty query spawned rg");
+    request
+}
+
+pub(super) fn start_grep_waiting(host: &ConformanceHost, query: &str) -> u64 {
+    let request = start_grep(host);
+    host.fuzzy_push_event(paste_event(query));
     wait_pending(host, "process.poll");
     wait_pending(host, "ui.overlay_wait");
     request

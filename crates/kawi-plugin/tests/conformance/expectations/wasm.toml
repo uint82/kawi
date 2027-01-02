@@ -277,6 +277,33 @@ status = "pass"
 [rows."fuzzy.focus_failed"]
 status = "pass"
 
+[rows."fuzzy.grep_accept"]
+status = "pass"
+
+[rows."fuzzy.grep_replace_query"]
+status = "pass"
+
+[rows."fuzzy.grep_no_matches"]
+status = "pass"
+
+[rows."fuzzy.grep_search_failed"]
+status = "pass"
+
+[rows."fuzzy.grep_match_changed"]
+status = "pass"
+
+[rows."fuzzy.grep_match_missing"]
+status = "pass"
+
+[rows."fuzzy.grep_read_denied"]
+status = "pass"
+
+[rows."fuzzy.grep_control_denied"]
+status = "pass"
+
+[rows."fuzzy.grep_spawn_denied"]
+status = "pass"
+
 [rows."surround.add_normal"]
 status = "pass"
 [rows."surround.reversed_selection_restore"]

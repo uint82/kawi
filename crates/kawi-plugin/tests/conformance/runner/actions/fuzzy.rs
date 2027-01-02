@@ -1,6 +1,7 @@
 mod accept;
 mod cleanup;
 mod denied;
+mod grep;
 mod support;
 
 use serde_json::Value;
@@ -18,6 +19,10 @@ use cleanup::{close_listing, truncated_listing};
 use denied::{
     buffer_open_denied, focus_failed, job_denied, overlay_denied, spawn_denied,
     window_lookup_denied,
+};
+use grep::{
+    grep_accept, grep_control_denied, grep_match_changed, grep_match_missing, grep_no_matches,
+    grep_read_denied, grep_replace_query, grep_search_failed, grep_spawn_denied,
 };
 
 pub(crate) fn run_fuzzy(
@@ -41,6 +46,15 @@ pub(crate) fn run_fuzzy(
         FuzzyAction::BufferOpenDenied => buffer_open_denied(host),
         FuzzyAction::WindowLookupDenied => window_lookup_denied(host),
         FuzzyAction::FocusFailed => focus_failed(host),
+        FuzzyAction::GrepAccept => grep_accept(host),
+        FuzzyAction::GrepReplaceQuery => grep_replace_query(host),
+        FuzzyAction::GrepNoMatches => grep_no_matches(host),
+        FuzzyAction::GrepSearchFailed => grep_search_failed(host),
+        FuzzyAction::GrepMatchChanged => grep_match_changed(host),
+        FuzzyAction::GrepMatchMissing => grep_match_missing(host),
+        FuzzyAction::GrepReadDenied => grep_read_denied(host),
+        FuzzyAction::GrepControlDenied => grep_control_denied(host),
+        FuzzyAction::GrepSpawnDenied => grep_spawn_denied(host),
     }
 }
 
@@ -50,6 +64,9 @@ fn revoke_denied_capability(host: &ConformanceHost, scenario: &Scenario, action:
         FuzzyAction::OverlayDenied => Some(Capability::UiOverlay),
         FuzzyAction::BufferOpenDenied => Some(Capability::EditorBuffersWrite),
         FuzzyAction::WindowLookupDenied => Some(Capability::EditorWindows),
+        FuzzyAction::GrepReadDenied => Some(Capability::EditorBuffers),
+        FuzzyAction::GrepControlDenied => Some(Capability::EditorControl),
+        FuzzyAction::GrepSpawnDenied => Some(Capability::ProcessSpawn),
         _ => None,
     };
     let Some(denied) = denied else {
